@@ -104,7 +104,7 @@ FMP7 用のソースは `sxlc -m fmp7 song.sxl` で生成します。初期ト�
 | `C-c C-m` | この曲の通常のバックエンドを選ぶ。候補以外のモード名も入力できる。 |
 | `C-c C-o` | この曲の通常の最適化レベルを選ぶ。 |
 | `C-c C-t` | この曲の通常のタイプ（`-D` に渡す値）を選ぶ。候補以外の文字列も入力できる。 |
-| `C-c C-c` | 保存して通常の設定でコンパイルする。`C-u C-c C-c` は今回だけバックエンド・最適化レベル・タイプ・両方のいずれかを変更する。 |
+| `C-c C-c` | 保存して通常の設定でコンパイルする。`C-u C-c C-c` は今回だけバックエンド・最適化レベル（またはその両方）・タイプのいずれかを変更する。 |
 | `C-c C-a` | このバッファの自動再生を切り替える。`C-u C-c C-a` で上書きを解除する。 |
 | `C-c C-p` | この曲で最後に成功したコンパイル結果を再生する。 |
 
@@ -124,7 +124,7 @@ FMP7 用のソースは `sxlc -m fmp7 song.sxl` で生成します。初期ト�
                      (lambda (path) (concat (file-name-sans-extension path) "-pcm1.mml")))))
 ```
 
-`:output-filename-function` は `sxmml-compile-filename-function` 適用後の入力絶対パスを受け取り、`-o` に渡す出力パス文字列または `nil` を返す関数です（拡張子は関数側で付けます）。モードと最適化レベルは、`C-u C-c C-c` での一時指定、タイプ設定、バッファ選択・全体既定値、`sxmml-mode-settings` の `:compile-options`、`sxmml-compile-program-options` の順に優先します。
+`:output-filename-function` は `sxmml-compile-filename-function` 適用後の入力絶対パスを受け取り、`-o` に渡す出力パス文字列または `nil` を返す関数です（拡張子は関数側で付けます）。モードは `C-u C-c C-c` での一時指定、タイプ設定、バッファ選択・全体既定値、`sxmml-compile-program-options` の順に優先します。最適化レベルは `C-u C-c C-c` での一時指定、タイプ設定、バッファ選択・全体既定値、`sxmml-mode-settings` の `:compile-options`、`sxmml-compile-program-options` の順に優先します。
 
 `sxmml-default-type`（`sxmml-type-settings` に登録済みのキーと `nil`）・`sxmml-default-mode`・`sxmml-default-optimization` は安全なローカル変数として定義されており、曲ファイル先頭（例：`;;; -*- sxmml-default-type: "dev-pcm1" -*-`）や `.dir-locals.el` で曲ごと・ディレクトリごとに自動選択できます。
 
