@@ -150,3 +150,182 @@
       (sxmml-save-and-compile-buffer)
       (should (equal (car (last (cadr sxmml-test-calls))) "/mnt/c/music/曲.sxl"))
       (should (equal (car sxmml-test-calls) '("play-f" "-q" "c:/out/別名.bin"))))))
+
+(ert-deftest sxmml-mode-type-selection ()
+  (let ((sxmml-type-option-name "type")
+        (sxmml-type-settings '(("dev" :mode "pmd-binary"))))
+    (sxmml-test-with-song
+      (should (eq (key-binding (kbd "C-c C-t")) #'sxmml-select-type))
+      (let ((sxmml-test-answers '("dev")))
+        (call-interactively #'sxmml-select-type))
+      (sxmml-save-and-compile-buffer)
+      (should (equal (sxmml-test-args) '("-m" "pmd-binary" "-D" "type" "dev")))
+      ;; 別バッファには波及しない
+      (with-temp-buffer
+        (sxmml-mode)
+        (setq buffer-file-name "/tmp/別の曲.sxl")
+        (sxmml-save-and-compile-buffer)
+        (should-not (sxmml-test-args)))
+      ;; 設定表にない値の自由入力では -D のみ渡す
+      (let ((sxmml-test-answers '("custom")))
+        (call-interactively #'sxmml-select-type))
+      (sxmml-save-and-compile-buffer)
+      (should (equal (sxmml-test-args) '("-D" "type" "custom")))
+      ;; none で解除すると -D を付けない
+      (let ((sxmml-test-answers '("none")))
+        (call-interactively #'sxmml-select-type))
+      (sxmml-save-and-compile-buffer)
+      (should-not (sxmml-test-args)))))
+
+(ert-deftest sxmml-mode-type-settings-and-precedence ()
+  (let ((sxmml-type-option-name "type")
+        (sxmml-type-settings
+         `(("prod" :mode "pmd" :optimization 0
+                   :output-filename-function
+                   ,(lambda (path) (concat (file-name-sans-extension path) "b.mml")))
+           ("partial" :mode "pmd-binary"
+                      :output-filename-function ,(lambda (_path) nil)))))
+    (sxmml-test-with-song
+      (setq sxmml-mode-settings
+            '(("fmp7" :compile-options ("-O" "3"))
+              ("pmd-source" :compile-options ("-O" "3" "-c" "pmd-compile"))
+              ("pmd-binary" :compile-options ("-O" "4"))))
+      ;; バッファ選択があってもタイプ設定が優先し、最終モードの :compile-options も使う
+      (sxmml-select-backend "fmp7")
+      (sxmml-select-optimization 1)
+      (sxmml-select-type "prod")
+      (sxmml-save-and-compile-buffer)
+      (should (equal (sxmml-test-args)
+                     '("-c" "pmd-compile" "-m" "pmd" "-O" "0" "-o" "/tmp/曲b.mml" "-D" "type" "prod")))
+      ;; タイプ設定で省略した最適化はバッファ選択へフォールバックし、nil 返却時は -o を付けない
+      (sxmml-select-type "partial")
+      (sxmml-save-and-compile-buffer)
+      (should (equal (sxmml-test-args) '("-m" "pmd-binary" "-O" "1" "-D" "type" "partial")))
+      ;; C-u C-c C-c の一時変更はタイプ設定より優先し、1 回限りで戻る
+      (sxmml-select-type "prod")
+      (let ((sxmml-test-answers '("optimization-level" "9"))
+            (current-prefix-arg '(4)))
+        (call-interactively #'sxmml-save-and-compile-buffer))
+      (should (equal (sxmml-test-args)
+                     '("-c" "pmd-compile" "-m" "pmd" "-O" "9" "-o" "/tmp/曲b.mml" "-D" "type" "prod")))
+      (let ((sxmml-test-answers '("backend" "fmp7"))
+            (current-prefix-arg '(4)))
+        (call-interactively #'sxmml-save-and-compile-buffer))
+      (should (equal (sxmml-test-args)
+                     '("-m" "fmp7" "-O" "0" "-o" "/tmp/曲b.mml" "-D" "type" "prod")))
+      (let ((sxmml-test-answers '("both" "pmd-binary" "2"))
+            (current-prefix-arg '(4)))
+        (call-interactively #'sxmml-save-and-compile-buffer))
+      (should (equal (sxmml-test-args)
+                     '("-m" "pmd-binary" "-O" "2" "-o" "/tmp/曲b.mml" "-D" "type" "prod")))
+      (sxmml-save-and-compile-buffer)
+      (should (equal (sxmml-test-args)
+                     '("-c" "pmd-compile" "-m" "pmd" "-O" "0" "-o" "/tmp/曲b.mml" "-D" "type" "prod"))))))
+
+(ert-deftest sxmml-mode-type-once ()
+  (let ((sxmml-type-option-name "type")
+        (sxmml-type-settings
+         `(("dev" :mode "pmd-binary" :optimization 1)
+           ("prod" :mode "pmd-source" :optimization 4
+                   :output-filename-function
+                   ,(lambda (path) (concat (file-name-sans-extension path) "-prod.mml"))))))
+    (sxmml-test-with-song
+      (sxmml-select-type "dev")
+      (let ((sxmml-test-answers '("type" "prod"))
+            (current-prefix-arg '(4)))
+        (call-interactively #'sxmml-save-and-compile-buffer))
+      (should (equal (sxmml-test-args)
+                     '("-m" "pmd-source" "-O" "4" "-o" "/tmp/曲-prod.mml" "-D" "type" "prod")))
+      ;; none を一時選択するとタイプなしとして通常設定を使う
+      (sxmml-select-backend "fmp7")
+      (let ((sxmml-test-answers '("type" "none"))
+            (current-prefix-arg '(4)))
+        (call-interactively #'sxmml-save-and-compile-buffer))
+      (should (equal (sxmml-test-args) '("-m" "fmp7")))
+      ;; 元のバッファ選択へ戻る
+      (sxmml-save-and-compile-buffer)
+      (should (equal (sxmml-test-args) '("-m" "pmd-binary" "-O" "1" "-D" "type" "dev"))))))
+
+(ert-deftest sxmml-mode-type-define-and-output-replace ()
+  (let ((sxmml-type-option-name "type")
+        (sxmml-type-settings
+         `(("new" :output-filename-function ,(lambda (_path) "/tmp/new.m"))
+           ("keep-o" :output-filename-function ,(lambda (_path) nil)))))
+    (sxmml-test-with-song
+      (setq sxmml-compile-program-options
+            '("-D" "variant" "-O" "-D" "type" "old1" "-Dtype" "old2"
+              "--define" "type" "old3" "--define=type" "old4"
+              "-o" "/tmp/old1.m" "--output=/tmp/old2.m" "--"))
+      (sxmml-select-type "new")
+      (sxmml-save-and-compile-buffer)
+      (should (equal (sxmml-test-args)
+                     '("-D" "variant" "-O" "-o" "/tmp/new.m" "-D" "type" "new" "--")))
+      ;; nil を返すときは既存 -o を残す
+      (sxmml-select-type "keep-o")
+      (sxmml-save-and-compile-buffer)
+      (should (equal (sxmml-test-args)
+                     '("-D" "variant" "-O" "-o" "/tmp/old1.m" "--output=/tmp/old2.m"
+                       "-D" "type" "keep-o" "--")))
+      ;; 変数名を変えたときはその変数名だけを置換する
+      (setq sxmml-type-option-name "target"
+            sxmml-compile-program-options '("-D" "type" "keep" "-D" "target" "old"))
+      (sxmml-select-type "new")
+      (sxmml-save-and-compile-buffer)
+      (should (equal (sxmml-test-args)
+                     '("-D" "type" "keep" "-o" "/tmp/new.m" "-D" "target" "new"))))))
+
+(ert-deftest sxmml-mode-type-autoplay-and-wsl-paths ()
+  (let ((sxmml-type-option-name "type")
+        (sxmml-type-settings
+         `(("prod" :mode "pmd"
+                   :output-filename-function
+                   ,(lambda (path)
+                      (should (equal path "/mnt/c/music/曲.sxl"))
+                      (concat (file-name-sans-extension path) "b.mml")))))
+        (sxmml-compile-filename-function (lambda (_path) "/mnt/c/music/曲.sxl")))
+    (sxmml-test-with-song
+      (setq sxmml-mode-settings
+            '(("pmd-source" :player ("play-p") :play-after-compile t)
+              ("fmp7" :player ("play-f") :play-after-compile nil)))
+      (sxmml-select-backend "fmp7")
+      (sxmml-select-type "prod")
+      ;; C-c C-a はタイプ設定の :mode (pmd -> pmd-source, :play-after-compile t) を反転して nil にする
+      (call-interactively (key-binding (kbd "C-c C-a")))
+      (should (local-variable-p 'sxmml-play-after-compile))
+      (should-not sxmml-play-after-compile)
+      (setq sxmml-test-mode "pmd-source" sxmml-test-output "/mnt/c/music/曲b.mml")
+      (sxmml-save-and-compile-buffer)
+      (should (equal (mapcar #'car sxmml-test-calls) '("sxlc")))
+      (should (equal (sxmml-test-args)
+                     '("-m" "pmd" "-o" "/mnt/c/music/曲b.mml" "-D" "type" "prod"))))))
+
+(ert-deftest sxmml-mode-type-errors ()
+  (sxmml-test-with-song
+    (let ((sxmml-type-option-name "")
+          (sxmml-type-settings nil))
+      (sxmml-select-type "dev")
+      (should-error (sxmml-save-and-compile-buffer) :type 'user-error))
+    (let ((sxmml-type-option-name "type")
+          (sxmml-type-settings '(("bad-opt" :optimization -1))))
+      (sxmml-select-type "bad-opt")
+      (should-error (sxmml-save-and-compile-buffer) :type 'user-error))
+    (let ((sxmml-type-option-name "type")
+          (sxmml-type-settings `(("bad-out" :output-filename-function ,(lambda (_path) 123)))))
+      (sxmml-select-type "bad-out")
+      (should-error (sxmml-save-and-compile-buffer) :type 'user-error))))
+
+(ert-deftest sxmml-mode-safe-local-variables ()
+  (let ((sxmml-type-settings '(("dev" :mode "pmd-binary"))))
+    (should (safe-local-variable-p 'sxmml-default-type nil))
+    (should (safe-local-variable-p 'sxmml-default-type "dev"))
+    (should-not (safe-local-variable-p 'sxmml-default-type "unknown"))
+    (should-not (safe-local-variable-p 'sxmml-default-type 1))
+    (should (safe-local-variable-p 'sxmml-default-mode nil))
+    (should (safe-local-variable-p 'sxmml-default-mode "pmd-binary"))
+    (should-not (safe-local-variable-p 'sxmml-default-mode ""))
+    (should-not (safe-local-variable-p 'sxmml-default-mode 1))
+    (should (safe-local-variable-p 'sxmml-default-optimization nil))
+    (should (safe-local-variable-p 'sxmml-default-optimization 0))
+    (should (safe-local-variable-p 'sxmml-default-optimization 4))
+    (should-not (safe-local-variable-p 'sxmml-default-optimization -1))
+    (should-not (safe-local-variable-p 'sxmml-default-optimization "1"))))
