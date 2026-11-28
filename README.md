@@ -103,15 +103,34 @@ FMP7 用のソースは `sxlc -m fmp7 song.sxl` で生成します。初期ト�
 |---|---|
 | `C-c C-m` | この曲の通常のバックエンドを選ぶ。候補以外のモード名も入力できる。 |
 | `C-c C-o` | この曲の通常の最適化レベルを選ぶ。 |
-| `C-c C-c` | 保存して通常の設定でコンパイルする。`C-u C-c C-c` は今回だけバックエンド・最適化レベル・両方のいずれかを変更する。 |
+| `C-c C-t` | この曲の通常のタイプ（`-D` に渡す値）を選ぶ。候補以外の文字列も入力できる。 |
+| `C-c C-c` | 保存して通常の設定でコンパイルする。`C-u C-c C-c` は今回だけバックエンド・最適化レベル・タイプ・両方のいずれかを変更する。 |
 | `C-c C-a` | このバッファの自動再生を切り替える。`C-u C-c C-a` で上書きを解除する。 |
 | `C-c C-p` | この曲で最後に成功したコンパイル結果を再生する。 |
 
 バッファを開き直すと通常の選択は全体の既定値に戻ります。`none`（既定値の `nil`）では既存の引数に従います。`0` は明示的な `-O 0` です。全モード共通の引数は `sxmml-compile-program-options` に設定します。Emacs でモードを選んだ場合、そのモードの `:compile-options` も使用します。
 
+`sxlc -D` に渡す値ごとにモード・最適化レベル・出力ファイル名（`-o`）を切り替えるには、`sxmml-type-settings` を設定します。`-D` の変数名は `sxmml-type-option-name`（既定値 `"type"`）で変えられます。
+
+```elisp
+(setq sxmml-type-option-name "type"
+      sxmml-default-type nil
+      sxmml-type-settings
+      '(("dev-pcm1"  :mode "pmd-binary" :optimization 1
+                     :output-filename-function
+                     (lambda (path) (concat (file-name-sans-extension path) "-dev.m")))
+        ("prod-pcm1" :mode "pmd-source" :optimization 4
+                     :output-filename-function
+                     (lambda (path) (concat (file-name-sans-extension path) "-pcm1.mml")))))
+```
+
+`:output-filename-function` は `sxmml-compile-filename-function` 適用後の入力絶対パスを受け取り、`-o` に渡す出力パス文字列または `nil` を返す関数です（拡張子は関数側で付けます）。モードと最適化レベルは、`C-u C-c C-c` での一時指定、タイプ設定、バッファ選択・全体既定値、`sxmml-mode-settings` の `:compile-options`、`sxmml-compile-program-options` の順に優先します。
+
+`sxmml-default-type`（`sxmml-type-settings` に登録済みのキーと `nil`）・`sxmml-default-mode`・`sxmml-default-optimization` は安全なローカル変数として定義されており、曲ファイル先頭（例：`;;; -*- sxmml-default-type: "dev-pcm1" -*-`）や `.dir-locals.el` で曲ごと・ディレクトリごとに自動選択できます。
+
 自動再生はバッファの上書き、変換結果のモードに設定した `:play-after-compile`、全体の `sxmml-play-after-compile` の順に決まります。上の例では PMD の変換後は自動再生し、FMP7 は手動で再生します。`:player` を省略したモードでは変換だけを行います。
 
-`C-c C-a` はバッファで選択中のモードの設定を反転します。モードを選んでいなければ直近の変換結果のモードを、結果もなければ全体の設定を基準にします。
+`C-c C-a` はバッファで選択中のタイプ設定の `:mode` または選択中のモードの設定を反転します。モードを選んでいなければ直近の変換結果のモードを、結果もなければ全体の設定を基準にします。
 
 再生先は変換結果の出力パスに基づくため、`-D` に応じてソース側で出力名を変えた場合も反映されます。コンパイルが失敗した場合、手動再生の対象は前回の成功結果です。
 

@@ -2,6 +2,8 @@
 
 ## 未リリース
 
+- Emacs 用の `sxmml-mode` で、`sxlc -D` に渡すタイプ値（変数名は `sxmml-type-option-name`、既定値 `"type"`）ごとにモード・最適化レベル・出力ファイル名（`-o` 用の `:output-filename-function`）を切り替える `sxmml-type-settings`・`sxmml-default-type`・`sxmml-select-type`（`C-c C-t`）を追加した。`sxmml-default-type`・`sxmml-default-mode`・`sxmml-default-optimization` は安全なローカル変数（`:safe`）として File Local Variables・`.dir-locals.el` から自動適用できる。
+
 - PMD の `MD`・`MDB` コマンド（LFO の深さの時間的変化）に対応した。`define-lfo` の種類に `evolution`（1～3 値、1 値は 2 値目を 0 とみなす）を指定して `M` コマンドから参照できる。3 値指定は PMD4 向けとし、PMD3 バイナリでの 3 値や、PMD バイナリでの値 1 が 0 の 3 値はエラーになる（#217）。
 
 - 反復圧縮の制御コストを 4 に、脱出コストを 5 に変更した。
