@@ -27,10 +27,12 @@
            (sxmml-test-mode "fmp7") (sxmml-test-output "/tmp/out/曲 alt.mwi")
            (sxmml-play-after-compile nil)
            (completing-read-function
-            (lambda (_prompt collection &optional _predicate require-match &rest _)
+            (lambda (_prompt collection &optional predicate require-match &rest _)
+              (unless sxmml-test-answers
+                (error "モックの応答が不足しています"))
               (let ((answer (pop sxmml-test-answers)))
-                (when (and require-match (listp collection)
-                           (not (member answer collection)))
+                (when (and require-match
+                           (not (test-completion answer collection predicate)))
                   (error "選択肢にない応答です: %S (候補: %S)" answer collection))
                 answer)))
            (sxmml-compile-program-options nil)
@@ -76,7 +78,8 @@
                     (("both" "pmd-binary" "0") "pmd-binary" "0")))
       (let ((sxmml-test-answers (copy-sequence (car item)))
             (current-prefix-arg '(4)))
-        (call-interactively #'sxmml-save-and-compile-buffer))
+        (call-interactively #'sxmml-save-and-compile-buffer)
+        (should-not sxmml-test-answers))
       (should (equal (sxmml-test-args) (list "-m" (nth 1 item) "-O" (nth 2 item))))
       (sxmml-save-and-compile-buffer)
       (should (equal (sxmml-test-args) '("-m" "fmp7" "-O" "1"))))))
