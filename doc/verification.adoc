@@ -10,7 +10,7 @@
 |層 |確認方法 |確認する内容
 |モジュール別 |`make check`、`test.log` |下表のモジュールごとの binding 検査と動作検査。配置先が単一モジュール名であっても、他モジュールや CLI を経由して観測する検査を含む
 |CLI（`sxlc`） |`make check`、`test.log`（`test/test-sxlc.scm`） |実際の CLI を使い、引数・モード・出力先・`-D`・`-O`・診断・終了値・後処理・入力保護・文字コードを確認する
-|製品全体の結合 |`make check`、`test.log`（`test/test-integration.scm`） |PMD（source・binary）および FMP7 で失敗する入力に対し、0 以外の終了値・診断・既存ファイルやディレクトリ内容の保持を確認する
+|製品全体の結合 |`make check`、`test.log`（`test/test-integration.scm`） |PMD（source・binary）、FMP7、MUCOM88 で失敗する入力に対し、0 以外の終了値・診断・既存ファイルやディレクトリ内容の保持を確認する
 |計測ツール |`make check`、`test.log`（`tools/test-measure-optimize.scm`、`tools/` があるときだけ） |`tools/measure-optimize.scm` の既定設定、列、オブジェクト数合計、E・W 指定、失敗表示、一時領域の後始末、使用法エラーの終了値 2
 |意味保持（Q-01） |`make check`（`test/test-ir-meaning.scm`・`test/test-optimizer.scm`） |独立した参照解釈器で最適化前後の時間配置・音高・音量効果を比較する
 |配布・配置 |`tools/distcheck.sh` |アーカイブ作成・展開・ビルド・`make check`・`DESTDIR` ステージング・配置物での変換・man 表示・削除を一貫確認する
@@ -22,7 +22,7 @@
 [[モジュール別の保証範囲]]
 == モジュール別の保証範囲
 
-`make check` が実行するテストファイル（`test/` 配下 24 ファイルおよび `tools/test-measure-optimize.scm` の計 25 スイート）の主対象、binding 検査（`test-module`）の有無、保証範囲は次のとおりである。
+`make check` が実行するテストファイル（`test/` 配下 26 ファイルおよび `tools/test-measure-optimize.scm` の計 27 スイート）の主対象、binding 検査（`test-module`）の有無、保証範囲は次のとおりである。
 
 [cols="2,1,4",options="header"]
 |===
@@ -47,14 +47,16 @@
 |`test/test-pmd-binary.scm` |`sxmml.backend.pmd-binary` |PMD4/PMD3 バイナリ出力、音色表・再現性・サイズ・tick 上限、直接 IR 検査、手作り音色の境界、明示環境・出力先 `#f`。固定期待値のうち MC.EXE と照合済みのものはテストコメントで区別する
 |`test/test-fmp7.scm` |`sxmml.backend.fmp7` |FMP7 のパート割当、反復構造検査・最適化、LFO 到達状態解析
 |`test/test-fmp7-source.scm` |`sxmml.backend.fmp7-source` |FMP7 の CP932・CRLF 出力、採番、LFO・エンベロープ・PCM 参照検査、値エラー、メタデータ・定義・本文の生成。FMC7 によるコンパイルや演奏は範囲外
+|`test/test-mucom88.scm` |`sxmml.backend.mucom88` |MUCOM88 の既定トラック・一括改名・パート選択、16 段入れ子上限付き最適化、FM `yTL`・移調・リズム 7 値音量・LFO 到達状態解析、FM 音色採番（1～32）・メタデータ・値域検査
+|`test/test-mucom88-source.scm` |`sxmml.backend.mucom88-source` |MUCOM88 の CP932・CRLF 出力、書式 1 音色・デフォルト音長・255 超分割・ポルタメント・行折り返し・並列再現性・失敗時既存ファイル保持。Open MUCOM88 による演奏は範囲外
 |`test/test-nsdlib.scm` |なし |反復と曲末ループを経る NSD.Lib の LFO 有効状態・再開先解析（`sxmml.backend.nsdlib-source` 経由）
 |`test/test-nsdlib-source.scm` |なし |NSD.Lib のトラック割当、UTF-8 出力、採番、DPCM 割当表、値エラー、失敗時の既存ファイル保持。nsc とプレイヤーは範囲外
 |`test/test-sxlc.scm` |なし |CLI の引数・`-m`・`-l`・`-o`・`-O`・`-j`・`-D`・`-c`・`-w`（`wslpath` なし環境での条件付き検査含む）・診断・終了値・出力先決定
-|`test/test-integration.scm` |なし |pmd-source・pmd-binary・fmp7 の読み込み・生成・出力失敗および反復回数 0 における終了値・診断・既存ファイル保持
+|`test/test-integration.scm` |なし |pmd-source・pmd-binary・fmp7・mucom88 の読み込み・生成・出力失敗および反復回数 0 における終了値・診断・既存ファイル保持
 |`tools/test-measure-optimize.scm` |なし |計測ツールの既定設定・出力列・オブジェクト数集計・`E`/`W` 指定・失敗表示・後始末・使用法エラー
 |===
 
-なお、`test-nsdlib.scm`・`test-nsdlib-source.scm` は現時点で `test-module` による binding 検査を含まない（製品 19 モジュールと比較器 `test.ir-meaning` の計 20 モジュールを binding 検査済み）。モジュール別ファイルへの配置だけで単体試験が充足したとは扱わず、保証の不足は link:https://github.com/sayzbrdg/sxmml/issues/9[issue #9] 等で管理する。
+なお、`test-nsdlib.scm`・`test-nsdlib-source.scm` は現時点で `test-module` による binding 検査を含まない（製品 21 モジュールと比較器 `test.ir-meaning` の計 22 モジュールを binding 検査済み）。モジュール別ファイルへの配置だけで単体試験が充足したとは扱わず、保証の不足は link:https://github.com/sayzbrdg/sxmml/issues/9[issue #9] 等で管理する。
 
 [[要求と検証の対応]]
 == 要求と検証の対応
@@ -65,7 +67,7 @@
 |R-01 柔軟な MML 記述 |README の Scheme 式・文字列リスト、通常・リズム MML。正の tick 数とゼロ埋めの受理、0 の拒否
 |R-02 MML オブジェクト操作 |xref:sxmml-reference-manual.adoc[MML 記述者向けリファレンス] の反復・echo・delay の例。3 本文反復は第 3 節の本文を反復後に置く
 |R-03 最適化の自動化 |下記の独立プロセスで水準別に平坦化 IR のオブジェクト数を比較する
-|R-04 生成物 |PMD4（`pmd`）・PMD3（`pmd3`）・PMD バイナリ（`pmd-binary`・`pmd3-binary`）・FMP7（`fmp7`）・NSD.Lib（`nsdlib`）のヘッダー・改行・符号化・生成先・後処理の 1 引数化
+|R-04 生成物 |PMD4（`pmd`）・PMD3（`pmd3`）・PMD バイナリ（`pmd-binary`・`pmd3-binary`）・FMP7（`fmp7`）・MUCOM88（`mucom88`）・NSD.Lib（`nsdlib`）のヘッダー・改行・符号化・生成先・後処理の 1 引数化
 |Q-01 音楽的意味の保持 |下記の方法で最適化前後の解釈結果を比較する
 |Q-02 失敗時の生成物 |読み込み・生成・出力先の各段階で失敗する入力を、既存の生成物がある出力先へ変換する。0 以外の終了値、出力先ディレクトリの内容（ファイル名と中身）が変換前と同じこと
 |Q-03 再現性 |同じ入力ファイルを同じ条件で 2 回変換し、生成物をバイト単位で比較する。音色を複数定義する入力も含む

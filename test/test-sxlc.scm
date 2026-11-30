@@ -261,8 +261,13 @@
                (let1 source (source-output "nsd" "(define-metadata title \"日本語\")")
                  (list (car (sxlc-report "-m" "nsdlib" source))
                        (string-prefix? "#Title \"日本語\"" (file->string (work-file "nsd.nsd"))))))
+        (test* "mucom88 の既定名と CP932 の生成物" '(0 #t)
+               (let1 source (source-output "muc" "(define-metadata title \"日本語\") (mml G \"v10c8\")")
+                 (list (car (sxlc-report "-m" "mucom88" source))
+                       (boolean (string-contains (file->string (work-file "muc.muc") :encoding "cp932")
+                                                 "#title 日本語\r\n")))))
         (test* "C03 登録済みモードの一覧を正規名順に表示する"
-               '(0 ("sxmml available modes:" "" "  fmp7" "  nsdlib" "  pmd-binary (aliases: pmd4-binary)"
+               '(0 ("sxmml available modes:" "" "  fmp7" "  mucom88" "  nsdlib" "  pmd-binary (aliases: pmd4-binary)"
                      "  pmd-source (aliases: pmd, pmd4-source)" "  pmd3-binary"
                      "  pmd3-source (aliases: pmd3)" "") ())
                (sxlc-report "-l"))

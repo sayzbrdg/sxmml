@@ -22,6 +22,7 @@ sxmml は、Gauche の Scheme で楽曲を記述できる MML トランスレー
 |PMD 向け MML |`-m pmd`（PMD4）、`-m pmd3`（PMD3） |`.mml`
 |PMD バイナリ |`-m pmd-binary`（PMD4）、`-m pmd3-binary`（PMD3） |`.m`
 |FMP7 向け MML |`-m fmp7` |`.mwi`
+|MUCOM88 向け MML |`-m mucom88` |`.muc`
 |NSD.Lib 向け MML |`-m nsdlib` |`.nsd`
 |===
 

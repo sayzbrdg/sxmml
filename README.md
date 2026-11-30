@@ -1,6 +1,6 @@
 # sxmml
 
-sxmml は、Scheme で MML を組み立て、MML オブジェクトを加工して生成物を作るトランスレータです。古い MML の記述上の制約に困っている人を主な対象とします。PMD・FMP7・NSD.Lib 向け MML と PMD バイナリを生成できます。
+sxmml は、Scheme で MML を組み立て、MML オブジェクトを加工して生成物を作るトランスレータです。古い MML の記述上の制約に困っている人を主な対象とします。PMD・FMP7・MUCOM88・NSD.Lib 向け MML と PMD バイナリを生成できます。
 
 ## 必要なもの
 
@@ -77,6 +77,10 @@ FMP7 用のソースは `sxlc -m fmp7 song.sxl` で生成します。初期ト�
 ```
 
 `sxlc -m nsdlib song.sxl` で UTF-8 の `song.nsd` ができます。nsc がある環境では `sxlc -m nsdlib -c 'nsc -n' song.sxl` で続けて NSF に変換できます。APU、APU＋FDS、APU＋VRC6 に対応します。
+
+## MUCOM88 用の曲を生成する
+
+MUCOM88（Open MUCOM88 v1.7 準拠）用のソースは `sxlc -m mucom88 song.sxl` で CP932・CRLF の `song.muc` を生成します。既定トラック構成は PMD モードと同じ 11 トラック（`A`～`F` が FM、`G`～`I` が SSG、`J` が ADPCM、`L` がリズム）で、出力時に MUCOM88 のパート（`A`～`C`/`H`～`J`、`D`～`F`、`K`、`G`）へ対応付けます。`(sxmml-mucom88-tracks-rename-native!)` を呼ぶと、トラック名を MUCOM88 のパート名へ一括変更できます。
 
 ## Emacs で編集・変換・再生する
 
@@ -203,6 +207,7 @@ sxlc -m pmd --define variant hard variant.sxl
 
 - PMD では `-O 0` で通常の最適化を省き、`-O 1` で連続する設定命令を整理します。`-O 2` では状態追跡と休符結合も行います。`-O 3` は命令列を反復にまとめ、`-O 4` は短い既存の反復を展開してから圧縮します。`-O 9` は整理と展開の順序を変えた候補を区間全体で探索するため、長いトラックほど時間とメモリを使います。
 - FMP7 では `-O 3` から反復圧縮を行い、`-O 9` の処理は `-O 4` と同じです。
+- MUCOM88 では PMD と同じ段階（`-O 0`～`-O 4` および `-O 9` の全幅探索）で最適化し、反復の入れ子上限を 16 段に抑えます。
 - NSD.Lib では `-O` の値によらず、トラックの音長統計を使って既定音長を選びます。
 
 水準ごとの変換例は[入門・目的別手順](doc/getting-started.adoc#最適化水準を比較する)、オプションの詳細は [`sxlc` マニュアル](doc/sxlc.1.md)を参照してください。

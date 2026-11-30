@@ -1,0 +1,129 @@
+= `sxmml.backend.mucom88` の共通規則と状態解析
+:toc: left
+
+MUCOM88 向けのソース生成（xref:mucom88-source.adoc[`sxmml.backend.mucom88-source`]）で使う、既定トラック設定、一括改名、トラック選択、反復検査と最適化選択、FM 音色採番、値域検査、および FM `yTL`・移調・リズム 7 値音量・LFO 到達状態の解析を提供します。
+
+実装は link:../../sxmml/backend/mucom88.scm[mucom88.scm] にあります。このモジュールは 28 手続きと 1 クラス（計 29 件）を定義し、13 手続きと 1 クラスを公開します。呼び出せない定数表（`%mucom88-parts`・`%mucom88-repeat-depth-max`・`%mucom88-fm-voice-max`・`%rhythm-volume-slots`）は索引の掲載対象外です。
+
+== トラック設定と選択
+
+[[ref-mucom88-sxmml-mucom88-setup]]
+=== `(sxmml-mucom88-setup!)`
+
+PMD モードと同一の 11 トラック構成（`A`～`F`: `opn`・`volume-delta 4`、`G`～`I`: `ssg`・`1`、`J`: `pcm`・`16`、`L`: `rhythm`・`1`）を現在の楽曲環境へ登録します。
+
+[[ref-mucom88-sxmml-mucom88-tracks-rename-native]]
+=== `(sxmml-mucom88-tracks-rename-native!)`
+
+現在の楽曲環境のトラック表から `:part` が PMD 互換パート（`A`～`J`・`L`）であるトラックを集め、MUCOM88 の出力パート名（`A`～`C`・`H`～`J`・`D`～`F`・`K`・`G`）へトラック名を一括改名します。`:part` スロット・登録済みデータ・設定は保持します。すでに改名済みの場合は何もせず（冪等）、移動先と同名の無関係トラックが存在する場合は `<sxmml-value-error>` になります。
+
+[[ref-mucom88-sxmml-mucom88-tracks-select]]
+=== `(sxmml-mucom88-tracks-select env :optional (backend 'mucom88-source))`
+
+出力環境 `env` から MUCOM88 対象トラックを選び、`(出力トラック MUCOM88出力パート 音源種別)` のリストを返します。明示 `:part` と暗黙同名トラックの衝突や音源種別の不一致は `<sxmml-value-error>`、未対応の音源種別を明示したトラックは標準エラー出力へ警告して除外します。
+
+== 最適化と反復検査
+
+[[ref-mucom88-sxmml-mucom88-ir-prepare]]
+=== `(sxmml-mucom88-ir-prepare ir)`
+
+`%repeat-sequence` で反復構造・回数（1～255）・入れ子上限（16 段）・`L` の位置を検査したうえで、`<sxmml-mml-lfo>`（サブクラスの `<sxmml-mml-lfo-switch>` を含む）のチャンネルを検査し、`#f` を `'A` へ正規化した IR 列を非破壊で返します。`'A`・`#f` 以外のチャンネルは `<sxmml-value-error>` です。
+
+[[ref-mucom88-sxmml-mucom88-ir-optimize]]
+=== `(sxmml-mucom88-ir-optimize ir level :optional (track-name #f))`
+
+`sxmml-mucom88-ir-prepare` で反復検査と LFO チャンネル正規化を行ったうえで、整数の最適化レベル `level` に応じた最適化を行います。`0` 以下は正規化後の列そのまま、`1` は局所整理、`2` は基本組合せ、`3` は反復圧縮（`max-depth 16`）、`9` は全幅探索（`max-depth 16`、3,072 要素超で警告）、`9` を除く `4` 以上は展開付き反復圧縮（`max-depth 16`）です。
+
+[[ref-mucom88-sxmml-mucom88-for-each-track-ir]]
+=== `(sxmml-mucom88-for-each-track-ir emit tracks env)`
+
+採用トラック列 `tracks` の各 IR へ `sxmml-mucom88-ir-prepare` と最適化を適用し、`(emit part source track ir)` を順に呼びます。`optimize` が `9` または `3` 以上かつ `jobs > 1` で非空トラックが 2 本以上の場合は `sxmml-run-compression-jobs` で並列に反復圧縮し、いずれの経路でもエラーにトラック文脈を付加します。
+
+[[ref-mucom88-internal-canonical-lfo]]`(%canonical-lfo obj)`::
+`<sxmml-mml-lfo>`（および `<sxmml-mml-lfo-switch>`）のチャンネルを検査し、`#f` の場合は非破壊コピーを作成して `'A` に正規化します。`'A` はそのまま返し、それ以外は `<sxmml-value-error>` です。
+
+[[ref-mucom88-internal-repeat-sequence]]`(%repeat-sequence ir)`::
+平坦な IR 列の有限反復・回数（1～255）・入れ子深さ（最大 16 段）・`L` 位置（反復内不可・重複不可）を検査し、`(repeat start front escape back end)` を含む木を返します。
+
+[[ref-mucom88-internal-with-track-context]]`(%with-track-context track thunk)`::
+`thunk` の実行中に `<sxmml-track-context>` をまだ持たない `<sxmml-error>` が発生したとき、`track` 名の `<sxmml-track-context>` を合成して再送出します。
+
+== FM 音色採番と定義検査
+
+[[ref-mucom88-class-fm-voices]]
+=== `<sxmml-mucom88-fm-voices>`
+
+参照された FM 音色の番号表（1～32）と順序ベクタを保持するクラスです。
+
+[[ref-mucom88-sxmml-mucom88-fm-voice-number]]
+=== `(sxmml-mucom88-fm-voice-number! voices id)`
+
+`voices` に登録された `opn` 定義から `id` を引き、初出順に 1～32 の番号を割り当てて返します（`@0` は使用不可）。未定義参照は `<sxmml-reference-error>`、33 音色目以上は `<sxmml-value-error>` です。
+
+[[ref-mucom88-sxmml-mucom88-for-each-fm-voice]]
+=== `(sxmml-mucom88-for-each-fm-voice proc voices)`
+
+採番済みの FM 音色を 1 番から順に `(proc number voice)` へ渡し、採番件数を返します。
+
+[[ref-mucom88-sxmml-mucom88-pcm-voice-number]]
+=== `(sxmml-mucom88-pcm-voice-number env name)`
+
+`pcm` 音色表の単一整数定義または数値シンボルから ADPCM 音色番号（0～255）を解決します。未定義シンボルは `<sxmml-reference-error>`、不正な形式や範囲外は `<sxmml-value-error>` です。
+
+[[ref-mucom88-sxmml-mucom88-lfo-values]]
+=== `(sxmml-mucom88-lfo-values lfo)`
+
+`<sxmml-lfo>` の種類（`default`・`triangle`）と 4 値（`delay`: 0～255、`clock`: 0～255、`amp`: −32768～32767、`count`: −128～255）を検査してリストを返します。
+
+[[ref-mucom88-sxmml-mucom88-envelope-values]]
+=== `(sxmml-mucom88-envelope-values envelope)`
+
+`<sxmml-envelope>` の種類（`default`）と 6 値（各 0～255）を検査してリストを返します。
+
+[[ref-mucom88-sxmml-mucom88-metadata-entries]]
+=== `(sxmml-mucom88-metadata-entries metadata)`
+
+メタデータ表から `(タグ名 . 値文字列)` のリストを既定順（`title`・`composer`・`author`/`creator`・`date`・`memo`・`pcmfile`・`driver`）で返します。`author` と `creator` の両方がある場合や、改行を含む文字列・文字列以外の値は `<sxmml-value-error>` です。
+
+[[ref-mucom88-internal-bounded]]`(%bounded label value low high)`::
+`value` が `low`～`high` の正確な整数かを検査して返します。
+
+== 状態解決と LFO 到達状態解析
+
+[[ref-mucom88-sxmml-mucom88-track-prepare]]
+=== `(sxmml-mucom88-track-prepare env track source ir)`
+
+1 トラック分の最適化済み IR 列を `sxmml-mucom88-ir-prepare` で検査・正規化し、`%repeat-sequence` で木にしたうえで、状態解決（`%state-resolve`）で変動有限反復を展開してから LFO 到達状態解析（`%lfo-annotate`）を適用した注釈付きノード列を返します。
+
+[[ref-mucom88-internal-lfo-check-channel]]`(%lfo-check-channel obj)`::
+LFO チャンネルが `#f` または `'A` であることを検査します。
+
+[[ref-mucom88-internal-lfo-after]]`(%lfo-after effect state)`::
+LFO 区間効果（0:変化なし、1:無効、2:有効）を状態へ適用します。
+
+[[ref-mucom88-internal-lfo-join]]`(%lfo-join a b)`::
+2 つの LFO 到達状態の和集合（ビット論理和）を返します。
+
+[[ref-mucom88-internal-lfo-region]]`(%lfo-region nodes)`::
+ノード列の LFO 区間効果と注釈生成手続きの対を返します。直後に続くスイッチ命令は 1 つの `(lfo-set setting enabled switch)` へまとめ、曖昧な到達状態の単独 `M` は `<sxmml-value-error>` にします。
+
+[[ref-mucom88-internal-lfo-annotate]]`(%lfo-annotate nodes)`::
+初期状態を有効（`2`）として `L` の前後へ `%lfo-region` を適用します。
+
+[[ref-mucom88-internal-carrier-slots]]`(%carrier-slots al)`::
+OPN アルゴリズム `al`（0～7）に対応するキャリアオペレータ番号（1～4）のリストを返します。
+
+[[ref-mucom88-internal-fm-voice-carriers]]`(%fm-voice-carriers env id)`::
+`opn` 音色定義 `id` から `(id (slot . base-tl) ...)` を取得します。
+
+[[ref-mucom88-internal-make-ytl-node]]`(%make-ytl-node carriers volume)`::
+`clamp(base-tl + (127 - volume), 0, 127)` を算出し、`(ytl (slot . tl) ...)` ノードを作ります。
+
+[[ref-mucom88-internal-note-shift]]`(%note-shift obj delta)`::
+`<sxmml-mml-note>`（厳密一致）または `<sxmml-mml-portamento>` の整数音高に現在の移調値 `delta` を加算した新しいオブジェクトを返します（`delta` が 0 または他の派生クラスなら元オブジェクトを返し、非整数の音高は `<sxmml-value-error>` です）。
+
+[[ref-mucom88-internal-rhythm-volume-update]]`(%rhythm-volume-update vec obj relative?)`::
+リズム 7 値ベクタ（全体・BD・SD・CY・HH・TM・RY）のコピーへ音量命令を適用し、範囲検査（全体 0～63、各楽器 0～31）して返します。
+
+[[ref-mucom88-internal-state-resolve]]`(%state-resolve env source nodes)`::
+FM（音色・音量 `yTL`・移調・保留フラグ）、SSG/ADPCM（移調）、リズム（7 値音量・初期値 0）を追跡して出力ノードへ解決します。FM の `yTL` は `@`・`v`・`v*` 出現時には保留し、音符・休符・ポルタメント・タイ・反復境界・`L` 境界・シーケンス末尾の直前で 1 回だけ出力します。1 周前後で状態が変わる有限反復のみ展開し、`L` は 3 巡出力と状態の収束を検査して非定常変化を `<sxmml-value-error>` にします。

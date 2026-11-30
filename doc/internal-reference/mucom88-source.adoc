@@ -1,0 +1,56 @@
+= `sxmml.backend.mucom88-source` の生成処理
+:toc: left
+
+Open MUCOM88（v1.7 準拠）向けの MML ソース（`.muc`）を生成するバックエンドです。読み込み時にモード `mucom88`（`:setup sxmml-mucom88-setup!`、拡張子 `"muc"`）を登録します。トラック選択・最適化・状態解決・定義検査は xref:mucom88.adoc[`sxmml.backend.mucom88`] を使います。
+
+出力先が `#f` の場合は `<sxmml-value-error>` になります。出力は出力先と同じディレクトリの一時ファイルへ CP932（改行 CRLF）で書き込み、完了後にリネームします。失敗時は既存の出力ファイルを変更せず、一時ファイルを破棄します。
+
+実装は link:../../sxmml/backend/mucom88-source.scm[mucom88-source.scm] にあります。このモジュールは 12 手続きを定義し、1 手続きを公開します。呼び出せない定数（`%max-line-bytes`）は索引の掲載対象外です。
+
+== 公開出力手続き
+
+[[ref-mucom88-source-sxmml-mucom88-source-output]]
+=== `(sxmml-mucom88-source-output env)`
+
+出力環境 `env` から MUCOM88 向けの `.muc` ファイルを生成し、`<sxmml-output-result>` を返します。
+
+分解能 `resolution` を 1～63 で検査して全音符クロック `C`（`resolution * 4`）を確定し、メタデータ検査・トラック選択・各トラックの最適化と状態解決を行ってから一時ファイルへ次の順に出力します。
+
+. メタデータタグ（`#title`・`#composer`・`#author`・`#date`・`#comment`・`#pcm`・`#driver`、引用符なし）
+. 使用した FM 音色定義（書式その 1、`@1`～`@32`）
+. 各トラックの本文（160 バイト目安で `<パート名> ` 付きの複数行へ折り返し）
+
+== トラック出力と補助手続き
+
+[[ref-mucom88-source-internal-track-output]]`(%track-output env part source track nodes voices clock)`::
+状態解決済みのノード列 `nodes` を、先頭の `C<clock>[ %<mode>] ` に続けて MUCOM88 の MML トークン列へ出力します。反復の `[`・`/`・`]` と `L` の境界ではオクターブ状態とリズム発音マスクをリセットして安全に再出力します。255 tick 超の音符は `&` 分割、休符は連続 `r` 分割、リズム発音は再発音しないよう `c%255` に続く休符で分割します。リズムダンプ `!` は `y$10,$<80+mask>` として出力し、未対応命令や空マスクのダンプは `<sxmml-value-error>` です。
+
+[[ref-mucom88-source-internal-fm-voice-output]]`(%fm-voice-output number voice)`::
+FM 音色定義を MUCOM88 書式その 1（先頭 2 空白の `  @<number>`、`  <FB>,<AL>`、4 オペレータ 9 値）で出力し、各項目を範囲検査します。
+
+[[ref-mucom88-source-internal-make-line-writer]]`(%make-line-writer part-name header)`::
+Open MUCOM88 の `linebuf`（512 バイト固定）に収まるよう、現在行が `%max-line-bytes`（160 バイト）を超える前に CRLF と `<part-name> ` で折り返す出力クロージャと終端クロージャを返します。
+
+[[ref-mucom88-source-internal-default-length-mode]]`(%default-length-mode track)`::
+`track` の `ticks-statistics` から 1～255 tick の最頻出音長（同数時は最小 tick）を返します。該当がなければ `#f` です。
+
+[[ref-mucom88-source-internal-note-number-to-octave-name]]`(%note-number\->octave+name n label)`::
+音高 `n` を 12～107 で検査し、オクターブ（1～8）と音名文字列の 2 値を返します。
+
+[[ref-mucom88-source-internal-rhythm-mask]]`(%rhythm-mask obj)`::
+`<sxmml-rhythm-emit>` の 6 楽器スロットから MUCOM88 の 6bit マスク（BD:+1, SD:+2, CY:+4, HH:+8, TM:+16, RY:+32）を算出します。
+
+[[ref-mucom88-source-internal-rhythm-pan-tokens]]`(%rhythm-pan-tokens obj)`::
+`<sxmml-rhythm-pan>` の指定済みスロットを楽器順（0:BD～5:RY）に `p<(+ (ash pan 4) inst)>` のトークン列へ変換します。
+
+[[ref-mucom88-source-internal-integer]]`(%integer label value low high)`::
+`value` が `low`～`high` の正確な整数かを検査して返します。
+
+[[ref-mucom88-source-internal-csv]]`(%csv values)`::
+数値のリストをカンマ区切り文字列へ連結します。
+
+[[ref-mucom88-source-internal-lookup]]`(%lookup table id label)`::
+ハッシュ表 `table` から `id` を検索し、見つからなければ `<sxmml-reference-error>` を送出します。
+
+[[ref-mucom88-source-internal-with-track-context]]`(%with-track-context track thunk)`::
+`<sxmml-track-context>` をまだ持たない `<sxmml-error>` 発生時に `track` 名の `<sxmml-track-context>` を合成して再送出します。

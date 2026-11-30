@@ -3,7 +3,7 @@
 
 整列済みの有効な IR 列を受け取り、平坦な IR 列を返します。
 登録された IR を整列するのは xref:output.adoc[出力準備]の役割です。
-最適化レベルから処理を選ぶのはバックエンドです。PMD の選択規則は xref:pmd.adoc[PMD 共通処理]、FMP7 の選択規則は xref:fmp7.adoc[FMP7 共通処理]を参照してください。NSD.Lib は整列後の列を順に変換します。
+最適化レベルから処理を選ぶのはバックエンドです。PMD の選択規則は xref:pmd.adoc[PMD 共通処理]、FMP7 の選択規則は xref:fmp7.adoc[FMP7 共通処理]、MUCOM88 の選択規則は xref:mucom88.adoc[MUCOM88 共通処理]を参照してください。NSD.Lib は整列後の列を順に変換します。
 
 局所整理・状態追跡・休符結合は単独で呼び出せます。各処理の削減対象と組み合わせたときの効果は、下記の手続きごとに説明します。
 
@@ -13,7 +13,7 @@
 
 既知の IR の派生クラスには親の命令の最適化規則が適用されます。親の規則を適用できない独自の意味を持つ IR は、共通基底から定義してください。LFO の選択と切替など既知の特殊化は親より先に判定します。
 
-実装は link:../../sxmml/optimizer.scm[optimizer.scm] にあります。このモジュールは63手続きと3 record 型を定義し、10手続きを公開します。
+実装は link:../../sxmml/optimizer.scm[optimizer.scm] にあります。このモジュールは64手続きと3 record 型を定義し、10手続きを公開します。
 
 == 基本の最適化手続き
 
@@ -40,7 +40,7 @@
 == 反復圧縮
 
 [[ref-optimizer-sxmml-ir-compress-repeats]]
-=== `(sxmml-ir-compress-repeats ir :key (expand-small #f))`
+=== `(sxmml-ir-compress-repeats ir :key (expand-small #f) (max-depth 32))`
 
 整列済みの列に現れる反復を `[`・`:`・`]` で表し、出力する IR の個数を減らします。
 既存の反復は本文を再帰的に圧縮してから一つの要素として扱います。各要素の重みは、その要素を出力したときの IR 数です。
@@ -49,34 +49,34 @@
 探索に使う窓幅は既定で256、展開付きでは1024です。探索幅は、タイのまとまりや残した反復を一要素として数えます。
 
 新しい反復の回数は2～255です。制御命令の費用は `[ ]` が4、`[ : ]` が5です。これらの設定で xref:repeat-tree.adoc[反復木の探索]を呼びます。
-結果が外側の反復を含めて32段を超え、その区間の圧縮前より深い場合は、区間を圧縮前の深さのまま出力します。
+結果が外側の反復を含めて `max-depth` 段（既定32、非負の正確な整数）を超え、その区間の圧縮前より深い場合は、区間を圧縮前の深さのまま出力します。
 
 開始のない終了や脱出、終了のない開始は、ブロックの構築時にエラーになります。出力形式で許される命令や値の範囲は、変換するバックエンドが判断します。
 
 [[ref-optimizer-sxmml-ir-optimize-with-repeats]]
-=== `(sxmml-ir-optimize-with-repeats ir)`
+=== `(sxmml-ir-optimize-with-repeats ir :key (max-depth 32))`
 
 基本の組み合わせを適用した列を、`expand-small #f` で反復圧縮します。
 
 [[ref-optimizer-sxmml-ir-optimize-with-repeat-expansion]]
-=== `(sxmml-ir-optimize-with-repeat-expansion ir)`
+=== `(sxmml-ir-optimize-with-repeat-expansion ir :key (max-depth 32))`
 
 基本の組み合わせを適用した列を、`expand-small #t` で反復圧縮します。通常の反復圧縮を別途実行しておく必要はありません。
 
 [[ref-optimizer-sxmml-ir-optimize-full-repeat]]
-=== `(sxmml-ir-optimize-full-repeat ir :optional (notify #f))`
+=== `(sxmml-ir-optimize-full-repeat ir :optional (notify #f) (max-depth 32))`
 
 基本の組み合わせを適用し、展開できる有限反復を展開してから、各区間の全幅で反復圧縮します。
 入力に展開できる有限反復がある場合は、先に展開してから基本の組み合わせを適用した列も同様に圧縮します。
 展開から始めた結果の IR 数が少ない場合はそちらを返します。同数の場合は、基本の組み合わせから始めた結果を返します。
 
 `L` を含む反復と、同じ段に複数の `:` がある反復は展開対象から外します。
-`notify` には一引数の手続きを指定できます。一回の呼び出しで、探索要素数が3,072を超える最初の区間について、その要素数を渡します。PMD はレベル9でこの手続きを使い、トラック名を含む警告を出します。
+`notify` には一引数の手続きを指定できます。一回の呼び出しで、探索要素数が3,072を超える最初の区間について、その要素数を渡します。PMD・MUCOM88 はレベル9でこの手続きを使い、トラック名を含む警告を出します。`max-depth`（既定32）は反復の入れ子上限です。
 
 == トラック単位の並列処理
 
 [[ref-optimizer-sxmml-ir-compress-repeats-batch]]
-=== `(sxmml-ir-compress-repeats-batch ir-lists :key (jobs 1) (expand-small #f))`
+=== `(sxmml-ir-compress-repeats-batch ir-lists :key (jobs 1) (expand-small #f) (max-depth 32))`
 
 `ir-lists` の各 IR 列を `sxmml-ir-compress-repeats` に渡し、同じ順のリストを返します。空の列は結果の同じ位置に残ります。
 
@@ -209,7 +209,10 @@
 
 反復を含む列をブロックに組み立て、各区間を探索して平坦な IR 列に戻します。区間の探索には要素・出力テンプレート・費用のベクタを作ります。探索に渡すのは要素と費用のベクタです。出力テンプレートは結果を IR に戻すときに使います。
 
-[[ref-optimizer-internal-sxmml-optimize-repeat]]`(%sxmml-optimize-repeat lis expand?)`::
+[[ref-optimizer-internal-max-depth-check]]`(%max-depth-check max-depth)`::
+`max-depth` が非負の正確な整数かを検査して返します。違反時は `<sxmml-value-error>` です。
+
+[[ref-optimizer-internal-sxmml-optimize-repeat]]`(%sxmml-optimize-repeat lis expand? :optional (max-depth 32))`::
 整列済みの `lis` をブロックに組み立て、`expand?` が真なら短いブロックを展開します。その結果を `%repeat-compress` で圧縮します。
 平坦な新しいリストを返します。反復の組み立ての誤りは `%repeat-structure` のエラーになります。
 
@@ -252,11 +255,11 @@
 要素・重み・設定を `sxmml-native-ir-compress` に渡します。
 費用と圧縮木を二値で返します。入力の組み立ては呼び出し側、数値の範囲検査と探索は xref:native.adoc[C 接続とその呼び出し先]が担当します。
 
-[[ref-optimizer-internal-repeat-compress]]`(%repeat-compress items depth settings :optional before-search)`::
+[[ref-optimizer-internal-repeat-compress]]`(%repeat-compress items depth settings :optional (before-search #f) (max-depth 32))`::
 ブロックは本文を再帰的に圧縮して一つの要素にします。タイを先行する音符と同じ要素に入れ、分割を避けます。
 +
 `L`、`L` を含むブロック、同じ段の二つ目以降の `:` を区切りとして、前後の区間を別々に圧縮します。`before-search` を指定すると、探索直前に区間内の要素数を渡します。
-平坦な IR 列を返します。`depth` は外側の反復の深さです。この深さを含めて32段を超え、圧縮前より深くなる区間では、探索前に組み立てた出力を採用します。
+平坦な IR 列を返します。`depth` は外側の反復の深さです。この深さを含めて `max-depth` 段（既定 32）を超え、圧縮前より深くなる区間では、探索前に組み立てた出力を採用します。
 
 [[ref-optimizer-internal-repeat-loop-p]]`(%repeat-loop? block)`::
 ブロックの本文（入れ子を含む）に `L` があるかを調べます。
