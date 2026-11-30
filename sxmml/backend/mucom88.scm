@@ -1,0 +1,574 @@
+;;; Copyright (c) 2024-2026 Seiji Ohashi <sayzbrdg@gmail.com>
+;;; All rights reserved.
+;;;
+;;; Redistribution and use in source and binary forms, with or without
+;;; modification, are permitted provided that the following conditions
+;;; are met:
+;;;
+;;;  1. Redistributions of source code must retain the above copyright
+;;;     notice, this list of conditions and the following disclaimer.
+;;;  2. Redistributions in binary form must reproduce the above copyright
+;;;     notice, this list of conditions and the following disclaimer in the
+;;;     documentation and/or other materials provided with the distribution.
+;;;  3. Neither the name of the authors nor the names of its contributors
+;;;     may be used to endorse or promote products derived from this
+;;;     software without specific prior written permission.
+;;;
+;;; THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS
+;;; "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT
+;;; LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR
+;;; A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT
+;;; HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+;;; SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED
+;;; TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+;;; PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+;;; LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+;;; NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+;;; SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+(define-module sxmml.backend.mucom88
+  (use srfi.1)
+  (use util.match)
+  (use gauche.sequence)
+  (use sxmml.classes)
+  (use sxmml.environment)
+  (use sxmml.voice)
+  (use sxmml.optimizer)
+  (export sxmml-mucom88-setup! sxmml-mucom88-tracks-rename-native!
+          sxmml-mucom88-tracks-select sxmml-mucom88-ir-optimize
+          sxmml-mucom88-for-each-track-ir sxmml-mucom88-track-prepare
+          <sxmml-mucom88-fm-voices> sxmml-mucom88-fm-voice-number! sxmml-mucom88-for-each-fm-voice
+          sxmml-mucom88-pcm-voice-number sxmml-mucom88-lfo-values sxmml-mucom88-envelope-values
+          sxmml-mucom88-metadata-entries))
+(select-module sxmml.backend.mucom88)
+
+;; (PMD互換パート名 MUCOM88出力パート名 音源種別 既定volume-delta)
+(define %mucom88-parts
+  '((A A opn 4) (B B opn 4) (C C opn 4)
+    (D H opn 4) (E I opn 4) (F J opn 4)
+    (G D ssg 1) (H E ssg 1) (I F ssg 1)
+    (J K pcm 16) (L G rhythm 1)))
+
+(define %mucom88-repeat-depth-max 16)
+(define %mucom88-fm-voice-max 32)
+
+(define (%bounded label value low high)
+  (unless (and (exact-integer? value) (<= low value high))
+    (errorf <sxmml-value-error> "invalid ~a: ~s (expected an integer from ~a to ~a)" label value low high))
+  value)
+
+;; PMDモードと同じ11トラック構成を既定登録する。
+(define (sxmml-mucom88-setup!)
+  (for-each (match-lambda
+              [(part _ source delta)
+               (sxmml-track-set! part :part part :sound-source source :volume-delta delta)])
+            %mucom88-parts))
+
+;; 各トラックの :part（PMD互換名）を基準に、MUCOM88のネイティブパート名へ一括改名する。
+(define (sxmml-mucom88-tracks-rename-native!)
+  (let* ([table (slot-ref (sxmml-environment) 'track)]
+         [moves
+          (filter-map
+           (^[entry]
+             (let* ([name (car entry)] [ctx (cdr entry)]
+                    [spec (assq (slot-ref ctx 'part) %mucom88-parts)]
+                    [target (and spec (cadr spec))])
+               (and target (not (eq? name target)) (list name target ctx))))
+           (hash-table->alist table))]
+         [sources (map car moves)])
+    (for-each
+     (match-lambda
+       [(old target _)
+        (when (and (hash-table-exists? table target) (not (memq target sources)))
+          (errorf <sxmml-value-error>
+                  "cannot rename track ~a to ~a: track ~a already exists" old target target))])
+     moves)
+    (for-each (match-lambda [(old _ _) (hash-table-delete! table old)]) moves)
+    (for-each (match-lambda
+                [(_ target ctx)
+                 (slot-set! ctx 'track target)
+                 (hash-table-put! table target ctx)])
+              moves)))
+
+;; PMDと同じ規則でトラックを選び、(track MUCOM88出力パート 音源種別) の列を返す。
+(define (sxmml-mucom88-tracks-select env :optional (backend 'mucom88-source))
+  (define tracks (make-hash-table eq-comparator))
+  (define (select part source)
+    (let* ([explicit (hash-table-find tracks (^[name track] (and (eq? part (slot-ref track 'part)) track)))]
+           [named (hash-table-get tracks part #f)]
+           [implicit (and named (not (slot-ref named 'part)) named)]
+           [track (or explicit implicit)])
+      (when (and explicit implicit)
+        (errorf <sxmml-value-error> "conflicting MUCOM88 part ~s: track ~s (implicit) and track ~s (explicit)"
+                part part (slot-ref explicit 'name)))
+      (when track
+        (let1 requested (slot-ref track 'sound-source)
+          (when (and requested (not (eq? requested source)))
+            (errorf <sxmml-value-error> "invalid track ~s sound-source: ~s (expected ~s for part ~s)"
+                    (slot-ref track 'name) requested source part))))
+      track))
+  (hash-table-for-each
+   (slot-ref env 'track)
+   (^[name track]
+     (let1 kind (slot-ref track 'sound-source)
+       (if (or (not kind) (memq kind '(opn ssg pcm rhythm)))
+         (hash-table-put! tracks name track)
+         (format (current-error-port)
+                 "warning: ~a: ignoring track ~a (unsupported sound-source: ~s)~%"
+                 backend name kind)))))
+  (filter-map
+   (match-lambda
+     [(part mucom-part source _)
+      (and-let1 track (select part source)
+        (list track mucom-part source))])
+   %mucom88-parts))
+
+;; 反復構造・回数（1..255）・入れ子上限（16段）・Lの位置を検査しつつ木を構築する。
+(define (%repeat-sequence ir)
+  (define (sequence xs depth)
+    (let loop ([rest xs] [acc '()] [loop-seen? #f])
+      (cond [(null? rest) (values (reverse! acc) rest)]
+            [(is-a? (car rest) <sxmml-mml-repeat-start>)
+             (when (>= depth %mucom88-repeat-depth-max)
+               (errorf <sxmml-value-error> "MUCOM88 repeat nesting exceeds max depth ~d" %mucom88-repeat-depth-max))
+             (receive (node tail) (block (car rest) (cdr rest) (+ depth 1))
+               (loop tail (cons node acc) loop-seen?))]
+            [(or (is-a? (car rest) <sxmml-mml-repeat-break>)
+                 (is-a? (car rest) <sxmml-mml-repeat-end>))
+             (values (reverse! acc) rest)]
+            [(is-a? (car rest) <sxmml-mml-loop>)
+             (when (or (> depth 0) loop-seen?)
+               (error <sxmml-value-error> "invalid MUCOM88 loop position"))
+             (loop (cdr rest) (cons (car rest) acc) #t)]
+            [else (loop (cdr rest) (cons (car rest) acc) loop-seen?)])))
+  (define (block start body depth)
+    (receive (front stop) (sequence body depth)
+      (let1 escape (and (pair? stop) (is-a? (car stop) <sxmml-mml-repeat-break>) (car stop))
+        (receive (back tail) (if escape (sequence (cdr stop) depth) (values '() stop))
+          (unless (and (pair? tail) (is-a? (car tail) <sxmml-mml-repeat-end>))
+            (error <sxmml-value-error> "missing MUCOM88 repeat end"))
+          (let1 n (slot-ref (car tail) 'value)
+            (%bounded "repeat count" n 1 255))
+          (values (list 'repeat start front escape back (car tail)) (cdr tail))))))
+  (receive (tree rest) (sequence ir 0)
+    (unless (null? rest)
+      (error <sxmml-value-error> "unexpected MUCOM88 repeat delimiter"))
+    tree))
+
+(define (%with-track-context track thunk)
+  (guard (e [(sxmml-error? e)
+             (raise (make-compound-condition
+                     e (make-condition <sxmml-track-context> 'track-name (slot-ref track 'name))))])
+    (thunk)))
+
+(define (sxmml-mucom88-ir-optimize ir level :optional (track-name #f))
+  (define (warn count)
+    (format (current-error-port)
+            "warning: ~afull-width repeat search over ~a elements may take a long time. Press Ctrl-C to interrupt. If there is no response, press Ctrl-C again.\n"
+            (if track-name (format #f "track ~a: " track-name) "") count))
+  (%repeat-sequence ir)
+  (cond [(<= level 0) ir]
+        [(= level 9) (sxmml-ir-optimize-full-repeat ir warn %mucom88-repeat-depth-max)]
+        [(= level 1) (sxmml-ir-optimize-local ir)]
+        [(= level 2) (sxmml-ir-optimize ir)]
+        [(= level 3) (sxmml-ir-optimize-with-repeats ir :max-depth %mucom88-repeat-depth-max)]
+        [else (sxmml-ir-optimize-with-repeat-expansion ir :max-depth %mucom88-repeat-depth-max)]))
+
+(define (sxmml-mucom88-for-each-track-ir emit tracks env)
+  (define level (slot-ref env 'optimize))
+  (define jobs (slot-ref env 'jobs))
+  (define prepared
+    (map (match-lambda
+           [(track part source)
+            (let1 ir (slot-ref track 'ir)
+              (when (pair? ir)
+                (%with-track-context track (cut %repeat-sequence ir)))
+              ir)])
+         tracks))
+  (define (task row ir)
+    (and (pair? ir)
+         (let1 track (car row)
+           (cut sxmml-mucom88-ir-optimize ir level (slot-ref track 'name)))))
+  (cond [(= level 9)
+         (for-each (^[row ir]
+                     (match-let1 (track part source) row
+                       (emit part source track ir)))
+                   tracks
+                   (sxmml-run-compression-jobs (map task tracks prepared) jobs))]
+        [(and (>= level 3) (> jobs 1) (> (count pair? prepared) 1))
+         (let1 compressed (sxmml-ir-compress-repeats-batch
+                           (map sxmml-ir-optimize prepared)
+                           :jobs jobs :expand-small (> level 3)
+                           :max-depth %mucom88-repeat-depth-max)
+           (for-each (^[row ir]
+                       (match-let1 (track part source) row
+                         (emit part source track ir)))
+                     tracks compressed))]
+        [else
+         (for-each (^[row ir]
+                     (match-let1 (track part source) row
+                       (emit part source track
+                             (if (pair? ir)
+                               (%with-track-context track (cut sxmml-mucom88-ir-optimize ir level (slot-ref track 'name)))
+                               '()))))
+                   tracks prepared)]))
+
+;;
+;; FM音色（初出順に 1〜32 を採番。@0は使用不可）
+;;
+(define-class <sxmml-mucom88-fm-voices> ()
+  ([definitions :init-keyword :definitions]
+   [numbers :init-form (make-hash-table eq-comparator)]
+   [ordered :init-form (make-vector %mucom88-fm-voice-max #f)]))
+
+(define (sxmml-mucom88-fm-voice-number! voices id)
+  (let1 numbers (slot-ref voices 'numbers)
+    (or (hash-table-get numbers id #f)
+        (let* ([definitions (slot-ref voices 'definitions)]
+               [voice (and definitions (hash-table-get definitions id #f))]
+               [count (hash-table-num-entries numbers)])
+          (unless voice
+            (errorf <sxmml-reference-error> "undefined voice: ~a" id))
+          (when (>= count %mucom88-fm-voice-max)
+            (errorf <sxmml-value-error> "too many MUCOM88 FM voices: ~a (max ~d)"
+                    (+ count 1) %mucom88-fm-voice-max))
+          (let1 number (+ count 1)
+            (vector-set! (slot-ref voices 'ordered) count voice)
+            (hash-table-put! numbers id number)
+            number)))))
+
+(define (sxmml-mucom88-for-each-fm-voice proc voices)
+  (let ([count (hash-table-num-entries (slot-ref voices 'numbers))]
+        [ordered (slot-ref voices 'ordered)])
+    (dotimes (i count)
+      (proc (+ i 1) (vector-ref ordered i)))
+    count))
+
+;;
+;; 値検証（PCM・LFO・エンベロープ・メタデータ）
+;;
+(define (sxmml-mucom88-pcm-voice-number env name)
+  (if-let1 voice (and-let* ([table (sxmml-voice-table-find env 'pcm)])
+                   (hash-table-get table name #f))
+    (let1 value (slot-ref voice 'value)
+      (if (exact-integer? value)
+        (%bounded "PCM voice number" value 0 255)
+        (errorf <sxmml-value-error> "invalid MUCOM88 PCM definition ~a: ~s (expected an integer from 0 to 255)"
+                name value)))
+    (if-let1 n (and (symbol? name) (string->number (symbol->string name)))
+      (%bounded "PCM voice number" n 0 255)
+      (errorf <sxmml-reference-error> "undefined PCM voice: ~a" name))))
+
+(define (sxmml-mucom88-lfo-values lfo)
+  (let ([id (slot-ref lfo 'id)] [type (slot-ref lfo 'type)] [data (slot-ref lfo 'value)])
+    (unless (memq type '(default triangle))
+      (errorf <sxmml-value-error> "unsupported MUCOM88 LFO type: ~s in ~a (supported: default, triangle)" type id))
+    (unless (and (list? data) (= (length data) 4))
+      (errorf <sxmml-value-error> "invalid MUCOM88 LFO values: ~a has ~a values (expected 4)" id (length data)))
+    (match-let1 (delay clock amp count) data
+      (list (%bounded "LFO delay" delay 0 255)
+            (%bounded "LFO clock" clock 0 255)
+            (%bounded "LFO amplitude" amp -32768 32767)
+            (%bounded "LFO count" count -128 255)))))
+
+(define (sxmml-mucom88-envelope-values envelope)
+  (let ([id (slot-ref envelope 'id)] [type (slot-ref envelope 'type)] [data (slot-ref envelope 'value)])
+    (unless (eq? type 'default)
+      (errorf <sxmml-value-error> "unsupported MUCOM88 envelope type: ~s in ~a (supported: default)" type id))
+    (unless (and (list? data) (= (length data) 6))
+      (errorf <sxmml-value-error> "invalid MUCOM88 envelope values: ~a has ~a values (expected 6)" id (length data)))
+    (map (cut %bounded "envelope value" <> 0 255) data)))
+
+(define (sxmml-mucom88-metadata-entries metadata)
+  (define (check-line key value)
+    (unless (and (string? value) (not (#/[\r\n]/ value)))
+      (errorf <sxmml-value-error> "invalid MUCOM88 metadata ~a: ~s (expected a single-line string)" key value))
+    value)
+  (when (and (hash-table-exists? metadata 'author) (hash-table-exists? metadata 'creator))
+    (error <sxmml-value-error> "conflicting MUCOM88 metadata: both author and creator are defined"))
+  (let1 entries '()
+    (define (add! tag value) (push! entries (cons tag value)))
+    (for-each
+     (match-lambda
+       [(key tag)
+        (when (hash-table-exists? metadata key)
+          (let1 v (hash-table-get metadata key)
+            (cond [(eq? key 'memo)
+                   (let1 items (if (list? v) v (list v))
+                     (unless (and (list? items) (every string? items))
+                       (errorf <sxmml-value-error> "invalid MUCOM88 metadata memo: ~s" v))
+                     (for-each (^[s] (add! tag (check-line key s))) items))]
+                  [else (add! tag (check-line key v))])))])
+     '((title "title") (composer "composer") (author "author") (creator "author")
+       (date "date") (memo "comment") (pcmfile "pcm") (driver "driver")))
+    (reverse! entries)))
+
+;;
+;; ソフトウェア LFO 到達状態解析（1系統: #f / A、初期状態は有効 = 2）
+;; 効果: 0=変化なし, 1=無効, 2=有効。到達状態: 3=有効/無効が混在, #f=到達しない。
+;;
+(define (%lfo-check-channel obj)
+  (let1 ch (slot-ref obj 'channel)
+    (unless (memq ch '(#f A))
+      (errorf <sxmml-value-error> "invalid MUCOM88 LFO channel: ~s (expected #f or A)" ch))))
+
+(define (%lfo-after effect state)
+  (and state (if (zero? effect) state effect)))
+
+(define (%lfo-join a b)
+  (cond [(not a) b] [(not b) a] [else (logior a b)]))
+
+(define (%lfo-region nodes)
+  (define (sequence regions)
+    (cons (fold (^[r s] (%lfo-after (car r) s)) 0 regions)
+          (^[entry]
+            (let loop ([rs regions] [state entry] [rev '()])
+              (if (null? rs) (reverse! rev)
+                  (let1 r (car rs)
+                    (loop (cdr rs) (%lfo-after (car r) state)
+                          (cons ((cdr r) state) rev))))))))
+  (define (repeat-region start front escape back end)
+    (let* ([f (%lfo-region front)] [b (%lfo-region back)]
+           [cycle (%lfo-after (car b) (car f))]
+           [n (slot-ref end 'value)])
+      (cons (if (= n 1) (car f) (%lfo-after (car f) cycle))
+            (^[s]
+              (let* ([later (%lfo-after cycle s)]
+                     [front-in (if (= n 1) s (%lfo-join s later))]
+                     [back-in (case n [(1) #f] [(2) (%lfo-after (car f) s)]
+                                    [else (%lfo-after (car f) front-in)])])
+                (list 'repeat start ((cdr f) front-in) escape ((cdr b) back-in) end))))))
+  (define (switch-effect obj)
+    (%lfo-check-channel obj)
+    (if (slot-ref obj 'value) 2 1))
+  (define (setting obj switch)
+    (%lfo-check-channel obj)
+    (when switch (%lfo-check-channel switch))
+    (cons (if switch (switch-effect switch) 0)
+          (^[s]
+            (when (and (eqv? s 3) (not switch))
+              (error <sxmml-value-error> "ambiguous MUCOM88 LFO switch state"))
+            (list 'lfo-set obj (eqv? s 2) switch))))
+  (let loop ([xs nodes] [acc '()])
+    (match xs
+      [() (sequence (reverse! acc))]
+      [(('repeat start f escape b end) . rest)
+       (loop rest (cons (repeat-region start f escape b end) acc))]
+      [(obj . rest)
+       (cond [(is-a? obj <sxmml-mml-lfo-switch>)
+              (loop rest (cons (cons (switch-effect obj) (^_ obj)) acc))]
+             [(is-a? obj <sxmml-mml-lfo>)
+              (let1 paired (and (pair? rest) (is-a? (car rest) <sxmml-mml-lfo-switch>) (car rest))
+                (loop (if paired (cdr rest) rest) (cons (setting obj paired) acc)))]
+             [else (loop rest (cons (cons 0 (^_ obj)) acc))])])))
+
+(define (%lfo-annotate nodes)
+  (receive (prefix tail) (break (cut is-a? <> <sxmml-mml-loop>) nodes)
+    (let* ([first (%lfo-region prefix)] [initial 2]
+           [head ((cdr first) initial)])
+      (if (null? tail) head
+          (let* ([cycle (%lfo-region (cdr tail))]
+                 [entry (%lfo-after (car first) initial)])
+            (append! head (cons (car tail) ((cdr cycle) (%lfo-join entry (%lfo-after (car cycle) entry))))))))))
+
+;;
+;; FMキャリアTL・移調・リズム7値音量の状態解決と必要時の有限反復展開
+;;
+(define (%carrier-slots al)
+  (case al
+    [(0 1 2 3) '(4)]
+    [(4) '(2 4)]
+    [(5 6) '(2 3 4)]
+    [(7) '(1 2 3 4)]
+    [else (errorf <sxmml-value-error> "invalid AL: ~s (expected an integer from 0 to 7)" al)]))
+
+(define (%fm-voice-carriers env id)
+  (let* ([table (sxmml-voice-table-find env 'opn)]
+         [voice (and table (hash-table-get table id #f))])
+    (unless voice
+      (errorf <sxmml-reference-error> "undefined voice: ~a" id))
+    (match (slot-ref voice 'value)
+      [((al fb) op1 op2 op3 op4)
+       (%bounded "AL" al 0 7)
+       (let1 ops (vector #f op1 op2 op3 op4)
+         (cons id
+               (map (^[slot]
+                      (let1 op (vector-ref ops slot)
+                        (unless (and (list? op) (>= (length op) 6))
+                          (errorf <sxmml-value-error> "invalid FM operator: ~s" op))
+                        (cons slot (%bounded "TL" (list-ref op 5) 0 127))))
+                    (%carrier-slots al))))]
+      [other (errorf <sxmml-value-error> "invalid FM definition ~a: ~s" id other)])))
+
+(define (%make-ytl-node carriers volume)
+  (let1 delta (- 127 volume)
+    (cons 'ytl (map (^[entry] (cons (car entry) (clamp (+ (cdr entry) delta) 0 127)))
+                    (cdr carriers)))))
+
+(define (%note-shift obj delta)
+  (cond [(zero? delta) obj]
+        [(is-a? obj <sxmml-mml-portamento>)
+         (match (slot-ref obj 'value)
+           [(a . b) (make <sxmml-mml-portamento> :value (cons (+ a delta) (+ b delta)) :ticks (slot-ref obj 'ticks))]
+           [_ (errorf <sxmml-value-error> "invalid portamento: ~s" (slot-ref obj 'value))])]
+        [(and (is-a? obj <sxmml-mml-note>) (not (is-a? obj <sxmml-mml-rest>)))
+         (make <sxmml-mml-note> :value (+ (slot-ref obj 'value) delta) :ticks (slot-ref obj 'ticks))]
+        [else obj]))
+
+(define %rhythm-volume-slots
+  ;; (sxmmlスロット名 MUCOM88出力順インデックス 上限)
+  '((value 0 63) (bass 1 31) (snare 2 31) (cymbal 3 31) (hihat 4 31) (tom 5 31) (rimshot 6 31)))
+
+(define (%rhythm-volume-update vec obj relative?)
+  (let1 next (vector-copy vec)
+    (for-each
+     (match-lambda
+       [(slot idx hi)
+        (and-let* ([v (slot-ref obj slot)])
+          (unless (exact-integer? v)
+            (errorf <sxmml-value-error> "invalid rhythm volume ~a: ~s" slot v))
+          (let1 updated (if relative? (+ (vector-ref next idx) v) v)
+            (%bounded (format #f "rhythm volume ~a" slot) updated 0 hi)
+            (vector-set! next idx updated)))])
+     %rhythm-volume-slots)
+    next))
+
+(define (%state-resolve env source nodes)
+  (define initial-state
+    (case source
+      [(opn) (list #f #f 0)]            ; (voice-carriers volume transpose)
+      [(ssg pcm) (list 0)]              ; (transpose)
+      [(rhythm) (list #(0 0 0 0 0 0 0))] ; (rhythm-vol-vec)
+      [else (list)]))
+
+  ;; 1ノードの変換。(values 出力ノードリスト 次状態)
+  (define (step node state)
+    (cond
+     [(and (pair? node) (eq? (car node) 'repeat))
+      (resolve-repeat node state)]
+     [(eq? source 'opn)
+      (match-let1 (voice vol tr) state
+        (cond [(is-a? node <sxmml-mml-voice>)
+               (let1 next-voice (%fm-voice-carriers env (slot-ref node 'value))
+                 (values (if vol (list node (%make-ytl-node next-voice vol)) (list node))
+                         (list next-voice vol tr)))]
+              [(is-a? node <sxmml-mml-volume>)
+               (let1 v (%bounded "FM volume" (slot-ref node 'value) 0 127)
+                 (values (if voice (list (%make-ytl-node voice v)) '())
+                         (list voice v tr)))]
+              [(is-a? node <sxmml-mml-volume-change>)
+               (let1 dv (%bounded "relative FM volume" (slot-ref node 'value) -127 127)
+                 (unless vol
+                   (error <sxmml-value-error> "relative FM volume requires an absolute volume first"))
+                 (let1 v (%bounded "FM volume" (+ vol dv) 0 127)
+                   (values (if voice (list (%make-ytl-node voice v)) '())
+                           (list voice v tr))))]
+              [(is-a? node <sxmml-mml-transpose>)
+               (values '() (list voice vol (%bounded "transpose" (slot-ref node 'value) -128 127)))]
+              [(is-a? node <sxmml-mml-transpose-change>)
+               (let1 d (%bounded "relative transpose" (slot-ref node 'value) -128 127)
+                 (values '() (list voice vol (+ tr d))))]
+              [(is-a? node <sxmml-mml-note>)
+               (values (list (%note-shift node tr)) state)]
+              [else (values (list node) state)]))]
+     [(memq source '(ssg pcm))
+      (match-let1 (tr) state
+        (cond [(is-a? node <sxmml-mml-transpose>)
+               (values '() (list (%bounded "transpose" (slot-ref node 'value) -128 127)))]
+              [(is-a? node <sxmml-mml-transpose-change>)
+               (let1 d (%bounded "relative transpose" (slot-ref node 'value) -128 127)
+                 (values '() (list (+ tr d))))]
+              [(is-a? node <sxmml-mml-note>)
+               (values (list (%note-shift node tr)) state)]
+              [else (values (list node) state)]))]
+     [(eq? source 'rhythm)
+      (match-let1 (rvol) state
+        (cond [(is-a? node <sxmml-rhythm-volume>)
+               (let1 next (%rhythm-volume-update rvol node #f)
+                 (values (list (cons 'rhythm-volume (vector->list next))) (list next)))]
+              [(is-a? node <sxmml-rhythm-volume-change>)
+               (let1 next (%rhythm-volume-update rvol node #t)
+                 (values (list (cons 'rhythm-volume (vector->list next))) (list next)))]
+              [else (values (list node) state)]))]
+     [else (values (list node) state)]))
+
+  (define (resolve-seq xs state)
+    (let loop ([rest xs] [st state] [rev '()])
+      (if (null? rest)
+        (values (reverse! rev) st)
+        (receive (out next) (step (car rest) st)
+          (loop (cdr rest) next (fold cons rev out))))))
+
+  (define (resolve-repeat node state)
+    (match-let1 ('repeat start front escape back end) node
+      (let1 n (slot-ref end 'value)
+        (if (= n 1)
+          (resolve-seq front state)
+          (receive (front-out mid-state) (resolve-seq front state)
+            (receive (back-out after-one) (resolve-seq back mid-state)
+              (if (equal? state after-one)
+                ;; 1周前後で状態が不変なら反復構造を維持する。
+                ;; 脱出がある場合の出口状態は最終回のfront終了状態(mid-state)。
+                (values (list (list 'repeat start front-out escape back-out end))
+                        (if escape mid-state after-one))
+                ;; 周回で状態が変わる有限反復は展開して確定値を出力する。
+                (let loop ([k (- n 1)] [st state] [rev '()])
+                  (receive (f-out f-st) (resolve-seq front st)
+                    (let1 rev1 (fold cons rev f-out)
+                      (if (zero? k)
+                        (values (reverse! rev1) f-st)
+                        (receive (b-out b-st) (resolve-seq back f-st)
+                          (loop (- k 1) b-st (fold cons rev1 b-out))))))))))))))
+
+  ;; 出力ノード同士の等価性比較（Lの3巡一致検査用）
+  (define (node-equal? a b)
+    (cond [(and (pair? a) (pair? b))
+           (and (eq? (car a) (car b))
+                (case (car a)
+                  [(repeat)
+                   (and (= (length a) (length b))
+                        (= (slot-ref (list-ref a 5) 'value) (slot-ref (list-ref b 5) 'value))
+                        (boolean=? (boolean (list-ref a 3)) (boolean (list-ref b 3)))
+                        (nodes-equal? (list-ref a 2) (list-ref b 2))
+                        (nodes-equal? (list-ref a 4) (list-ref b 4)))]
+                  [(ytl rhythm-volume) (equal? (cdr a) (cdr b))]
+                  [(lfo-set) (and (eq? (cadr a) (cadr b)) (eq? (caddr a) (caddr b)) (eq? (cadddr a) (cadddr b)))]
+                  [else (equal? a b)]))]
+          [(and (is-a? a <sxmml-mml-note>) (is-a? b <sxmml-mml-note>))
+           (and (eq? (class-of a) (class-of b))
+                (equal? (slot-ref a 'value) (slot-ref b 'value))
+                (equal? (slot-ref a 'ticks) (slot-ref b 'ticks)))]
+          [else (eq? a b)]))
+
+  (define (nodes-equal? xs ys)
+    (and (= (length xs) (length ys)) (every node-equal? xs ys)))
+
+  (receive (prefix tail) (break (cut is-a? <> <sxmml-mml-loop>) nodes)
+    (receive (head-out entry-state) (resolve-seq prefix initial-state)
+      (if (null? tail)
+        head-out
+        (let1 loop-body (cdr tail)
+          (receive (pass1 st1) (resolve-seq loop-body entry-state)
+            (if (equal? entry-state st1)
+              (append! head-out (cons (car tail) pass1))
+              (receive (pass2 st2) (resolve-seq loop-body st1)
+                (receive (pass3 st3) (resolve-seq loop-body st2)
+                  (unless (and (nodes-equal? pass1 pass2)
+                               (nodes-equal? pass2 pass3)
+                               (equal? st1 st2)
+                               (equal? st2 st3))
+                    (error <sxmml-value-error>
+                           "MUCOM88 loop L changes tracked state across iterations"))
+                  (append! head-out (cons (car tail) pass1)))))))))))
+
+;; 1トラック分のIR列を、出力可能な注釈付き木へ変換する。
+(define (sxmml-mucom88-track-prepare env track source ir)
+  (%with-track-context
+   track
+   (^[]
+     (let* ([tree (%repeat-sequence ir)]
+            [annotated (if (and (memq source '(opn ssg pcm))
+                                (any (cut is-a? <> <sxmml-mml-lfo>) ir))
+                         (%lfo-annotate tree)
+                         tree)])
+       (%state-resolve env source annotated)))))

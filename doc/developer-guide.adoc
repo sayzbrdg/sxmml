@@ -37,7 +37,7 @@ export GAUCHE_LOAD_PATH="$install_dir/share/sxmml${GAUCHE_LOAD_PATH:+:$GAUCHE_LO
 export GAUCHE_DYNLOAD_PATH="$install_dir/lib/sxmml${GAUCHE_DYNLOAD_PATH:+:$GAUCHE_DYNLOAD_PATH}"
 ----
 
-`make check` の成功時は、`test.log` に各検査が `ok` と表示され、各ファイルの末尾が `passed.` となる。`test/` 配下の `test-<モジュール名>.scm` は、そのモジュールを主な対象とする検査をまとめる。PMD 系は `test-pmd.scm`（pmd-source）・`test-pmd-binary.scm`（pmd-binary）、FMP7 系は `test-fmp7.scm`・`test-fmp7-source.scm`、NSD.Lib 系は `test-nsdlib.scm`・`test-nsdlib-source.scm` に分かれる。binding 検査だけのモジュール（`sxmml`）にも専用ファイル `test-sxmml.scm` を置く。
+`make check` の成功時は、`test.log` に各検査が `ok` と表示され、各ファイルの末尾が `passed.` となる。`test/` 配下の `test-<モジュール名>.scm` は、そのモジュールを主な対象とする検査をまとめる。PMD 系は `test-pmd.scm`（pmd-source）・`test-pmd-binary.scm`（pmd-binary）、FMP7 系は `test-fmp7.scm`・`test-fmp7-source.scm`、MUCOM88 系は `test-mucom88.scm`・`test-mucom88-source.scm`、NSD.Lib 系は `test-nsdlib.scm`・`test-nsdlib-source.scm` に分かれる。binding 検査だけのモジュール（`sxmml`）にも専用ファイル `test-sxmml.scm` を置く。
 
 `test/test-sxlc.scm` は CLI の引数・モード・出力先・診断・終了値・後処理などを検査する。`test/test-integration.scm` は、sxmml 全体として読み込み・生成・出力等の失敗時に既存ファイルを保持する結合試験をまとめる。`test/test-helpers.scm` は、CLI を使うテストが指定した `sxlc` を使い、その失敗を検出することを確認する。`tools/` がある場合は計測ツールの検査（`tools/test-measure-optimize.scm`）も実行する。
 
@@ -104,7 +104,7 @@ pmd-source の対応済み命令・定義は、公開されている link:https:
 |マクロ・オブジェクト加工 |`sxmml/compiler.scm`、`sxmml/processor.scm`、`sxmml/environment.scm` |反復・echo・delay の登録列と文脈、各バックエンドの出力
 |最適化 |`sxmml/optimizer.scm`、`sxmml/repeat-tree.scm`、`sxmml/backend/pmd.scm` |水準別のオブジェクト数と列、生成物、xref:verification.adoc#q-01-音楽的な意味の保持[Q-01 の検証方法] で比較できる範囲。サイズ・オブジェクト数・時間は <<最適化の水準の比較,最適化の水準の比較>> で測る
 |CLI・出力先 |`src/sxlc.in`、`sxmml/environment.scm`、`sxmml/output.scm` |実際の生成先、表示、`-c` に渡す名前、モード優先関係
-|バックエンド出力 |`sxmml/backend/pmd*.scm`、`fmp7*.scm`、`nsdlib*.scm` |各形式のパート・音源割当、LFO 到達状態、符号化、生成物と失敗時の既存ファイル保護
+|バックエンド出力 |`sxmml/backend/pmd*.scm`、`fmp7*.scm`、`mucom88*.scm`、`nsdlib*.scm` |各形式のパート・音源割当、LFO・状態解決、符号化、生成物と失敗時の既存ファイル保護
 |配布 |`configure`、`package.scm`、`Makefile.in`、`tools/distcheck.sh` |生成物、テストログ、ステージングの配置、man ページの有無。`tools/distcheck.sh` で xref:release-guide.adoc#配布前の確認[配布前の確認] を行う
 |===
 

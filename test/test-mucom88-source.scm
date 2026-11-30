@@ -1,0 +1,156 @@
+(use gauche.test)
+(use file.util)
+(use srfi.1)
+(use srfi.13)
+(use gauche.charconv)
+(use sxmml)
+
+(test-start "sxmml.backend.mucom88-source")
+(use sxmml.backend.mucom88)
+(use sxmml.backend.mucom88-source)
+(test-module 'sxmml.backend.mucom88-source)
+
+(let1 dir (sys-mkdtemp (build-path (temporary-directory) "sxmml-mucom88"))
+  (define path (build-path dir "out.muc"))
+  (define (op tl) (list 31 10 0 7 1 tl 0 1 0))
+  (define (render setup :key (optimize 0) (jobs 1))
+    (parameterize ([sxmml-environment (make <sxmml-environment>)])
+      (sxmml-mode-select! 'mucom88)
+      (setup)
+      (let1 res (sxmml-mucom88-source-output
+                 (make-sxmml-output-environment (sxmml-environment)
+                                                :output path :optimize optimize :jobs jobs))
+        (values (file->string path :encoding "cp932") res))))
+  (define (has text . fragments)
+    (every (^[fragment] (boolean (string-contains text fragment))) fragments))
+  (unwind-protect
+      (begin
+        ;; 1. メタデータ・CP932・CRLF・FM音色書式1・yTL・デフォルト音長
+        (receive (text res)
+            (render
+             (^[]
+               (define-metadata title "日本語曲名")
+               (define-metadata composer "作曲者")
+               (define-metadata author "作者")
+               (define-metadata date "2026/11/30")
+               (define-metadata memo '("一行目" "二行目"))
+               (define-metadata pcmfile "mucompcm.bin")
+               (define-metadata driver "mucom88")
+               (sxmml-opn-voice-set! 'lead '(4 3) (op 20) (op 21) (op 22) (op 23))
+               (mml A "t120 @{lead} v100 o4 c8 d8 e8 r8")))
+          (test* "CRLFとヘッダタグ（引用符なし）・FM音色書式1（@1・FB,AL）・yTL出力" #t
+                 (has text
+                      "#title 日本語曲名\r\n"
+                      "#composer 作曲者\r\n"
+                      "#author 作者\r\n"
+                      "#date 2026/11/30\r\n"
+                      "#comment 一行目\r\n"
+                      "#comment 二行目\r\n"
+                      "#pcm mucompcm.bin\r\n"
+                      "#driver mucom88\r\n"
+                      "  @1\r\n  3,4\r\n"
+                      "  31,10,0,7,1,20,0,1,0\r\n"
+                      "  31,10,0,7,1,23,0,1,0\r\n"
+                      "A C96 %12 "
+                      "T120"
+                      "@1"
+                      "yTL,2,48yTL,4,50"
+                      "o4cder"))
+          (test* "戻り値の出力先とトラック名" (list path #t)
+                 (list (slot-ref res 'output) (boolean (memq 'A (slot-ref res 'track-names))))))
+
+        ;; 2. 4音源のパート写像（FM D->H, SSG G->D, ADPCM J->K, Rhythm L->G）と各コマンド
+        (receive (text _)
+            (render
+             (^[]
+               (sxmml-opn-voice-set! 'v1 '(0 0) (op 10) (op 10) (op 10) (op 10))
+               (define-lfo 0 '(10 1 12 4))
+               (define-envelope 0 '(255 255 255 200 0 10))
+               (define-pcm-voice kick 1)
+               (mml D "@{v1} v127 p3 q2 D-5 c8&d8")
+               (mml G "@0 E0 P3 w15 v12 v*2 v*-1 M0 c8 Mf d8")
+               (mml J "@{kick} v100 ) ( o1 c8 d8")
+               (rhythm L "V60 vb20 vs25 pb1 ps2 @b8 @bs8 r8"))
+             :optimize 1)
+          (test* "各音源の出力パートと固有コマンド" #t
+                 (has text
+                      "H C96 %12 @1yTL,4,10p3q2D-5o4c&d\r\n"
+                      "D C96 %12 @0E255,255,255,200,0,10P3w15v13M10,1,12,4o4cMF0d\r\n"
+                      "K C96 %12 @1v100o1cd\r\n"
+                      "G C96 %12 v60,20,25,0,0,0,0p16p33@1c@3cr\r\n")))
+
+        ;; 3. LFO の Mf M0 -> MF0 M...MF0 と M0 Mt -> M...
+        (receive (text _)
+            (render
+             (^[]
+               (define-lfo 0 '(10 1 12 4))
+               (define-lfo 1 '(5 1 6 2))
+               (mml G "Mf M0 c8 M1 Mt d8")))
+          (test* "OFF状態のMにはMF0を補い、直後のMtとは統合する" #t
+                 (has text "MF0M10,1,12,4MF0o4cM5,1,6,2d")))
+
+        ;; 4. ポルタメント（±1オクターブ、後続のオクターブ更新、2オクターブ差エラー）
+        (receive (text _)
+            (render (^[] (mml G "o4 /{c >d}8 c8 o4 c8 /{d <c}8 c8")))
+          (test* "ポルタメントと後続オクターブ追跡" #t
+                 (has text "o4{c%12>d}c<c{d%12<c}c")))
+        (test* "2オクターブ以上のポルタメントはエラー" (test-error <sxmml-value-error>)
+               (render (^[] (mml G "o4 /{c >>d}8"))))
+        (test* "未対応のリズムダンプコマンドはエラー" (test-error <sxmml-value-error>)
+               (render (^[] (rhythm L "!b"))))
+
+        ;; 5. 255超の音符・休符・リズム発音の分割
+        (receive (text _)
+            (render
+             (^[]
+               (mml G "o4 c%300 r%300")
+               (rhythm L "@b%300")))
+          (test* "255超の音符は&分割、休符はr分割、リズムは再発音しないようc%255r%45分割" #t
+                 (has text "o4c%255&c%45r%255r%45" "@1c%255r%45")))
+
+        ;; 6. 反復の脱出（/）と L、および行折り返し（512バイト未満維持）
+        (receive (text _)
+            (render
+             (^[]
+               (mml G (string-concatenate (make-list 80 "c8d8")))
+               (mml H "[c8:d8]2 L e8")))
+          (test* "反復脱出/とLの出力" #t (has text "E C96 %12 [o4c/o4d]2Lo4e\r\n"))
+          (test* "長いトラックは512バイト未満の複数行へ折り返す" '(#t #t)
+                 (let1 d-lines (filter (cut string-prefix? "D " <>) (string-split text "\r\n"))
+                   (list (> (length d-lines) 1)
+                         (every (^[l] (< (string-size l) 512)) d-lines)))))
+
+        ;; 7. 分解能の上限（63 OK / 64 エラー）
+        (receive (text _)
+            (render (^[] (sxmml-resolution 63) (mml G "c4")))
+          (test* "resolution 63 -> C252" #t (has text "D C252 %63 o4c\r\n")))
+        (test* "resolution 64 は C256 超過でエラー" (test-error <sxmml-value-error>)
+               (render (^[] (sxmml-resolution 64) (mml G "c4"))))
+
+        ;; 8. 並列圧縮と逐次圧縮のバイト一致（Q-03）および失敗時の既存ファイル保持（Q-02）
+        (let ()
+          (define (setup)
+            (sxmml-opn-voice-set! 'v1 '(0 0) (op 10) (op 10) (op 10) (op 10))
+            (mml A "@{v1}v100 c8d8c8d8c8d8c8d8")
+            (mml G "v10 e8f8e8f8e8f8e8f8"))
+          (render setup :optimize 4 :jobs 1)
+          (let1 seq (file->bytevector path)
+            (render setup :optimize 4 :jobs 2)
+            (test* "O4の逐次・並列出力がバイト一致する" #t (equal? seq (file->bytevector path)))))
+
+        (with-output-to-file path (^[] (display "existing")))
+        (test* "生成失敗時に既存ファイルを変更しない" '(#t "existing")
+               (list (guard (e [(sxmml-error? e) #t])
+                       (render (^[] (mml A "@{missing}c8")))
+                       #f)
+                     (file->string path)))
+
+        ;; 9. 出力先 #f はエラー
+        (test* "出力先#fはエラー" (test-error <sxmml-value-error>)
+               (parameterize ([sxmml-environment (make <sxmml-environment>)])
+                 (sxmml-mode-select! 'mucom88)
+                 (sxmml-mucom88-source-output
+                  (make-sxmml-output-environment (sxmml-environment) :output #f :optimize 0)))))
+    (remove-directory* dir)))
+
+(test-end :exit-on-failure #t)

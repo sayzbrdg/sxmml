@@ -54,6 +54,8 @@
       (begin
         (test* "FMP7の改行を含む曲名は既存ファイルを保持して失敗する" '(#t #t)
                (run-failure-check "fmp-title" "(define-metadata title \"a\\nb\")" "out.mml" "fmp7"))
+        (test* "MUCOM88の未定義音色は既存ファイルを保持して失敗する" '(#t #t)
+               (run-failure-check "mucom-voice" "(mml A \"@{nosuch}c8\")" "out.mml" "mucom88"))
         ;; 失敗時の生成物 (#16)
         ;; 読み込み・生成・出力のいずれで失敗しても、0 以外の終了値で終了し、
         ;; 既存の生成物を変更せず、途中までの生成物や一時ファイルを残さないこと

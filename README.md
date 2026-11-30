@@ -78,6 +78,10 @@ FMP7 用のソースは `sxlc -m fmp7 song.sxl` で生成します。初期ト�
 
 `sxlc -m nsdlib song.sxl` で UTF-8 の `song.nsd` ができます。nsc がある環境では `sxlc -m nsdlib -c 'nsc -n' song.sxl` で続けて NSF に変換できます。APU、APU＋FDS、APU＋VRC6 に対応します。
 
+## MUCOM88 用の曲を生成する
+
+MUCOM88（Open MUCOM88 v1.7 準拠）用のソースは `sxlc -m mucom88 song.sxl` で CP932・CRLF の `song.muc` を生成します。既定トラック構成は PMD モードと同じ 11 トラック（`A`～`F` が FM、`G`～`I` が SSG、`J` が ADPCM、`L` がリズム）で、出力時に MUCOM88 のパート（`A`～`C`/`H`～`J`、`D`～`F`、`K`、`G`）へ対応付けます。`(sxmml-mucom88-tracks-rename-native!)` を呼ぶと、トラック名を MUCOM88 のパート名へ一括変更できます。
+
 ## Emacs で編集・変換・再生する
 
 配布物の `emacs/` を読み込みパスに追加します。次は FMP7 を通常使い、PMD バイナリも確認する設定例です。ディレクトリとプログラム名は使用環境に合わせてください。

@@ -1,0 +1,262 @@
+(use gauche.test)
+(use sxmml)
+(use srfi.1)
+(use srfi.13)
+(use util.match)
+(use test.ir-meaning)
+
+(test-start "sxmml.backend.mucom88")
+(use sxmml.backend.mucom88)
+(test-module 'sxmml.backend.mucom88)
+
+(define (with-mucom-env thunk)
+  (parameterize ([sxmml-environment (make <sxmml-environment>)])
+    (sxmml-mucom88-setup!)
+    (thunk)))
+
+;; 1. 既定トラック初期化と MUCOM88 パート対応
+(with-mucom-env
+ (^[]
+   (let* ([out (make-sxmml-output-environment (sxmml-environment) :output #f :optimize 0)]
+          [selected (sxmml-mucom88-tracks-select out)])
+     (test* "既定11トラックのパート写像と音源種別"
+            '((A A opn) (B B opn) (C C opn) (D H opn) (E I opn) (F J opn)
+              (G D ssg) (H E ssg) (I F ssg) (J K pcm) (L G rhythm))
+            (map (match-lambda [(t p s) (list (slot-ref t 'name) p s)]) selected))
+     (test* "既定のvolume-delta（FM:4, SSG:1, PCM:16, Rhythm:1）"
+            '(4 4 4 4 4 4 1 1 1 16 1)
+            (map (^[name] (slot-ref (sxmml-track-get name) 'volume-delta))
+                 '(A B C D E F G H I J L))))))
+
+;; 2. sxmml-mucom88-tracks-rename-native!
+(with-mucom-env
+ (^[]
+   (mml A "c8")
+   (mml D "d8")
+   (mml G "e8")
+   (mml J "c8")
+   (rhythm L "@b8")
+   (sxmml-mucom88-tracks-rename-native!)
+   (let* ([out (make-sxmml-output-environment (sxmml-environment) :output #f :optimize 0)]
+          [selected (sxmml-mucom88-tracks-select out)])
+     (test* "一括リネーム後はトラック名とMUCOM88出力パート名が一致する"
+            '((A A opn) (B B opn) (C C opn) (H H opn) (I I opn) (J J opn)
+              (D D ssg) (E E ssg) (F F ssg) (K K pcm) (G G rhythm))
+            (map (match-lambda [(t p s) (list (slot-ref t 'name) p s)]) selected))
+     (test* "リネーム前の登録データとvolume-deltaを保持する"
+            '(12 12 12 12 12 4 1 16 1)
+            (append (map (^[name] (slot-ref (hash-table-get (slot-ref out 'track) name) 'total-ticks))
+                         '(A H D K G))
+                    (map (^[name] (slot-ref (sxmml-track-get name) 'volume-delta))
+                         '(H D K G)))))
+   ;; 冪等性: 2回呼んでもエラーにならず状態が変わらない
+   (sxmml-mucom88-tracks-rename-native!)
+   (test* "2回目の呼び出しは冪等"
+          '(A B C D E F G H I J K)
+          (sort (sxmml-track-list) (^[a b] (string<? (symbol->string a) (symbol->string b)))))))
+
+;; 衝突時はエラー
+(with-mucom-env
+ (^[]
+   (define-track K :sound-source 'opn)
+   (test* "変換先と同名の無関係トラックがある場合は衝突エラー" (test-error <sxmml-value-error>)
+          (sxmml-mucom88-tracks-rename-native!))))
+
+;; 3. トラック選択の衝突・未対応音源警告
+(parameterize ([sxmml-environment (make <sxmml-environment>)])
+  (define-track A :sound-source 'opn)
+  (define-track lead :part 'A :sound-source 'opn)
+  (let1 out (make-sxmml-output-environment (sxmml-environment) :output #f :optimize 0)
+    (test* "暗黙トラックと明示パートの衝突" (test-error <sxmml-value-error>)
+           (sxmml-mucom88-tracks-select out))))
+
+(parameterize ([sxmml-environment (make <sxmml-environment>)])
+  (define-track lead :part 'A :sound-source 'ssg)
+  (let1 out (make-sxmml-output-environment (sxmml-environment) :output #f :optimize 0)
+    (test* "パートと音源種別の不一致" (test-error <sxmml-value-error>)
+           (sxmml-mucom88-tracks-select out))))
+
+(parameterize ([sxmml-environment (make <sxmml-environment>)])
+  (define-track lead :part 'A :sound-source 'opn)
+  (define-track extra :sound-source 'ppz8)
+  (let ([out (make-sxmml-output-environment (sxmml-environment) :output #f :optimize 0)]
+        [err (open-output-string)])
+    (let1 selected (parameterize ([current-error-port err]) (sxmml-mucom88-tracks-select out))
+      (test* "未対応音源は警告して無視する"
+             '(#t ((lead A opn)))
+             (list (boolean (string-contains (get-output-string err) "unsupported sound-source: ppz8"))
+                   (map (match-lambda [(t p s) (list (slot-ref t 'name) p s)]) selected))))))
+
+;; 4. 最適化選択・入れ子16段上限・意味保持
+(let* ([cd (map (^[pitch] (make <sxmml-mml-note> :ticks 12 :value pitch)) '(48 50))]
+       [start (make <sxmml-mml-repeat-start>)]
+       [end (make <sxmml-mml-repeat-end> :value 3)]
+       [flat (apply append (make-list 4 cd))]
+       [block (append (list start) cd (list end) cd)])
+  (let ([o3 (sxmml-mucom88-ir-optimize flat 3)]
+        [o4 (sxmml-mucom88-ir-optimize block 4)]
+        [o9 (sxmml-mucom88-ir-optimize block 9)])
+    (test* "O3・O4・O9は削減しつつ意味を保持する" '(#t match #t match #t match)
+           (list (< (length o3) (length flat)) (compare-ir-meaning flat o3)
+                 (< (length o4) (length block)) (compare-ir-meaning block o4)
+                 (< (length o9) (length block)) (compare-ir-meaning block o9))))
+  (let ([nest16 (append (make-list 16 start) cd (make-list 16 (make <sxmml-mml-repeat-end> :value 1)))]
+        [nest17 (append (make-list 17 start) cd (make-list 17 (make <sxmml-mml-repeat-end> :value 1)))])
+    (test* "16段の既存反復は受理する" #t (pair? (sxmml-mucom88-ir-optimize nest16 3)))
+    (test* "17段の既存反復はエラー" (test-error <sxmml-value-error>)
+           (sxmml-mucom88-ir-optimize nest17 0)))
+  (test* "反復回数0はエラー" (test-error <sxmml-value-error>)
+         (sxmml-mucom88-ir-optimize (list start (make <sxmml-mml-repeat-end> :value 0)) 0))
+  (test* "反復内のLはエラー" (test-error <sxmml-value-error>)
+         (sxmml-mucom88-ir-optimize (list start (make <sxmml-mml-loop>) end) 0))
+  (test* "重複したLはエラー" (test-error <sxmml-value-error>)
+         (sxmml-mucom88-ir-optimize (list (make <sxmml-mml-loop>) (make <sxmml-mml-loop>)) 0)))
+
+;; 5. FM音色採番（1..32、33個目でエラー）
+(let ()
+  (define (op tl) (list 31 10 0 7 1 tl 0 1 0))
+  (parameterize ([sxmml-environment (make <sxmml-environment>)])
+    (dotimes [i 33]
+      (sxmml-opn-voice-set! (string->symbol #"v~i") '(4 3) (op 20) (op 21) (op 22) (op 23)))
+    (let* ([out (make-sxmml-output-environment (sxmml-environment) :output #f :optimize 0)]
+           [voices (make <sxmml-mucom88-fm-voices> :definitions (sxmml-voice-table-find out 'opn))])
+      (test* "初出順に1から32まで採番する" (iota 32 1)
+             (map (^[i] (sxmml-mucom88-fm-voice-number! voices (string->symbol #"v~i"))) (iota 32)))
+      (test* "既出の音色は同じ番号を返す" 1 (sxmml-mucom88-fm-voice-number! voices 'v0))
+      (test* "33音色目でエラー" (test-error <sxmml-value-error>)
+             (sxmml-mucom88-fm-voice-number! voices 'v32))
+      (test* "未定義音色は参照エラー" (test-error <sxmml-reference-error>)
+             (sxmml-mucom88-fm-voice-number! voices 'nosuch)))))
+
+;; 6. メタデータ（author/creator 二重指定エラー含む）
+(let ([ht (make-hash-table eq-comparator)])
+  (hash-table-put! ht 'title "曲名")
+  (hash-table-put! ht 'composer "作曲")
+  (hash-table-put! ht 'creator "作成")
+  (hash-table-put! ht 'date "2026/11/30")
+  (hash-table-put! ht 'memo '("行1" "行2"))
+  (hash-table-put! ht 'pcmfile "mucompcm.bin")
+  (hash-table-put! ht 'driver "mucom88")
+  (test* "メタデータ一覧を既定順で返す"
+         '(("title" . "曲名") ("composer" . "作曲") ("author" . "作成")
+           ("date" . "2026/11/30") ("comment" . "行1") ("comment" . "行2")
+           ("pcm" . "mucompcm.bin") ("driver" . "mucom88"))
+         (sxmml-mucom88-metadata-entries ht))
+  (hash-table-put! ht 'author "別作者")
+  (test* "authorとcreatorの二重指定はエラー" (test-error <sxmml-value-error>)
+         (sxmml-mucom88-metadata-entries ht)))
+
+(let ([ht (make-hash-table eq-comparator)])
+  (hash-table-put! ht 'author "作者のみ")
+  (test* "author単独指定を受け付ける" '(("author" . "作者のみ"))
+         (sxmml-mucom88-metadata-entries ht)))
+
+(let ([ht (make-hash-table eq-comparator)])
+  (hash-table-put! ht 'title "a\nb")
+  (test* "改行を含むメタデータはエラー" (test-error <sxmml-value-error>)
+         (sxmml-mucom88-metadata-entries ht)))
+
+;; 7. LFO・エンベロープ・PCM 検査
+(test* "LFO default/triangle 4値" '((10 1 -20 4) (0 255 32767 -1))
+       (list (sxmml-mucom88-lfo-values (make <sxmml-lfo> :id 'a :type 'default :value '(10 1 -20 4)))
+             (sxmml-mucom88-lfo-values (make <sxmml-lfo> :id 'b :type 'triangle :value '(0 255 32767 -1)))))
+(test* "LFO 未対応type" (test-error <sxmml-value-error>)
+       (sxmml-mucom88-lfo-values (make <sxmml-lfo> :id 'a :type 'saw :value '(1 1 1 1))))
+(test* "LFO 範囲外" (test-error <sxmml-value-error>)
+       (sxmml-mucom88-lfo-values (make <sxmml-lfo> :id 'a :type 'default :value '(256 1 1 1))))
+
+(test* "エンベロープ 6値" '(255 255 255 200 0 10)
+       (sxmml-mucom88-envelope-values (make <sxmml-envelope> :id 'e :type 'default :value '(255 255 255 200 0 10))))
+(test* "エンベロープ 値数不正" (test-error <sxmml-value-error>)
+       (sxmml-mucom88-envelope-values (make <sxmml-envelope> :id 'e :type 'default :value '(1 2 3 4))))
+
+(parameterize ([sxmml-environment (make <sxmml-environment>)])
+  (define-pcm-voice kick 1)
+  (define-pcm-voice bad '(0 1))
+  (let1 out (make-sxmml-output-environment (sxmml-environment) :output #f :optimize 0)
+    (test* "PCM名前・数値参照" '(1 16)
+           (list (sxmml-mucom88-pcm-voice-number out 'kick)
+                 (sxmml-mucom88-pcm-voice-number out '|16|)))
+    (test* "未定義PCM参照" (test-error <sxmml-reference-error>)
+           (sxmml-mucom88-pcm-voice-number out 'nosuch))
+    (test* "不正PCM定義" (test-error <sxmml-value-error>)
+           (sxmml-mucom88-pcm-voice-number out 'bad))))
+
+;; 8. 状態解決（FM yTL、移調、リズム7値音量、LFO到達状態）
+(let ()
+  (define (prepare-track setup track-name source phrase)
+    (with-mucom-env
+     (^[]
+       (setup)
+       (if (eq? source 'rhythm)
+         (eval `(rhythm ,track-name ,phrase) (current-module))
+         (eval `(mml ,track-name ,phrase) (current-module)))
+       (let* ([out (make-sxmml-output-environment (sxmml-environment) :output #f :optimize 0)]
+              [track (hash-table-get (slot-ref out 'track) track-name)])
+         (sxmml-mucom88-track-prepare out track source (slot-ref track 'ir))))))
+  (define (op tl) (list 31 10 0 7 1 tl 0 1 0))
+  (define (fm-setup)
+    (sxmml-opn-voice-set! 'al0 '(0 0) (op 10) (op 20) (op 30) (op 15))
+    (sxmml-opn-voice-set! 'al4 '(4 0) (op 10) (op 20) (op 30) (op 15))
+    (sxmml-opn-voice-set! 'al5 '(5 0) (op 10) (op 20) (op 30) (op 15))
+    (sxmml-opn-voice-set! 'al7 '(7 0) (op 10) (op 20) (op 30) (op 15))
+    (define-lfo 0 '(10 1 12 4))
+    (define-lfo 1 '(5 1 6 2)))
+  (define (ytls nodes)
+    (append-map (match-lambda
+                  [('ytl . pairs) (list pairs)]
+                  [('repeat _ front _ back _) (append (ytls front) (ytls back))]
+                  [_ '()])
+                nodes))
+  ;; AL ごとのキャリアスロットと TL 計算 (v=100 => delta=27)
+  (test* "AL0はOP4のみ" '(((4 . 42))) (ytls (prepare-track fm-setup 'A 'opn "@{al0}v100c8")))
+  (test* "AL4はOP2・OP4" '(((2 . 47) (4 . 42))) (ytls (prepare-track fm-setup 'A 'opn "@{al4}v100c8")))
+  (test* "AL5はOP2・OP3・OP4" '(((2 . 47) (3 . 57) (4 . 42))) (ytls (prepare-track fm-setup 'A 'opn "@{al5}v100c8")))
+  (test* "AL7は全OPかつ127でクランプ" '(((1 . 127) (2 . 127) (3 . 127) (4 . 127)))
+         (ytls (prepare-track fm-setup 'A 'opn "@{al7}v0c8")))
+  ;; @ の前の v は @ 時に反映される
+  (test* "@より前のvは@適用時にyTLへ反映" '(((2 . 47) (4 . 42)))
+         (ytls (prepare-track fm-setup 'A 'opn "v100@{al4}c8")))
+  ;; 変動する有限反復は展開される
+  (test* "反復内の相対音量は展開して各回のyTLを出力"
+         '(((4 . 42)) ((4 . 46)) ((4 . 50)) ((4 . 54)))
+         (ytls (prepare-track fm-setup 'A 'opn "@{al0}v100[c8(]3")))
+  ;; 不変反復はそのまま維持される
+  (let1 nodes (prepare-track fm-setup 'A 'opn "@{al0}v100[c8d8]3")
+    (test* "状態不変な反復は維持される" #t
+           (boolean (any (^[n] (and (pair? n) (eq? (car n) 'repeat))) nodes))))
+  ;; 音量未指定での相対音量はエラー
+  (test* "音量未指定での相対音量はエラー" (test-error <sxmml-value-error>)
+         (prepare-track fm-setup 'A 'opn "@{al0}(c8"))
+  ;; L を跨いで音量が変化し続ける場合はエラー
+  (test* "L跨ぎの非定常な相対音量はエラー" (test-error <sxmml-value-error>)
+         (prepare-track fm-setup 'A 'opn "@{al0}v100 L (c8"))
+  ;; L 内で変化してもL直後に絶対設定でリセットすれば受理
+  (test* "L直後に絶対音量でリセットすれば受理" #t
+         (pair? (prepare-track fm-setup 'A 'opn "@{al0}v100 L v100 c8 (d8")))
+  ;; 移調の反復展開と L 非定常エラー
+  (let1 nodes (prepare-track fm-setup 'A 'opn "@{al0}v100 [c8 K*2]3")
+    (test* "移調が変化する有限反復は展開して音高へ反映" '(48 50 52)
+           (filter-map (^[n] (and (is-a? n <sxmml-mml-note>) (not (is-a? n <sxmml-mml-rest>)) (slot-ref n 'value)))
+                       nodes)))
+  (test* "L跨ぎの非定常な相対移調はエラー" (test-error <sxmml-value-error>)
+         (prepare-track fm-setup 'A 'opn "@{al0}v100 L K*1 c8"))
+  ;; リズム7値音量（初期値0、順序: 全体,BD,SD,CY,HH,TM,RY）
+  (let1 nodes (prepare-track (^[] #f) 'L 'rhythm "V60 vb20 vs21 vt22 vc23 vh24 vi25 @b8")
+    (test* "リズム7値音量は初期値0から更新しMUCOM88順で出力"
+           '((60 0 0 0 0 0 0) (60 20 0 0 0 0 0) (60 20 21 0 0 0 0)
+             (60 20 21 0 0 22 0) (60 20 21 23 0 22 0) (60 20 21 23 24 22 0)
+             (60 20 21 23 24 22 25))
+           (filter-map (match-lambda [('rhythm-volume . vals) vals] [_ #f]) nodes)))
+  (test* "リズム音量未指定時はrhythm-volumeノードを出さない" '()
+         (filter-map (match-lambda [('rhythm-volume . vals) vals] [_ #f])
+                     (prepare-track (^[] #f) 'L 'rhythm "@b8")))
+  (test* "リズム相対音量の範囲外エラー" (test-error <sxmml-value-error>)
+         (prepare-track (^[] #f) 'L 'rhythm "(b1 @b8"))
+  ;; LFO 到達状態解析
+  (test* "反復でLFOのON/OFFが曖昧な単独Mはエラー" (test-error <sxmml-value-error>)
+         (prepare-track fm-setup 'G 'ssg "Mf[M0 c8 Mt d8]2"))
+  (test* "未対応LFOチャネルBはエラー" (test-error <sxmml-value-error>)
+         (prepare-track fm-setup 'G 'ssg "M{0 B}c8")))
+
+(test-end :exit-on-failure #t)

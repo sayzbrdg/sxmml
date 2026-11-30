@@ -321,14 +321,20 @@
       (%state-optimize-region (%repeat-structure ir) () (make-hash-table eq-comparator))
     (%repeat-flatten items ())))
 
-(define (sxmml-ir-compress-repeats ir :key (expand-small #f))
-  (%sxmml-optimize-repeat ir expand-small))
+(define (%max-depth-check max-depth)
+  (unless (and (exact-integer? max-depth) (not (negative? max-depth)))
+    (errorf <sxmml-value-error> "invalid max-depth: ~s (expected a non-negative integer)" max-depth))
+  max-depth)
 
-(define (sxmml-ir-compress-repeats-batch ir-lists :key (jobs 1) (expand-small #f))
-  (sxmml-run-compression-jobs
-   (map (^[ir] (and (pair? ir) (cut sxmml-ir-compress-repeats ir :expand-small expand-small)))
-        ir-lists)
-   jobs))
+(define (sxmml-ir-compress-repeats ir :key (expand-small #f) (max-depth %repeat-depth-max))
+  (%sxmml-optimize-repeat ir expand-small (%max-depth-check max-depth)))
+
+(define (sxmml-ir-compress-repeats-batch ir-lists :key (jobs 1) (expand-small #f) (max-depth %repeat-depth-max))
+  (let1 limit (%max-depth-check max-depth)
+    (sxmml-run-compression-jobs
+     (map (^[ir] (and (pair? ir) (cut sxmml-ir-compress-repeats ir :expand-small expand-small :max-depth limit)))
+          ir-lists)
+     jobs)))
 
 ;; 空トラックは #f、それ以外は引数なしの圧縮手続き。結果は受付順。
 (define (sxmml-run-compression-jobs tasks jobs)
@@ -352,11 +358,11 @@
   (sxmml-ir-merge-rests
    (sxmml-ir-remove-redundant-settings (sxmml-ir-optimize-local ir))))
 
-(define (sxmml-ir-optimize-with-repeats ir)
-  (sxmml-ir-compress-repeats (sxmml-ir-optimize ir)))
+(define (sxmml-ir-optimize-with-repeats ir :key (max-depth %repeat-depth-max))
+  (sxmml-ir-compress-repeats (sxmml-ir-optimize ir) :max-depth max-depth))
 
-(define (sxmml-ir-optimize-with-repeat-expansion ir)
-  (sxmml-ir-compress-repeats (sxmml-ir-optimize ir) :expand-small #t))
+(define (sxmml-ir-optimize-with-repeat-expansion ir :key (max-depth %repeat-depth-max))
+  (sxmml-ir-compress-repeats (sxmml-ir-optimize ir) :expand-small #t :max-depth max-depth))
 
 ;;
 ;; repeat
@@ -457,10 +463,11 @@
 ;; 平坦なIR列を、反復で圧縮する。既存のリピートはひとまとめ（原子）にし、
 ;; その本文も同じように圧縮する。expand? なら、展開後の長さが %repeat-expand-limit
 ;; 以下の既存のリピートを先に展開し、窓幅 %repeat-expand-window で圧縮する
-(define (%sxmml-optimize-repeat lis expand?)
+(define (%sxmml-optimize-repeat lis expand? :optional (max-depth %repeat-depth-max))
   (let1 items (%repeat-structure lis)
     (%repeat-compress (if expand? (%repeat-expand-small items %repeat-expand-limit) items)
-                      0 (%repeat-settings (if expand? %repeat-expand-window %repeat-window)))))
+                      0 (%repeat-settings (if expand? %repeat-expand-window %repeat-window))
+                      #f max-depth)))
 
 (define (%large-search-notifier notify)
   (^[count]
@@ -468,11 +475,12 @@
       (notify count)
       (set! notify #f))))
 
-(define (sxmml-ir-optimize-full-repeat ir :optional (notify #f))
+(define (sxmml-ir-optimize-full-repeat ir :optional (notify #f) (max-depth %repeat-depth-max))
   ;; C側の実際の探索幅は区間長と設定値の小さい方。
+  (define limit (%max-depth-check max-depth))
   (define settings (%repeat-settings (greatest-fixnum)))
   (define before-search (%large-search-notifier notify))
-  (define (compress items) (%repeat-compress items 0 settings before-search))
+  (define (compress items) (%repeat-compress items 0 settings before-search limit))
   (define (expandable? block)
     (and (positive? (slot-ref (%repeat-block-end block) 'value))
          (not (%repeat-loop? block))
@@ -526,14 +534,14 @@
 ;; ブロックの深さ。L、L を含むブロック、ブロックの 2 個目以降の : の前後は別の区間として
 ;; 圧縮し、これらをループに入れない。& は音符の直後に置くので、音符と後に続く & を
 ;; 一つの要素（オブジェクトのリスト）にまとめ、間にループの境界を入れない
-(define (%repeat-compress items depth settings :optional (before-search #f))
+(define (%repeat-compress items depth settings :optional (before-search #f) (max-depth %repeat-depth-max))
   ;; ブロックは本文を圧縮した出力を持つ原子にする。(要素 . 出力)
   (define (atom i)
     (cons i (if (%repeat-block? i)
-              `(,(%repeat-block-start i) ,@(%repeat-compress (%repeat-block-front i) (+ depth 1) settings before-search)
+              `(,(%repeat-block-start i) ,@(%repeat-compress (%repeat-block-front i) (+ depth 1) settings before-search max-depth)
                 ,@(if (%repeat-block-break i)
                     `(,(%repeat-block-break i)
-                      ,@(%repeat-compress (%repeat-block-back i) (+ depth 1) settings before-search))
+                      ,@(%repeat-compress (%repeat-block-back i) (+ depth 1) settings before-search max-depth))
                     ())
                 ,(%repeat-block-end i))
               (list i))))
@@ -554,7 +562,7 @@
         (receive (cost tree) (%optimizer-repeat-tree-compress elements weights settings)
           (let* ([compressed (%repeat-tree->ir tree outputs ())]
                  [compressed-depth (%repeat-depth compressed)])
-            (if (> (+ depth compressed-depth) %repeat-depth-max)
+            (if (> (+ depth compressed-depth) max-depth)
               (let1 raw (let loop ([index (- count 1)] [tail ()])
                           (if (< index 0) tail
                               (loop (- index 1) (fold-right cons tail (vector-ref outputs index)))))

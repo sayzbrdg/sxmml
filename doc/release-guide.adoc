@@ -68,7 +68,7 @@ export GAUCHE_DYNLOAD_PATH="$stage_dir/lib/sxmml${GAUCHE_DYNLOAD_PATH:+:$GAUCHE_
 [[符号化と生成物の確認]]
 == 符号化と生成物の確認
 
-文字コード変換を伴うバックエンドのうち、PMD（`pmd-source`）と FMP7（`fmp7`）は CP932（`:encoding "cp932"`）、NSD.Lib（`nsdlib`）は UTF-8 で出力する。単なる ASCII の例は符号化の判定にならないため、日本語メタデータを含む入力で確かめる。
+文字コード変換を伴うバックエンドのうち、PMD（`pmd-source`）・FMP7（`fmp7`）・MUCOM88（`mucom88`）は CP932（`:encoding "cp932"`）、NSD.Lib（`nsdlib`）は UTF-8 で出力する。単なる ASCII の例は符号化の判定にならないため、日本語メタデータを含む入力で確かめる。
 
 次のコマンドは上記のインストール後、コピー内で PMD の CP932 出力を確認する代表例である。
 
@@ -230,4 +230,4 @@ docker run --rm -v "$PWD:/work:ro" -v "$man_stage_dir:/out" pandoc/core:latest \
 [[関連資料]]
 == 関連資料
 
-link:../Makefile.in[`Makefile.in`]、link:../configure[`configure`]、link:../package.scm[`package.scm`]、link:../src/sxlc.in[`sxlc`]、各バックエンド出力（link:../sxmml/backend/pmd-source.scm[`pmd-source.scm`]・link:../sxmml/backend/pmd-binary.scm[`pmd-binary.scm`]・link:../sxmml/backend/fmp7-source.scm[`fmp7-source.scm`]・link:../sxmml/backend/nsdlib-source.scm[`nsdlib-source.scm`]）を参照する。Gauche の生成と文字コード変換は link:https://practical-scheme.net/vault/Gauche-0.9.15-refe.pdf[Gauche 0.9.15 Users' Reference, 9.8 gauche.configure、9.5 Character code conversion] を参照する。
+link:../Makefile.in[`Makefile.in`]、link:../configure[`configure`]、link:../package.scm[`package.scm`]、link:../src/sxlc.in[`sxlc`]、各バックエンド出力（link:../sxmml/backend/pmd-source.scm[`pmd-source.scm`]・link:../sxmml/backend/pmd-binary.scm[`pmd-binary.scm`]・link:../sxmml/backend/fmp7-source.scm[`fmp7-source.scm`]・link:../sxmml/backend/mucom88-source.scm[`mucom88-source.scm`]・link:../sxmml/backend/nsdlib-source.scm[`nsdlib-source.scm`]）を参照する。Gauche の生成と文字コード変換は link:https://practical-scheme.net/vault/Gauche-0.9.15-refe.pdf[Gauche 0.9.15 Users' Reference, 9.8 gauche.configure、9.5 Character code conversion] を参照する。
