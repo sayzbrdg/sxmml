@@ -474,40 +474,53 @@
 (define (%state-resolve env source nodes)
   (define initial-state
     (case source
-      [(opn) (list #f #f 0)]            ; (voice-carriers volume transpose)
+      [(opn) (list #f #f 0 #f)]         ; (voice-carriers volume transpose ytl-dirty?)
       [(ssg pcm) (list 0)]              ; (transpose)
       [(rhythm) (list #(0 0 0 0 0 0 0))] ; (rhythm-vol-vec)
       [else (list)]))
+
+  ;; 保留中のFMキャリアTL(yTL)を発音・制御境界の直前で1回だけ出力する。
+  (define (flush-ytl state)
+    (if (eq? source 'opn)
+      (match-let1 (voice vol tr dirty?) state
+        (if (and dirty? voice vol)
+          (values (list (%make-ytl-node voice vol)) (list voice vol tr #f))
+          (values '() state)))
+      (values '() state)))
 
   ;; 1ノードの変換。(values 出力ノードリスト 次状態)
   (define (step node state)
     (cond
      [(and (pair? node) (eq? (car node) 'repeat))
-      (resolve-repeat node state)]
+      (receive (pre st1) (flush-ytl state)
+        (receive (out st2) (resolve-repeat node st1)
+          (values (if (null? pre) out (append! pre out)) st2)))]
      [(eq? source 'opn)
-      (match-let1 (voice vol tr) state
+      (match-let1 (voice vol tr dirty?) state
         (cond [(is-a? node <sxmml-mml-voice>)
                (let1 next-voice (%fm-voice-carriers env (slot-ref node 'value))
-                 (values (if vol (list node (%make-ytl-node next-voice vol)) (list node))
-                         (list next-voice vol tr)))]
+                 (values (list node) (list next-voice vol tr (boolean vol))))]
               [(is-a? node <sxmml-mml-volume>)
                (let1 v (%bounded "FM volume" (slot-ref node 'value) 0 127)
-                 (values (if voice (list (%make-ytl-node voice v)) '())
-                         (list voice v tr)))]
+                 (values '() (list voice v tr (boolean voice))))]
               [(is-a? node <sxmml-mml-volume-change>)
                (let1 dv (%bounded "relative FM volume" (slot-ref node 'value) -127 127)
                  (unless vol
                    (error <sxmml-value-error> "relative FM volume requires an absolute volume first"))
                  (let1 v (%bounded "FM volume" (+ vol dv) 0 127)
-                   (values (if voice (list (%make-ytl-node voice v)) '())
-                           (list voice v tr))))]
+                   (values '() (list voice v tr (boolean voice)))))]
               [(is-a? node <sxmml-mml-transpose>)
-               (values '() (list voice vol (%bounded "transpose" (slot-ref node 'value) -128 127)))]
+               (values '() (list voice vol (%bounded "transpose" (slot-ref node 'value) -128 127) dirty?))]
               [(is-a? node <sxmml-mml-transpose-change>)
                (let1 d (%bounded "relative transpose" (slot-ref node 'value) -128 127)
-                 (values '() (list voice vol (+ tr d))))]
+                 (values '() (list voice vol (+ tr d) dirty?)))]
               [(is-a? node <sxmml-mml-note>)
-               (values (list (%note-shift node tr)) state)]
+               (receive (pre st1) (flush-ytl state)
+                 (let1 shifted (%note-shift node tr)
+                   (values (if (null? pre) (list shifted) (append! pre (list shifted))) st1)))]
+              [(is-a? node <sxmml-mml-tie>)
+               (receive (pre st1) (flush-ytl state)
+                 (values (if (null? pre) (list node) (append! pre (list node))) st1))]
               [else (values (list node) state)]))]
      [(memq source '(ssg pcm))
       (match-let1 (tr) state
@@ -537,13 +550,18 @@
         (receive (out next) (step (car rest) st)
           (loop (cdr rest) next (fold cons rev out))))))
 
+  (define (resolve-seq/flush xs state)
+    (receive (out st) (resolve-seq xs state)
+      (receive (tail st2) (flush-ytl st)
+        (values (if (null? tail) out (append! out tail)) st2))))
+
   (define (resolve-repeat node state)
     (match-let1 ('repeat start front escape back end) node
       (let1 n (slot-ref end 'value)
         (if (= n 1)
           (resolve-seq front state)
-          (receive (front-out mid-state) (resolve-seq front state)
-            (receive (back-out after-one) (resolve-seq back mid-state)
+          (receive (front-out mid-state) (resolve-seq/flush front state)
+            (receive (back-out after-one) (resolve-seq/flush back mid-state)
               (if (equal? state after-one)
                 ;; 1周前後で状態が不変なら反復構造を維持する。
                 ;; 脱出がある場合の出口状態は最終回のfront終了状態(mid-state)。
@@ -581,15 +599,15 @@
     (and (= (length xs) (length ys)) (every node-equal? xs ys)))
 
   (receive (prefix tail) (break (cut is-a? <> <sxmml-mml-loop>) nodes)
-    (receive (head-out entry-state) (resolve-seq prefix initial-state)
+    (receive (head-out entry-state) (resolve-seq/flush prefix initial-state)
       (if (null? tail)
         head-out
         (let1 loop-body (cdr tail)
-          (receive (pass1 st1) (resolve-seq loop-body entry-state)
+          (receive (pass1 st1) (resolve-seq/flush loop-body entry-state)
             (if (equal? entry-state st1)
               (append! head-out (cons (car tail) pass1))
-              (receive (pass2 st2) (resolve-seq loop-body st1)
-                (receive (pass3 st3) (resolve-seq loop-body st2)
+              (receive (pass2 st2) (resolve-seq/flush loop-body st1)
+                (receive (pass3 st3) (resolve-seq/flush loop-body st2)
                   (unless (and (nodes-equal? pass1 pass2)
                                (nodes-equal? pass2 pass3)
                                (equal? st1 st2)

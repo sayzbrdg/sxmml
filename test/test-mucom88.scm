@@ -237,6 +237,23 @@
   ;; L 内で変化してもL直後に絶対設定でリセットすれば受理
   (test* "L直後に絶対音量でリセットすれば受理" #t
          (pair? (prepare-track fm-setup 'A 'opn "@{al0}v100 L v100 c8 (d8")))
+  ;; yTL 遅延発行: L 前に未設定・L 先頭で @ と v を連続指定・L 前後で音量が違う場合も誤検知しない
+  (test* "L前未設定でL先頭に@とvがあっても受理しyTLは1回のみ"
+         '(((4 . 42)))
+         (ytls (prepare-track fm-setup 'A 'opn "L @{al0} v100 c8")))
+  (test* "L前未設定でL先頭にvと@があっても受理しyTLは1回のみ"
+         '(((4 . 42)))
+         (ytls (prepare-track fm-setup 'A 'opn "L v100 @{al0} c8")))
+  (test* "L前後で音量が異なってもL先頭で@+設定+v+v*を上書きすれば誤検知しない"
+         '(((4 . 34)) ((2 . 38) (4 . 33)) ((4 . 35)))
+         (ytls (prepare-track fm-setup 'A 'opn
+                              "@{al0} v108 c8 L @{al4} v115 q3 M0 Mt v*-6 d8 @{al0} v109 v*-2 e8")))
+  (let1 nodes (prepare-track fm-setup 'A 'opn "@{al0} v100 [c8 v90 d8 v100]2")
+    (test* "反復末尾で元音量に戻る場合は不変反復として維持される" #t
+           (boolean (any (^[n] (and (pair? n) (eq? (car n) 'repeat))) nodes))))
+  (test* "タイの直前でも保留中のyTLが出力される"
+         '(((4 . 42)) ((4 . 62)))
+         (ytls (prepare-track fm-setup 'A 'opn "@{al0} v100 c8 v80 & c8")))
   ;; 移調の反復展開と L 非定常エラー
   (let1 nodes (prepare-track fm-setup 'A 'opn "@{al0}v100 [c8 K*2]3")
     (test* "移調が変化する有限反復は展開して音高へ反映" '(48 50 52)

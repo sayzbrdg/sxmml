@@ -74,7 +74,7 @@
              :optimize 1)
           (test* "各音源の出力パートと固有コマンド" #t
                  (has text
-                      "H C96 %12 @1yTL,4,10p3q2D-5o4c&d\r\n"
+                      "H C96 %12 @1p3q2D-5yTL,4,10o4c&d\r\n"
                       "D C96 %12 @0E255,255,255,200,0,10P3w15v13M10,1,12,4o4cMF0d\r\n"
                       "K C96 %12 @1v100o1cd\r\n"
                       "G C96 %12 v60,20,25,0,0,0,0p16p33@1c@3cr\r\n")))
@@ -96,8 +96,31 @@
                  (has text "o4{c%12>d}c<c{d%12<c}c")))
         (test* "2オクターブ以上のポルタメントはエラー" (test-error <sxmml-value-error>)
                (render (^[] (mml G "o4 /{c >>d}8"))))
-        (test* "未対応のリズムダンプコマンドはエラー" (test-error <sxmml-value-error>)
-               (render (^[] (rhythm L "!b"))))
+        (receive (text _)
+            (render (^[] (rhythm L "@c8 !c @c8 !{bs} @h8 !{bscthi} @h8")))
+          (test* "リズムダンプ!はy$10,$<80+mask>で出力し発音マスクを維持する" #t
+                 (has text "G C96 %12 @4cy$10,$84cy$10,$83@8cy$10,$BFc\r\n")))
+        (test* "楽器ビットが空の異常なリズムダンプはエラー" (test-error <sxmml-value-error>)
+               (parameterize ([sxmml-environment (make <sxmml-environment>)])
+                 (sxmml-mode-select! 'mucom88)
+                 (let1 tr (sxmml-track-get 'L)
+                   (slot-set! tr 'compiled-data (list (make <sxmml-rhythm-emit> :value #f))))
+                 (sxmml-mucom88-source-output
+                  (make-sxmml-output-environment (sxmml-environment) :output path :optimize 0))))
+
+        ;; L 跨ぎの FM @+v+v* 遅延 yTL 出力と #driver mucom88EM
+        (receive (text _)
+            (render
+             (^[]
+               (define-metadata driver "mucom88EM")
+               (sxmml-opn-voice-set! 'v1 '(0 0) (op 10) (op 10) (op 10) (op 10))
+               (sxmml-opn-voice-set! 'v2 '(4 0) (op 10) (op 20) (op 10) (op 15))
+               (mml C "@{v1} v108 c8 L @{v2} v115 q3 v*-6 d8 @{v1} v107 e8"))
+             :optimize 1)
+          (test* "L先頭の@+v+v*で不要な旧音量yTLを出さず、#driver mucom88EMも出力する" #t
+                 (has text
+                      "#driver mucom88EM\r\n"
+                      "C C96 %12 @1yTL,4,29o4cL@2q3yTL,2,38yTL,4,33o4d@1yTL,4,30e\r\n")))
 
         ;; 5. 255超の音符・休符・リズム発音の分割
         (receive (text _)
