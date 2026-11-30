@@ -3,7 +3,7 @@
 
 整列済みの有効な IR 列を受け取り、平坦な IR 列を返します。
 登録された IR を整列するのは xref:output.adoc[出力準備]の役割です。
-最適化レベルから処理を選ぶのはバックエンドです。PMD の選択規則は xref:pmd.adoc[PMD 共通処理]、FMP7 の選択規則は xref:fmp7.adoc[FMP7 共通処理]を参照してください。NSD.Lib は整列後の列を順に変換します。
+最適化レベルから処理を選ぶのはバックエンドです。PMD の選択規則は xref:pmd.adoc[PMD 共通処理]、FMP7 の選択規則は xref:fmp7.adoc[FMP7 共通処理]、MUCOM88 の選択規則は xref:mucom88.adoc[MUCOM88 共通処理]を参照してください。NSD.Lib は整列後の列を順に変換します。
 
 局所整理・状態追跡・休符結合は単独で呼び出せます。各処理の削減対象と組み合わせたときの効果は、下記の手続きごとに説明します。
 
@@ -255,11 +255,11 @@
 要素・重み・設定を `sxmml-native-ir-compress` に渡します。
 費用と圧縮木を二値で返します。入力の組み立ては呼び出し側、数値の範囲検査と探索は xref:native.adoc[C 接続とその呼び出し先]が担当します。
 
-[[ref-optimizer-internal-repeat-compress]]`(%repeat-compress items depth settings :optional before-search)`::
+[[ref-optimizer-internal-repeat-compress]]`(%repeat-compress items depth settings :optional (before-search #f) (max-depth 32))`::
 ブロックは本文を再帰的に圧縮して一つの要素にします。タイを先行する音符と同じ要素に入れ、分割を避けます。
 +
 `L`、`L` を含むブロック、同じ段の二つ目以降の `:` を区切りとして、前後の区間を別々に圧縮します。`before-search` を指定すると、探索直前に区間内の要素数を渡します。
-平坦な IR 列を返します。`depth` は外側の反復の深さです。この深さを含めて32段を超え、圧縮前より深くなる区間では、探索前に組み立てた出力を採用します。
+平坦な IR 列を返します。`depth` は外側の反復の深さです。この深さを含めて `max-depth` 段（既定 32）を超え、圧縮前より深くなる区間では、探索前に組み立てた出力を採用します。
 
 [[ref-optimizer-internal-repeat-loop-p]]`(%repeat-loop? block)`::
 ブロックの本文（入れ子を含む）に `L` があるかを調べます。

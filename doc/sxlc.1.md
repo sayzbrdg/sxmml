@@ -16,7 +16,7 @@ sxlc — Scheme で記述した sxmml ソースを変換する
 
 sxlc は *file* を Scheme ソースとして読み込み、トラックに登録された MML から生成物を作る。入力ファイルは一つだけ指定する。オプションは *file* より前に書き、*file* より後ろに引数があると使用法の誤りとなる。`-` で始まるファイル名は `--` の後に書く。
 
-出力形式は PMD・FMP7・NSD.Lib 向け MML と PMD バイナリ。動作環境は Gauche 0.9.15。
+出力形式は PMD・FMP7・MUCOM88・NSD.Lib 向け MML と PMD バイナリ。動作環境は Gauche 0.9.15。
 
 ビルド・インストールの手順は [README](../README.md#最初の変換)を参照。入力には Scheme の式が含まれるため、信頼できるソースを指定する。
 

@@ -54,7 +54,7 @@
       (errorf <sxmml-reference-error> "undefined ~a: ~a" label id)))
 
 (define (%with-track-context track thunk)
-  (guard (e [(sxmml-error? e)
+  (guard (e [(and (sxmml-error? e) (not (sxmml-track-context? e)))
              (raise (make-compound-condition
                      e (make-condition <sxmml-track-context> 'track-name (slot-ref track 'name))))])
     (thunk)))
@@ -243,7 +243,7 @@
                 [else (errorf <sxmml-value-error> "unsupported MUCOM88 rhythm command: ~s" node)])]
          ;; 通常トラック（FM / SSG / ADPCM）
          [(is-a? node <sxmml-mml-portamento>) (emit-portamento node)]
-         [(is-a? node <sxmml-mml-note>) (emit-note node)]
+         [(eq? (class-of node) <sxmml-mml-note>) (emit-note node)]
          [(is-a? node <sxmml-mml-tie>) (put! "&")]
          [(is-a? node <sxmml-mml-gate-time>)
           (put! (format #f "q~d" (%integer "gate time" (slot-ref node 'value) 0 255)))]

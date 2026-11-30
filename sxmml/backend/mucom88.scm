@@ -35,8 +35,9 @@
   (use sxmml.voice)
   (use sxmml.optimizer)
   (export sxmml-mucom88-setup! sxmml-mucom88-tracks-rename-native!
-          sxmml-mucom88-tracks-select sxmml-mucom88-ir-optimize
-          sxmml-mucom88-for-each-track-ir sxmml-mucom88-track-prepare
+          sxmml-mucom88-tracks-select sxmml-mucom88-ir-prepare
+          sxmml-mucom88-ir-optimize sxmml-mucom88-for-each-track-ir
+          sxmml-mucom88-track-prepare
           <sxmml-mucom88-fm-voices> sxmml-mucom88-fm-voice-number! sxmml-mucom88-for-each-fm-voice
           sxmml-mucom88-pcm-voice-number sxmml-mucom88-lfo-values sxmml-mucom88-envelope-values
           sxmml-mucom88-metadata-entries))
@@ -155,8 +156,28 @@
       (error <sxmml-value-error> "unexpected MUCOM88 repeat delimiter"))
     tree))
 
+(define (%canonical-lfo obj)
+  (let1 ch (slot-ref obj 'channel)
+    (cond [(not ch)
+           (rlet1 result (allocate-instance (class-of obj) ())
+             (for-each (^[definition]
+                         (let1 slot (slot-definition-name definition)
+                           (when (and (eq? (slot-definition-allocation definition) :instance)
+                                      (slot-bound? obj slot))
+                             (slot-set! result slot (slot-ref obj slot)))))
+                       (class-slots (class-of obj)))
+             (slot-set! result 'channel 'A))]
+          [(eq? ch 'A) obj]
+          [else (errorf <sxmml-value-error> "invalid MUCOM88 LFO channel: ~s (expected #f or A)" ch)])))
+
+(define (sxmml-mucom88-ir-prepare ir)
+  (%repeat-sequence ir)
+  (if (any (cut is-a? <> <sxmml-mml-lfo>) ir)
+    (map (^[obj] (if (is-a? obj <sxmml-mml-lfo>) (%canonical-lfo obj) obj)) ir)
+    ir))
+
 (define (%with-track-context track thunk)
-  (guard (e [(sxmml-error? e)
+  (guard (e [(and (sxmml-error? e) (not (sxmml-track-context? e)))
              (raise (make-compound-condition
                      e (make-condition <sxmml-track-context> 'track-name (slot-ref track 'name))))])
     (thunk)))
@@ -166,13 +187,13 @@
     (format (current-error-port)
             "warning: ~afull-width repeat search over ~a elements may take a long time. Press Ctrl-C to interrupt. If there is no response, press Ctrl-C again.\n"
             (if track-name (format #f "track ~a: " track-name) "") count))
-  (%repeat-sequence ir)
-  (cond [(<= level 0) ir]
-        [(= level 9) (sxmml-ir-optimize-full-repeat ir warn %mucom88-repeat-depth-max)]
-        [(= level 1) (sxmml-ir-optimize-local ir)]
-        [(= level 2) (sxmml-ir-optimize ir)]
-        [(= level 3) (sxmml-ir-optimize-with-repeats ir :max-depth %mucom88-repeat-depth-max)]
-        [else (sxmml-ir-optimize-with-repeat-expansion ir :max-depth %mucom88-repeat-depth-max)]))
+  (let1 normalized (sxmml-mucom88-ir-prepare ir)
+    (cond [(<= level 0) normalized]
+          [(= level 9) (sxmml-ir-optimize-full-repeat normalized warn %mucom88-repeat-depth-max)]
+          [(= level 1) (sxmml-ir-optimize-local normalized)]
+          [(= level 2) (sxmml-ir-optimize normalized)]
+          [(= level 3) (sxmml-ir-optimize-with-repeats normalized :max-depth %mucom88-repeat-depth-max)]
+          [else (sxmml-ir-optimize-with-repeat-expansion normalized :max-depth %mucom88-repeat-depth-max)])))
 
 (define (sxmml-mucom88-for-each-track-ir emit tracks env)
   (define level (slot-ref env 'optimize))
@@ -181,14 +202,15 @@
     (map (match-lambda
            [(track part source)
             (let1 ir (slot-ref track 'ir)
-              (when (pair? ir)
-                (%with-track-context track (cut %repeat-sequence ir)))
-              ir)])
+              (if (pair? ir)
+                (%with-track-context track (cut sxmml-mucom88-ir-prepare ir))
+                '()))])
          tracks))
   (define (task row ir)
     (and (pair? ir)
          (let1 track (car row)
-           (cut sxmml-mucom88-ir-optimize ir level (slot-ref track 'name)))))
+           (cut %with-track-context track
+                (cut sxmml-mucom88-ir-optimize ir level (slot-ref track 'name))))))
   (cond [(= level 9)
          (for-each (^[row ir]
                      (match-let1 (track part source) row
@@ -196,10 +218,22 @@
                    tracks
                    (sxmml-run-compression-jobs (map task tracks prepared) jobs))]
         [(and (>= level 3) (> jobs 1) (> (count pair? prepared) 1))
-         (let1 compressed (sxmml-ir-compress-repeats-batch
-                           (map sxmml-ir-optimize prepared)
-                           :jobs jobs :expand-small (> level 3)
-                           :max-depth %mucom88-repeat-depth-max)
+         (let* ([optimized
+                 (map (^[row ir]
+                        (if (pair? ir)
+                          (%with-track-context (car row) (cut sxmml-ir-optimize ir))
+                          '()))
+                      tracks prepared)]
+                [compressed
+                 (sxmml-run-compression-jobs
+                  (map (^[row ir]
+                         (and (pair? ir)
+                              (cut %with-track-context (car row)
+                                   (cut sxmml-ir-compress-repeats ir
+                                        :expand-small (> level 3)
+                                        :max-depth %mucom88-repeat-depth-max))))
+                       tracks optimized)
+                  jobs)])
            (for-each (^[row ir]
                        (match-let1 (track part source) row
                          (emit part source track ir)))
@@ -409,10 +443,14 @@
   (cond [(zero? delta) obj]
         [(is-a? obj <sxmml-mml-portamento>)
          (match (slot-ref obj 'value)
-           [(a . b) (make <sxmml-mml-portamento> :value (cons (+ a delta) (+ b delta)) :ticks (slot-ref obj 'ticks))]
-           [_ (errorf <sxmml-value-error> "invalid portamento: ~s" (slot-ref obj 'value))])]
-        [(and (is-a? obj <sxmml-mml-note>) (not (is-a? obj <sxmml-mml-rest>)))
-         (make <sxmml-mml-note> :value (+ (slot-ref obj 'value) delta) :ticks (slot-ref obj 'ticks))]
+           [((? exact-integer? a) . (? exact-integer? b))
+            (make <sxmml-mml-portamento> :value (cons (+ a delta) (+ b delta)) :ticks (slot-ref obj 'ticks))]
+           [other (errorf <sxmml-value-error> "invalid portamento: ~s" other)])]
+        [(eq? (class-of obj) <sxmml-mml-note>)
+         (let1 v (slot-ref obj 'value)
+           (unless (exact-integer? v)
+             (errorf <sxmml-value-error> "invalid note value: ~s" v))
+           (make <sxmml-mml-note> :value (+ v delta) :ticks (slot-ref obj 'ticks)))]
         [else obj]))
 
 (define %rhythm-volume-slots
@@ -532,7 +570,6 @@
                         (nodes-equal? (list-ref a 2) (list-ref b 2))
                         (nodes-equal? (list-ref a 4) (list-ref b 4)))]
                   [(ytl rhythm-volume) (equal? (cdr a) (cdr b))]
-                  [(lfo-set) (and (eq? (cadr a) (cadr b)) (eq? (caddr a) (caddr b)) (eq? (cadddr a) (cadddr b)))]
                   [else (equal? a b)]))]
           [(and (is-a? a <sxmml-mml-note>) (is-a? b <sxmml-mml-note>))
            (and (eq? (class-of a) (class-of b))
@@ -566,9 +603,9 @@
   (%with-track-context
    track
    (^[]
-     (let* ([tree (%repeat-sequence ir)]
-            [annotated (if (and (memq source '(opn ssg pcm))
-                                (any (cut is-a? <> <sxmml-mml-lfo>) ir))
-                         (%lfo-annotate tree)
-                         tree)])
-       (%state-resolve env source annotated)))))
+     (let* ([normalized (sxmml-mucom88-ir-prepare ir)]
+            [resolved (%state-resolve env source (%repeat-sequence normalized))])
+       (if (and (memq source '(opn ssg pcm))
+                (any (cut is-a? <> <sxmml-mml-lfo>) normalized))
+         (%lfo-annotate resolved)
+         resolved)))))

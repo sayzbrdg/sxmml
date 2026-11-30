@@ -55,12 +55,15 @@
           '(A B C D E F G H I J K)
           (sort (sxmml-track-list) (^[a b] (string<? (symbol->string a) (symbol->string b)))))))
 
-;; 衝突時はエラー
+;; 衝突時はエラーかつ既存トラック表を変更しない（原子性）
 (with-mucom-env
  (^[]
    (define-track K :sound-source 'opn)
-   (test* "変換先と同名の無関係トラックがある場合は衝突エラー" (test-error <sxmml-value-error>)
-          (sxmml-mucom88-tracks-rename-native!))))
+   (let1 before (sort (sxmml-track-list) (^[a b] (string<? (symbol->string a) (symbol->string b))))
+     (test* "変換先と同名の無関係トラックがある場合は衝突エラー" (test-error <sxmml-value-error>)
+            (sxmml-mucom88-tracks-rename-native!))
+     (test* "衝突エラー時も既存トラック表は変更されない" before
+            (sort (sxmml-track-list) (^[a b] (string<? (symbol->string a) (symbol->string b))))))))
 
 ;; 3. トラック選択の衝突・未対応音源警告
 (parameterize ([sxmml-environment (make <sxmml-environment>)])
@@ -257,6 +260,119 @@
   (test* "反復でLFOのON/OFFが曖昧な単独Mはエラー" (test-error <sxmml-value-error>)
          (prepare-track fm-setup 'G 'ssg "Mf[M0 c8 Mt d8]2"))
   (test* "未対応LFOチャネルBはエラー" (test-error <sxmml-value-error>)
-         (prepare-track fm-setup 'G 'ssg "M{0 B}c8")))
+         (prepare-track fm-setup 'G 'ssg "M{0 B}c8"))
+  (test* "1回反復の未到達脱出部に不正LFOチャネルがあってもエラー" (test-error <sxmml-value-error>)
+         (prepare-track fm-setup 'G 'ssg "[c8 : M{0 B} d8]1"))
+
+  ;; LFO チャンネル正規化（#f -> A）と -O 2 最適化の整合
+  (with-mucom-env
+   (^[]
+     (fm-setup)
+     (mml G "M0 Mf c8 Mt{A} d8 Mf e8")
+     (let* ([raw (sxmml-ir-flatten (slot-ref (sxmml-track-get 'G) 'compiled-data))]
+            [norm (sxmml-mucom88-ir-prepare raw)]
+            [opt (sxmml-mucom88-ir-optimize raw 2)])
+       (test* "ir-prepareは元IRを破壊せず#fをAへ正規化する" '(#f A)
+              (list (slot-ref (car raw) 'channel) (slot-ref (car norm) 'channel)))
+       (test* "O2でMfとMt{A}の混在から末尾Mfを誤削除しない" '(#f #t #f)
+              (map (cut slot-ref <> 'value)
+                   (filter (cut is-a? <> <sxmml-mml-lfo-switch>) opt))))))
+  (with-mucom-env
+   (^[]
+     (fm-setup)
+     (mml G "M0 c8 M{1 A} d8 M0 e8")
+     (let* ([raw (sxmml-ir-flatten (slot-ref (sxmml-track-get 'G) 'compiled-data))]
+            [opt (sxmml-mucom88-ir-optimize raw 2)])
+       (test* "O2でM0とM{1 A}の混在から末尾M0を誤削除しない" '(|0| |1| |0|)
+              (filter-map (^[o] (and (is-a? o <sxmml-mml-lfo>)
+                                     (not (is-a? o <sxmml-mml-lfo-switch>))
+                                     (slot-ref o 'value)))
+                          opt)))))
+
+  ;; 展開される有限反復内の LFO と移調を挟んだ M+Mt ペア統合
+  (let1 nodes (prepare-track fm-setup 'G 'ssg "Mf [M0 c8 Mt d8 K*2]2")
+    (test* "状態変化で展開される反復内のLFO到達状態が各周回で解決される"
+           '((lfo-set |0| #f #f) (lfo-set |0| #t #f))
+           (filter-map (match-lambda
+                         [('lfo-set obj enabled paired)
+                          (list 'lfo-set (slot-ref obj 'value) enabled (boolean paired))]
+                         [_ #f])
+                       nodes)))
+  (let1 nodes (prepare-track fm-setup 'G 'ssg "Mf M0 K1 Mt c8")
+    (test* "K1消去後に隣接したM0とMtがペア統合される"
+           '((lfo-set |0| #f #t))
+           (filter-map (match-lambda
+                         [('lfo-set obj enabled paired)
+                          (list 'lfo-set (slot-ref obj 'value) enabled (and paired (slot-ref paired 'value)))]
+                         [_ #f])
+                       nodes)))
+
+  ;; 脱出付き反復・1回反復・入れ子反復・-O 2 後の @ 切替 yTL 再出力
+  (let1 nodes (prepare-track fm-setup 'G 'ssg "[K2 c8 : K0 d8]2 c8")
+    (test* "状態不変な脱出付き反復は維持し後続は脱出時の移調(K2)を引き継ぐ"
+           '(#t 50)
+           (list (boolean (any (^[n] (and (pair? n) (eq? (car n) 'repeat))) nodes))
+                 (slot-ref (last nodes) 'value))))
+  (let1 nodes (prepare-track fm-setup 'A 'opn "@{al0} v100 [c8 ( : d8]2 c8")
+    (test* "状態変化する脱出付き反復は展開し最終回はbackを省略する"
+           '(48 50 48 48)
+           (filter-map (^[n] (and (eq? (class-of n) <sxmml-mml-note>) (slot-ref n 'value))) nodes)))
+  (let1 nodes (prepare-track fm-setup 'G 'ssg "[c8 : d8]1")
+    (test* "1回反復はfrontのみを展開する" '(48)
+           (filter-map (^[n] (and (eq? (class-of n) <sxmml-mml-note>) (slot-ref n 'value))) nodes)))
+  (let1 nodes (prepare-track fm-setup 'G 'ssg "[[c8 K*1]2]2")
+    (test* "入れ子反復内の移調変化を正しく展開する" '(48 49 50 51)
+           (filter-map (^[n] (and (eq? (class-of n) <sxmml-mml-note>) (slot-ref n 'value))) nodes)))
+  (with-mucom-env
+   (^[]
+     (fm-setup)
+     (mml A "@{al0} v100 c8 @{al4} v100 d8")
+     (let* ([out (make-sxmml-output-environment (sxmml-environment) :output #f :optimize 2)]
+            [track (hash-table-get (slot-ref out 'track) 'A)]
+            [opt (sxmml-mucom88-ir-optimize (slot-ref track 'ir) 2)]
+            [nodes (sxmml-mucom88-track-prepare out track 'opn opt)])
+       (test* "O2で冗長vを除去した後も@切替でyTLが再出力される"
+              '(((4 . 42)) ((2 . 47) (4 . 42)))
+              (ytls nodes)))))
+
+  ;; 並列最適化でのトラック文脈付与（-O 3 / -O 9）と二重ラップ防止
+  (for-each
+   (^[level]
+     (with-mucom-env
+      (^[]
+        (mml A "c8d8c8d8")
+        (mml G "M{0 B}c8")
+        (let* ([out (make-sxmml-output-environment (sxmml-environment) :output #f :optimize level :jobs 2)]
+               [tracks (sxmml-mucom88-tracks-select out)]
+               [caught (guard (e [else e])
+                         (sxmml-mucom88-for-each-track-ir (^[p s t ir] #f) tracks out)
+                         #f)])
+          (test* (format #f "並列-O ~dでのエラーにトラック文脈が付く" level) '(#t G)
+                 (list (sxmml-value-error? caught)
+                       (and (sxmml-track-context? caught) (sxmml-track-context-track caught))))))))
+   '(3 9))
+
+  ;; %note-shift の防御的検査（派生クラスや非整数値）
+  (with-mucom-env
+   (^[]
+     (let* ([out (make-sxmml-output-environment (sxmml-environment) :output #f :optimize 0)]
+            [track (hash-table-get (slot-ref out 'track) 'G)]
+            [remit (make <sxmml-rhythm-emit> :value #t :ticks 12 :bass #t)]
+            [ir (list (make <sxmml-mml-transpose> :value 2) remit)])
+       (test* "通常トラックへrhythm-emitと移調が混入しても%note-shiftで型エラーにしない"
+              (list remit)
+              (sxmml-mucom88-track-prepare out track 'ssg ir)))
+     (let* ([out (make-sxmml-output-environment (sxmml-environment) :output #f :optimize 0)]
+            [track (hash-table-get (slot-ref out 'track) 'G)])
+       (test* "非整数の音符値に対する移調はsxmml-value-error" (test-error <sxmml-value-error>)
+              (sxmml-mucom88-track-prepare
+               out track 'ssg
+               (list (make <sxmml-mml-transpose> :value 2)
+                     (make <sxmml-mml-note> :value 'bad :ticks 12))))
+       (test* "非整数のポルタメント値に対する移調はsxmml-value-error" (test-error <sxmml-value-error>)
+              (sxmml-mucom88-track-prepare
+               out track 'ssg
+               (list (make <sxmml-mml-transpose> :value 2)
+                     (make <sxmml-mml-portamento> :value (cons 48 'bad) :ticks 12))))))))
 
 (test-end :exit-on-failure #t)

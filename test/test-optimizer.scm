@@ -685,6 +685,18 @@
   (test* "max-depth 16では16段の既存反復内で17段目を作らない" 16
          (depth-of (sxmml-ir-compress-repeats deep :max-depth 16)))
   (test* "max-depth 既定(32)では16段の既存反復内も圧縮して17段にできる" 17
-         (depth-of (sxmml-ir-compress-repeats deep))))
+         (depth-of (sxmml-ir-compress-repeats deep)))
+  (test* "max-depth 0では平坦列に新規反復を作らない" 0
+         (depth-of (sxmml-ir-compress-repeats body :max-depth 0)))
+  (test* "max-depth は sxmml-ir-compress-repeats-batch へ伝播する" '(16 1)
+         (map depth-of (sxmml-ir-compress-repeats-batch (list deep body) :jobs 2 :max-depth 16)))
+  (test* "max-depth は sxmml-ir-optimize-full-repeat へ伝播する" 0
+         (depth-of (sxmml-ir-optimize-full-repeat body #f 0)))
+  (test* "max-depth 負数はエラー" (test-error <sxmml-value-error>)
+         (sxmml-ir-compress-repeats body :max-depth -1))
+  (test* "max-depth 非整数はエラー" (test-error <sxmml-value-error>)
+         (sxmml-ir-compress-repeats body :max-depth 1.5))
+  (test* "max-depth 非数値はエラー" (test-error <sxmml-value-error>)
+         (sxmml-ir-compress-repeats-batch (list body) :max-depth 'a)))
 
 (test-end :exit-on-failure #t)

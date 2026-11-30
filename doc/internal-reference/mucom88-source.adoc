@@ -53,4 +53,4 @@ Open MUCOM88 の `linebuf`（512 バイト固定）に収まるよう、現在�
 ハッシュ表 `table` から `id` を検索し、見つからなければ `<sxmml-reference-error>` を送出します。
 
 [[ref-mucom88-source-internal-with-track-context]]`(%with-track-context track thunk)`::
-`<sxmml-error>` 発生時に `track` 名の `<sxmml-track-context>` を合成して再送出します。
+`<sxmml-track-context>` をまだ持たない `<sxmml-error>` 発生時に `track` 名の `<sxmml-track-context>` を合成して再送出します。

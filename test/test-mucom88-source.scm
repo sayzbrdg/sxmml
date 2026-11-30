@@ -150,7 +150,75 @@
                (parameterize ([sxmml-environment (make <sxmml-environment>)])
                  (sxmml-mode-select! 'mucom88)
                  (sxmml-mucom88-source-output
-                  (make-sxmml-output-environment (sxmml-environment) :output #f :optimize 0)))))
+                  (make-sxmml-output-environment (sxmml-environment) :output #f :optimize 0))))
+
+        ;; 10. emit-relative-volume (-O 0)・Timer-B直接指定・SSG異常値・音長モード省略・ネイティブ改名出力・LFO混在O2・rhythm-emit混入
+        (receive (text _)
+            (render
+             (^[]
+               (mml G "T200 v10 ) c8 ( d8 v*2 e8 v*-2 f8 v*0 g8")
+               (mml J "v100 ) c8 ( d8 v*1 e8 v*-1 f8 v*0 g8"))
+             :optimize 0)
+          (test* "Timer-B直接指定とSSG/ADPCMの相対音量出力（O0）" #t
+                 (has text
+                      "D C96 %12 t200v10)o4c(d)2e(2fg\r\n"
+                      "K C96 %12 v100)16o4c(16d)e(fg\r\n")))
+
+        (test* "SSG @16 は範囲外エラー" (test-error <sxmml-value-error>)
+               (render (^[] (mml G "@16 c8"))))
+        (test* "音域外(o0c)はエラー" (test-error <sxmml-value-error>)
+               (render (^[] (mml G "o0 c8"))))
+        (test* "音域外(o9c)はエラー" (test-error <sxmml-value-error>)
+               (render (^[] (mml G "o9 c8"))))
+
+        (receive (text _)
+            (render (^[] (mml G "o4 c%300")))
+          (test* "1..255 ticksの音長がないトラックは既定音長(%n)を省略する" #t
+                 (has text "D C96 o4c%255&c%45\r\n")))
+
+        (receive (text _)
+            (render
+             (^[]
+               (sxmml-mucom88-tracks-rename-native!)
+               (sxmml-opn-voice-set! 'v1 '(0 0) (op 10) (op 10) (op 10) (op 10))
+               (mml H "@{v1} v127 c8")
+               (mml D "v10 d8")
+               (mml K "v100 e8")
+               (rhythm G "V60 vb20 @b8"))
+             :optimize 1)
+          (test* "sxmml-mucom88-tracks-rename-native!後のネイティブ名記述から.mucを生成できる" #t
+                 (has text
+                      "H C96 %12 @1yTL,4,10o4c\r\n"
+                      "D C96 %12 v10o4d\r\n"
+                      "K C96 %12 v100o4e\r\n"
+                      "G C96 %12 v60,20,0,0,0,0,0@1c\r\n")))
+
+        (receive (text _)
+            (render
+             (^[]
+               (define-lfo 0 '(10 1 12 4))
+               (define-lfo 1 '(5 1 6 2))
+               (mml G "M0 Mf c8 Mt{A} d8 Mf e8")
+               (mml H "M0 c8 M{1 A} d8 M0 e8"))
+             :optimize 2)
+          (test* "O2でLFOチャネル#fとAの混在が正しく出力される" #t
+                 (has text
+                      "D C96 %12 M10,1,12,4MF0o4cMF1dMF0e\r\n"
+                      "E C96 %12 M10,1,12,4o4cM5,1,6,2dM10,1,12,4e\r\n")))
+
+        (for-each
+         (^[delta]
+           (test* (format #f "通常トラックへのrhythm-emit混入(K~d)はsxmml-value-error" delta)
+                  (test-error <sxmml-value-error>)
+                  (parameterize ([sxmml-environment (make <sxmml-environment>)])
+                    (sxmml-mode-select! 'mucom88)
+                    (let1 tr (sxmml-track-get 'G)
+                      (slot-set! tr 'compiled-data
+                                 (list (make <sxmml-mml-transpose> :value delta)
+                                       (make <sxmml-rhythm-emit> :value #t :ticks 12 :bass #t))))
+                    (sxmml-mucom88-source-output
+                     (make-sxmml-output-environment (sxmml-environment) :output path :optimize 0)))))
+         '(0 2)))
     (remove-directory* dir)))
 
 (test-end :exit-on-failure #t)

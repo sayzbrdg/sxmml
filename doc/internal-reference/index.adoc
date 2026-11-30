@@ -3,7 +3,7 @@
 
 この索引は、sxmml を保守・改修する際に内部定義を名前から探すためのものです。動作環境は Gauche 0.9.15 です。内部の名前は MML 記述者向け API を示しません。公開機能の使い方は xref:../sxmml-reference-manual.adoc[MML 記述者向けリファレンス]、MML 文字列の記法は xref:../sxmml-mml-manual.adoc[MML コマンドマニュアル]を参照してください。
 
-モジュール直下の手続き 417 件、クラス 67 件、マクロ 16 件、合計 500 件を掲載します。 `sxmml.backend.pmd-binary` は公開名 4 件だけを掲載し、内部定義は xref:pmd-binary.adoc[本文]に概要だけを記します。`sxmml.scm` は各モジュールを継承し、独自の直下定義はありません。`sxmml.backend.pmd-binary` の `initialize` と `sxmml.form` の `report-additional-condition` のメソッドは、手続き件数へ重複計上しません。局所関数と `sxlc` の直下定義は範囲外です。呼び出せない表（ハッシュ表やリスト）は対象外です。
+モジュール直下の手続き 419 件、クラス 67 件、マクロ 16 件、合計 502 件を掲載します。 `sxmml.backend.pmd-binary` は公開名 4 件だけを掲載し、内部定義は xref:pmd-binary.adoc[本文]に概要だけを記します。`sxmml.scm` は各モジュールを継承し、独自の直下定義はありません。`sxmml.backend.pmd-binary` の `initialize` と `sxmml.form` の `report-additional-condition` のメソッドは、手続き件数へ重複計上しません。局所関数と `sxlc` の直下定義は範囲外です。呼び出せない表（ハッシュ表やリスト）は対象外です。
 
 識別子の命名と改名の判断は xref:naming-conventions.adoc[命名規約]を参照してください。
 
@@ -27,7 +27,7 @@
 |xref:form.adoc[`sxmml.form`] |エラー文脈・フォーム位置・定義名 |9
 |xref:fmp7.adoc[`sxmml.backend.fmp7`] |パートとIRの準備 |15
 |xref:fmp7-source.adoc[`sxmml.backend.fmp7-source`] |FMP7のMML生成 |10
-|xref:mucom88.adoc[`sxmml.backend.mucom88`] |MUCOM88共通規則と状態解析 |27
+|xref:mucom88.adoc[`sxmml.backend.mucom88`] |MUCOM88共通規則と状態解析 |29
 |xref:mucom88-source.adoc[`sxmml.backend.mucom88-source`] |MUCOM88のMML生成 |12
 |xref:nsdlib-source.adoc[`sxmml.backend.nsdlib`] |トラックとIRの準備 |5
 |xref:nsdlib-source.adoc[`sxmml.backend.nsdlib-source`] |NSD.LibのMML生成 |8
@@ -114,6 +114,7 @@
 |`%bounded` |`sxmml.backend.fmp7` |手続き・非公開 |xref:fmp7.adoc#ref-fmp7-internal-bounded[項目へ]
 |`%bounded` |`sxmml.backend.mucom88` |手続き・非公開 |xref:mucom88.adoc#ref-mucom88-internal-bounded[項目へ]
 |`%canonical-lfo` |`sxmml.backend.fmp7` |手続き・非公開 |xref:fmp7.adoc#ref-fmp7-internal-canonical-lfo[項目へ]
+|`%canonical-lfo` |`sxmml.backend.mucom88` |手続き・非公開 |xref:mucom88.adoc#ref-mucom88-internal-canonical-lfo[項目へ]
 |`%carrier-slots` |`sxmml.backend.mucom88` |手続き・非公開 |xref:mucom88.adoc#ref-mucom88-internal-carrier-slots[項目へ]
 |`%channel` |`sxmml.backend.fmp7-source` |手続き・非公開 |xref:fmp7-source.adoc#ref-fmp7-source-internal-channel[項目へ]
 |`%check-input` |`sxmml.repeat-tree` |手続き・非公開 |xref:repeat-tree.adoc#ref-repeat-tree-internal-check-input[項目へ]
@@ -484,6 +485,7 @@
 |`sxmml-mucom88-for-each-fm-voice` |`sxmml.backend.mucom88` |手続き・公開 |xref:mucom88.adoc#ref-mucom88-sxmml-mucom88-for-each-fm-voice[項目へ]
 |`sxmml-mucom88-for-each-track-ir` |`sxmml.backend.mucom88` |手続き・公開 |xref:mucom88.adoc#ref-mucom88-sxmml-mucom88-for-each-track-ir[項目へ]
 |`sxmml-mucom88-ir-optimize` |`sxmml.backend.mucom88` |手続き・公開 |xref:mucom88.adoc#ref-mucom88-sxmml-mucom88-ir-optimize[項目へ]
+|`sxmml-mucom88-ir-prepare` |`sxmml.backend.mucom88` |手続き・公開 |xref:mucom88.adoc#ref-mucom88-sxmml-mucom88-ir-prepare[項目へ]
 |`sxmml-mucom88-lfo-values` |`sxmml.backend.mucom88` |手続き・公開 |xref:mucom88.adoc#ref-mucom88-sxmml-mucom88-lfo-values[項目へ]
 |`sxmml-mucom88-metadata-entries` |`sxmml.backend.mucom88` |手続き・公開 |xref:mucom88.adoc#ref-mucom88-sxmml-mucom88-metadata-entries[項目へ]
 |`sxmml-mucom88-pcm-voice-number` |`sxmml.backend.mucom88` |手続き・公開 |xref:mucom88.adoc#ref-mucom88-sxmml-mucom88-pcm-voice-number[項目へ]

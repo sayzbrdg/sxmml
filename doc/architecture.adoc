@@ -5,7 +5,7 @@
 [[システム境界]]
 == システム境界
 
-入力は `sxlc` の引数と、Gauche が評価する Scheme ソースファイルである。ソースには MML 文字列を作る式、トラック・音色・メタデータの定義、モード指定などを記せる。現在の出力は CP932 符号化の PMD 向け MML（`.mml`）および FMP7 向け MML（`.mwi`）、UTF-8 の NSD.Lib 向け MML（`.nsd`）、および PMD バイナリ（`.m`）である。
+入力は `sxlc` の引数と、Gauche が評価する Scheme ソースファイルである。ソースには MML 文字列を作る式、トラック・音色・メタデータの定義、モード指定などを記せる。現在の出力は CP932 符号化の PMD 向け MML（`.mml`）、FMP7 向け MML（`.mwi`）および MUCOM88 向け MML（`.muc`）、UTF-8 の NSD.Lib 向け MML（`.nsd`）、および PMD バイナリ（`.m`）である。
 
 [source,mermaid]
 ----
@@ -21,7 +21,7 @@ flowchart LR
     O --> E
     E --> Q[出力準備]
     Q --> Z[最適化]
-    Z --> G["バックエンド (PMD / FMP7 / NSD.Lib)"]
+    Z --> G["バックエンド (PMD / FMP7 / MUCOM88 / NSD.Lib)"]
     Q --> G
     G --> F[生成ファイル]
     B --> X[任意の後処理コマンド]

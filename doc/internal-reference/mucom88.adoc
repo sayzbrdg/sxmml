@@ -3,7 +3,7 @@
 
 MUCOM88 向けのソース生成（xref:mucom88-source.adoc[`sxmml.backend.mucom88-source`]）で使う、既定トラック設定、一括改名、トラック選択、反復検査と最適化選択、FM 音色採番、値域検査、および FM `yTL`・移調・リズム 7 値音量・LFO 到達状態の解析を提供します。
 
-実装は link:../../sxmml/backend/mucom88.scm[mucom88.scm] にあります。このモジュールは 26 手続きと 1 クラス（計 27 件）を定義し、12 手続きと 1 クラスを公開します。呼び出せない定数表（`%mucom88-parts`・`%mucom88-repeat-depth-max`・`%mucom88-fm-voice-max`・`%rhythm-volume-slots`）は索引の掲載対象外です。
+実装は link:../../sxmml/backend/mucom88.scm[mucom88.scm] にあります。このモジュールは 28 手続きと 1 クラス（計 29 件）を定義し、13 手続きと 1 クラスを公開します。呼び出せない定数表（`%mucom88-parts`・`%mucom88-repeat-depth-max`・`%mucom88-fm-voice-max`・`%rhythm-volume-slots`）は索引の掲載対象外です。
 
 == トラック設定と選択
 
@@ -24,21 +24,29 @@ PMD モードと同一の 11 トラック構成（`A`～`F`: `opn`・`volume-del
 
 == 最適化と反復検査
 
+[[ref-mucom88-sxmml-mucom88-ir-prepare]]
+=== `(sxmml-mucom88-ir-prepare ir)`
+
+`%repeat-sequence` で反復構造・回数（1～255）・入れ子上限（16 段）・`L` の位置を検査したうえで、`<sxmml-mml-lfo>`（サブクラスの `<sxmml-mml-lfo-switch>` を含む）のチャンネルを検査し、`#f` を `'A` へ正規化した IR 列を非破壊で返します。`'A`・`#f` 以外のチャンネルは `<sxmml-value-error>` です。
+
 [[ref-mucom88-sxmml-mucom88-ir-optimize]]
 === `(sxmml-mucom88-ir-optimize ir level :optional (track-name #f))`
 
-`%repeat-sequence` で反復構造・回数（1～255）・入れ子上限（16 段）・`L` の位置を検査したうえで、整数の最適化レベル `level` に応じた最適化を行います。`0` 以下はそのまま、`1` は局所整理、`2` は基本組合せ、`3` は反復圧縮（`max-depth 16`）、`9` は全幅探索（`max-depth 16`、3,072 要素超で警告）、`9` を除く `4` 以上は展開付き反復圧縮（`max-depth 16`）です。
+`sxmml-mucom88-ir-prepare` で反復検査と LFO チャンネル正規化を行ったうえで、整数の最適化レベル `level` に応じた最適化を行います。`0` 以下は正規化後の列そのまま、`1` は局所整理、`2` は基本組合せ、`3` は反復圧縮（`max-depth 16`）、`9` は全幅探索（`max-depth 16`、3,072 要素超で警告）、`9` を除く `4` 以上は展開付き反復圧縮（`max-depth 16`）です。
 
 [[ref-mucom88-sxmml-mucom88-for-each-track-ir]]
 === `(sxmml-mucom88-for-each-track-ir emit tracks env)`
 
-採用トラック列 `tracks` の各 IR を最適化し、`(emit part source track ir)` を順に呼びます。`optimize` が `9` または `3` 以上かつ `jobs > 1` で非空トラックが 2 本以上の場合は並列に反復圧縮します。
+採用トラック列 `tracks` の各 IR へ `sxmml-mucom88-ir-prepare` と最適化を適用し、`(emit part source track ir)` を順に呼びます。`optimize` が `9` または `3` 以上かつ `jobs > 1` で非空トラックが 2 本以上の場合は `sxmml-run-compression-jobs` で並列に反復圧縮し、いずれの経路でもエラーにトラック文脈を付加します。
+
+[[ref-mucom88-internal-canonical-lfo]]`(%canonical-lfo obj)`::
+`<sxmml-mml-lfo>`（および `<sxmml-mml-lfo-switch>`）のチャンネルを検査し、`#f` の場合は非破壊コピーを作成して `'A` に正規化します。`'A` はそのまま返し、それ以外は `<sxmml-value-error>` です。
 
 [[ref-mucom88-internal-repeat-sequence]]`(%repeat-sequence ir)`::
 平坦な IR 列の有限反復・回数（1～255）・入れ子深さ（最大 16 段）・`L` 位置（反復内不可・重複不可）を検査し、`(repeat start front escape back end)` を含む木を返します。
 
 [[ref-mucom88-internal-with-track-context]]`(%with-track-context track thunk)`::
-`thunk` の実行中に `<sxmml-error>` が発生したとき、`track` 名の `<sxmml-track-context>` を合成して再送出します。
+`thunk` の実行中に `<sxmml-track-context>` をまだ持たない `<sxmml-error>` が発生したとき、`track` 名の `<sxmml-track-context>` を合成して再送出します。
 
 == FM 音色採番と定義検査
 
@@ -85,7 +93,7 @@ PMD モードと同一の 11 トラック構成（`A`～`F`: `opn`・`volume-del
 [[ref-mucom88-sxmml-mucom88-track-prepare]]
 === `(sxmml-mucom88-track-prepare env track source ir)`
 
-1 トラック分の最適化済み IR 列を `%repeat-sequence` で木にし、LFO 到達状態解析（`%lfo-annotate`）と状態解決（`%state-resolve`）を適用した注釈付きノード列を返します。
+1 トラック分の最適化済み IR 列を `sxmml-mucom88-ir-prepare` で検査・正規化し、`%repeat-sequence` で木にしたうえで、状態解決（`%state-resolve`）で変動有限反復を展開してから LFO 到達状態解析（`%lfo-annotate`）を適用した注釈付きノード列を返します。
 
 [[ref-mucom88-internal-lfo-check-channel]]`(%lfo-check-channel obj)`::
 LFO チャンネルが `#f` または `'A` であることを検査します。
@@ -112,7 +120,7 @@ OPN アルゴリズム `al`（0～7）に対応するキャリアオペレータ
 `clamp(base-tl + (127 - volume), 0, 127)` を算出し、`(ytl (slot . tl) ...)` ノードを作ります。
 
 [[ref-mucom88-internal-note-shift]]`(%note-shift obj delta)`::
-音符・ポルタメントの音高に現在の移調値 `delta` を加算した新しいオブジェクトを返します（`delta` が 0 なら元オブジェクトを返します）。
+`<sxmml-mml-note>`（厳密一致）または `<sxmml-mml-portamento>` の整数音高に現在の移調値 `delta` を加算した新しいオブジェクトを返します（`delta` が 0 または他の派生クラスなら元オブジェクトを返し、非整数の音高は `<sxmml-value-error>` です）。
 
 [[ref-mucom88-internal-rhythm-volume-update]]`(%rhythm-volume-update vec obj relative?)`::
 リズム 7 値ベクタ（全体・BD・SD・CY・HH・TM・RY）のコピーへ音量命令を適用し、範囲検査（全体 0～63、各楽器 0～31）して返します。
