@@ -35,7 +35,8 @@
   (use sxmml.classes)
   (use sxmml.repeat-tree)
   (use sxmml.native)
-  (export sxmml-ir-optimize-local sxmml-ir-remove-redundant-settings sxmml-ir-merge-rests
+  (export sxmml-ir-setting-key sxmml-ir-relative-setting? sxmml-ir-state-key
+          sxmml-ir-optimize-local sxmml-ir-remove-redundant-settings sxmml-ir-merge-rests
           sxmml-ir-compress-repeats sxmml-ir-compress-repeats-batch sxmml-ir-optimize sxmml-ir-optimize-with-repeats
           sxmml-ir-optimize-with-repeat-expansion sxmml-ir-optimize-full-repeat
           sxmml-run-compression-jobs
@@ -66,45 +67,64 @@
              (loop (cdr slots)
                    (if value (proc (cons key (car slots)) relative? value obj position state) state)))])))
 
-(define (%ir-setting-effects-fold proc state obj position)
-  (cond [(and (is-a? obj <sxmml-rhythm-volume-change>) (slot-ref obj 'value))
-         (values #f state)]
-        [(is-a? obj <sxmml-rhythm-pan>)
-         (%rhythm-setting-effects-fold proc state obj position 'rhythm-pan
-                                      (is-a? obj <sxmml-rhythm-volume-change>))]
-        [(is-a? obj <sxmml-rhythm-volume-change>)
-         (%rhythm-setting-effects-fold proc state obj position 'rhythm-volume #t)]
-        [(is-a? obj <sxmml-rhythm-volume>)
-         (%rhythm-setting-effects-fold proc state obj position 'rhythm-volume #f)]
-        [(is-a? obj <sxmml-mml-volume-change>)
-         (%single-setting-effect-fold proc state obj position 'volume #t)]
-        [(is-a? obj <sxmml-mml-volume>)
-         (%single-setting-effect-fold proc state obj position 'volume #f)]
-        [(is-a? obj <sxmml-mml-transpose-change>)
-         (%single-setting-effect-fold proc state obj position 'transpose #t)]
-        [(is-a? obj <sxmml-mml-transpose>)
-         (%single-setting-effect-fold proc state obj position 'transpose #f)]
-        [(is-a? obj <sxmml-mml-lfo-switch>)
-         (%single-setting-effect-fold proc state obj position (cons 'lfo-switch (slot-ref obj 'channel)) #f)]
-        [(is-a? obj <sxmml-mml-lfo>)
-         (%single-setting-effect-fold proc state obj position (cons 'lfo (slot-ref obj 'channel)) #f)]
-        [(or (is-a? obj <sxmml-mml-tempo>) (is-a? obj <sxmml-mml-tempo-absolute>))
-         (%single-setting-effect-fold proc state obj position 'tempo #f)]
-        [(is-a? obj <sxmml-mml-voice>)
-         (%single-setting-effect-fold proc state obj position 'voice #f)]
-        [(is-a? obj <sxmml-mml-gate-time>)
-         (%single-setting-effect-fold proc state obj position 'gate-time #f)]
-        [(is-a? obj <sxmml-mml-pan>)
-         (%single-setting-effect-fold proc state obj position 'pan #f)]
-        [(is-a? obj <sxmml-mml-detune>)
-         (%single-setting-effect-fold proc state obj position 'detune #f)]
-        [(is-a? obj <sxmml-mml-envelope>)
-         (%single-setting-effect-fold proc state obj position 'envelope #f)]
-        [(is-a? obj <sxmml-mml-noise-frequency>)
-         (%single-setting-effect-fold proc state obj position 'noise-frequency #f)]
-        [(is-a? obj <sxmml-mml-output-switch>)
-         (%single-setting-effect-fold proc state obj position 'output-switch #f)]
-        [else (values #f state)]))
+;; Pass 1（局所整理）のキー。対象外は #f。
+(define-method sxmml-ir-setting-key ((obj <object>)) #f)
+(define-method sxmml-ir-setting-key ((obj <sxmml-rhythm-pan>)) 'rhythm-pan)
+(define-method sxmml-ir-setting-key ((obj <sxmml-rhythm-volume>)) 'rhythm-volume)
+(define-method sxmml-ir-setting-key ((obj <sxmml-rhythm-volume-change>))
+  (and (not (slot-ref obj 'value)) 'rhythm-volume))
+(define-method sxmml-ir-setting-key ((obj <sxmml-mml-volume>)) 'volume)
+(define-method sxmml-ir-setting-key ((obj <sxmml-mml-volume-change>)) 'volume)
+(define-method sxmml-ir-setting-key ((obj <sxmml-mml-transpose>)) 'transpose)
+(define-method sxmml-ir-setting-key ((obj <sxmml-mml-transpose-change>)) 'transpose)
+(define-method sxmml-ir-setting-key ((obj <sxmml-mml-lfo>))
+  (cons 'lfo (slot-ref obj 'channel)))
+(define-method sxmml-ir-setting-key ((obj <sxmml-mml-lfo-switch>))
+  (cons 'lfo-switch (slot-ref obj 'channel)))
+(define-method sxmml-ir-setting-key ((obj <sxmml-mml-tempo>)) 'tempo)
+(define-method sxmml-ir-setting-key ((obj <sxmml-mml-tempo-absolute>)) 'tempo)
+(define-method sxmml-ir-setting-key ((obj <sxmml-mml-voice>)) 'voice)
+(define-method sxmml-ir-setting-key ((obj <sxmml-mml-gate-time>)) 'gate-time)
+(define-method sxmml-ir-setting-key ((obj <sxmml-mml-pan>)) 'pan)
+(define-method sxmml-ir-setting-key ((obj <sxmml-mml-detune>)) 'detune)
+(define-method sxmml-ir-setting-key ((obj <sxmml-mml-envelope>)) 'envelope)
+(define-method sxmml-ir-setting-key ((obj <sxmml-mml-noise-frequency>)) 'noise-frequency)
+(define-method sxmml-ir-setting-key ((obj <sxmml-mml-output-switch>)) 'output-switch)
+
+;; 相対変更コマンドかどうか。
+(define-method sxmml-ir-relative-setting? ((obj <object>)) #f)
+(define-method sxmml-ir-relative-setting? ((obj <sxmml-mml-volume-change>)) #t)
+(define-method sxmml-ir-relative-setting? ((obj <sxmml-mml-transpose-change>)) #t)
+(define-method sxmml-ir-relative-setting? ((obj <sxmml-rhythm-volume-change>)) #t)
+
+;; Pass 2（単一トラック状態追跡）のキー。共有設定は構造上対象外とする。
+(define-method sxmml-ir-state-key ((obj <object>)) #f)
+(define-method sxmml-ir-state-key ((obj <sxmml-mml-shared-setting>)) #f)
+(define-method sxmml-ir-state-key ((obj <sxmml-mml-volume>)) 'volume)
+(define-method sxmml-ir-state-key ((obj <sxmml-mml-volume-change>)) 'volume)
+(define-method sxmml-ir-state-key ((obj <sxmml-mml-lfo>))
+  (cons 'lfo (slot-ref obj 'channel)))
+(define-method sxmml-ir-state-key ((obj <sxmml-mml-lfo-switch>))
+  (cons 'lfo-switch (slot-ref obj 'channel)))
+(define-method sxmml-ir-state-key ((obj <sxmml-mml-voice>)) 'voice)
+(define-method sxmml-ir-state-key ((obj <sxmml-mml-gate-time>)) 'gate-time)
+(define-method sxmml-ir-state-key ((obj <sxmml-mml-pan>)) 'pan)
+(define-method sxmml-ir-state-key ((obj <sxmml-mml-detune>)) 'detune)
+(define-method sxmml-ir-state-key ((obj <sxmml-mml-envelope>)) 'envelope)
+
+(define (%target-predicate-check label pred)
+  (unless (or (not pred) (procedure? pred))
+    (errorf <sxmml-value-error> "invalid ~a: ~s (expected a procedure or #f)" label pred))
+  pred)
+
+(define (%ir-setting-effects-fold proc state obj position target?)
+  (let1 key (sxmml-ir-setting-key obj)
+    (cond [(not key) (values #f state)]
+          [(and target? (not (target? obj))) (values #f state)]
+          [(is-a? obj <sxmml-rhythm>)
+           (%rhythm-setting-effects-fold proc state obj position key (sxmml-ir-relative-setting? obj))]
+          [else
+           (%single-setting-effect-fold proc state obj position key (sxmml-ir-relative-setting? obj))])))
 
 (define (%compose-setting-effects key relative? value origin position later)
   (cond [(not later) (%make-setting-effect key relative? value origin position)]
@@ -125,8 +145,7 @@
      (class-slots (class-of origin)))))
 
 (define (%rhythm-setting? obj)
-  (or (is-a? obj <sxmml-rhythm-volume-change>)
-      (is-a? obj <sxmml-rhythm-volume>) (is-a? obj <sxmml-rhythm-pan>)))
+  (and (is-a? obj <sxmml-rhythm>) (is-a? obj <sxmml-mml-setting>)))
 
 (define (%single-setting-effect->ir effect)
   (rlet1 result (%ir-copy-except (%setting-effect-origin effect) '(value))
@@ -156,7 +175,8 @@
              (loop remaining (cons obj result)))]
           [else (loop (cdr effects) (cons (%single-setting-effect->ir (car effects)) result))])))
 
-(define (sxmml-ir-optimize-local ir)
+(define (sxmml-ir-optimize-local ir :key (target? #f))
+  (define pred (%target-predicate-check "target?" target?))
   (define (compose! key relative? value origin position table)
     (hash-table-set! table key
                      (%compose-setting-effects key relative? value origin position (hash-table-get table key #f)))
@@ -167,7 +187,7 @@
            (loop (cdr rest) (- position 1) table result)]
           [else
            (let1 obj (car rest)
-             (receive (recognized? table) (%ir-setting-effects-fold compose! table obj position)
+             (receive (recognized? table) (%ir-setting-effects-fold compose! table obj position pred)
                (if recognized?
                  (loop (cdr rest) (- position 1) table result)
                  (let1 suffix (%setting-effects->ir table result)
@@ -182,16 +202,9 @@
   (relative %state-effect-relative?)
   (value %state-effect-value))
 
-(define (%state-object-key obj)
-  (cond [(or (is-a? obj <sxmml-mml-volume-change>) (is-a? obj <sxmml-mml-volume>)) 'volume]
-        [(is-a? obj <sxmml-mml-lfo-switch>) (cons 'lfo-switch (slot-ref obj 'channel))]
-        [(is-a? obj <sxmml-mml-lfo>) (cons 'lfo (slot-ref obj 'channel))]
-        [(is-a? obj <sxmml-mml-voice>) 'voice]
-        [(is-a? obj <sxmml-mml-gate-time>) 'gate-time]
-        [(is-a? obj <sxmml-mml-pan>) 'pan]
-        [(is-a? obj <sxmml-mml-detune>) 'detune]
-        [(is-a? obj <sxmml-mml-envelope>) 'envelope]
-        [else #f]))
+(define (%state-object-key obj target?)
+  (let1 key (sxmml-ir-state-key obj)
+    (and key (or (not target?) (target? obj)) key)))
 
 (define (%state-set state key value)
   (acons key value (alist-delete key state equal?)))
@@ -235,34 +248,34 @@
               (equal? (cdr entry) (cdr other))))
           left))
 
-(define (%state-region-effects items cache)
+(define (%state-region-effects items cache target?)
   (fold (^[item effects]
           (cond [(%repeat-block? item)
-                 (%state-effects-compose effects (%state-repeat-effects item cache))]
-                [(%state-object-key item)
+                 (%state-effects-compose effects (%state-repeat-effects item cache target?))]
+                [(%state-object-key item target?)
                  => (^[key]
                       (%state-effect-compose effects key
-                                             (%make-state-effect (is-a? item <sxmml-mml-volume-change>)
+                                             (%make-state-effect (sxmml-ir-relative-setting? item)
                                                                  (slot-ref item 'value))))]
                 [else effects]))
         () items))
 
-(define (%state-repeat-effects block cache)
+(define (%state-repeat-effects block cache target?)
   (or (hash-table-get cache block #f)
-      (let* ([front (%state-region-effects (%repeat-block-front block) cache)]
+      (let* ([front (%state-region-effects (%repeat-block-front block) cache target?)]
              [count (slot-ref (%repeat-block-end block) 'value)]
              [effects (if (= count 1)
                         front
                         (%state-effects-compose
                          (%state-effects-power
                           (%state-effects-compose
-                           front (%state-region-effects (or (%repeat-block-back block) ()) cache))
+                           front (%state-region-effects (or (%repeat-block-back block) ()) cache target?))
                           (- count 1))
                          front))])
         (hash-table-set! cache block effects)
         effects)))
 
-(define (%state-optimize-repeat block state cache)
+(define (%state-optimize-repeat block state cache target?)
   (let* ([front (%repeat-block-front block)] [back (%repeat-block-back block)]
          [count (slot-ref (%repeat-block-end block) 'value)]
          [entry (if (= count 1)
@@ -270,32 +283,32 @@
                   (%state-join
                    state
                    (%state-effects-apply
-                    state (%state-effects-compose (%state-region-effects front cache)
-                                                  (%state-region-effects (or back ()) cache)))))])
-    (receive (new-front middle) (%state-optimize-region front entry cache)
+                    state (%state-effects-compose (%state-region-effects front cache target?)
+                                                  (%state-region-effects (or back ()) cache target?)))))])
+    (receive (new-front middle) (%state-optimize-region front entry cache target?)
       (receive (new-back ignored)
           (if (and back (> count 1))
-            (%state-optimize-region back middle cache)
+            (%state-optimize-region back middle cache target?)
             (values back middle))
         (values (%make-repeat-block (%repeat-block-start block) new-front
                                     (%repeat-block-break block) new-back (%repeat-block-end block))
-                (%state-effects-apply state (%state-repeat-effects block cache)))))))
+                (%state-effects-apply state (%state-repeat-effects block cache target?)))))))
 
-(define (%state-optimize-region items state cache)
+(define (%state-optimize-region items state cache target?)
   (let loop ([rest items] [state state] [result ()])
     (cond [(null? rest) (values (reverse! result) state)]
           [(%repeat-block? (car rest))
-           (receive (block outgoing) (%state-optimize-repeat (car rest) state cache)
+           (receive (block outgoing) (%state-optimize-repeat (car rest) state cache target?)
              (loop (cdr rest) outgoing (cons block result)))]
           [(is-a? (car rest) <sxmml-mml-loop>)
-           (let1 entry (%state-join state (%state-effects-apply state (%state-region-effects (cdr rest) cache)))
-             (receive (tail outgoing) (%state-optimize-region (cdr rest) entry cache)
+           (let1 entry (%state-join state (%state-effects-apply state (%state-region-effects (cdr rest) cache target?)))
+             (receive (tail outgoing) (%state-optimize-region (cdr rest) entry cache target?)
                (values (reverse! result (cons (car rest) tail)) outgoing)))]
           [else
-           (let* ([obj (car rest)] [key (%state-object-key obj)]
+           (let* ([obj (car rest)] [key (%state-object-key obj target?)]
                   [known (and key (assoc key state))])
              (cond [(not key) (loop (cdr rest) state (cons obj result))]
-                   [(is-a? obj <sxmml-mml-volume-change>)
+                   [(sxmml-ir-relative-setting? obj)
                     (loop (cdr rest)
                           (if known (%state-set state key (+ (cdr known) (slot-ref obj 'value))) state)
                           (cons obj result))]
@@ -316,10 +329,11 @@
              (cons obj result)))
          () ir)))
 
-(define (sxmml-ir-remove-redundant-settings ir)
-  (receive (items outgoing)
-      (%state-optimize-region (%repeat-structure ir) () (make-hash-table eq-comparator))
-    (%repeat-flatten items ())))
+(define (sxmml-ir-remove-redundant-settings ir :key (target? #f))
+  (let1 pred (%target-predicate-check "target?" target?)
+    (receive (items outgoing)
+        (%state-optimize-region (%repeat-structure ir) () (make-hash-table eq-comparator) pred)
+      (%repeat-flatten items ()))))
 
 (define (%max-depth-check max-depth)
   (unless (and (exact-integer? max-depth) (not (negative? max-depth)))
@@ -354,15 +368,21 @@
                  (map (^[task] (and task (add-job! pool task))) tasks)
                (terminate-all! pool)))))))
 
-(define (sxmml-ir-optimize ir)
+(define (sxmml-ir-optimize ir :key (local-target? #f) (state-target? #f))
   (sxmml-ir-merge-rests
-   (sxmml-ir-remove-redundant-settings (sxmml-ir-optimize-local ir))))
+   (sxmml-ir-remove-redundant-settings
+    (sxmml-ir-optimize-local ir :target? local-target?)
+    :target? state-target?)))
 
-(define (sxmml-ir-optimize-with-repeats ir :key (max-depth %repeat-depth-max))
-  (sxmml-ir-compress-repeats (sxmml-ir-optimize ir) :max-depth max-depth))
+(define (sxmml-ir-optimize-with-repeats ir :key (max-depth %repeat-depth-max) (local-target? #f) (state-target? #f))
+  (sxmml-ir-compress-repeats
+   (sxmml-ir-optimize ir :local-target? local-target? :state-target? state-target?)
+   :max-depth max-depth))
 
-(define (sxmml-ir-optimize-with-repeat-expansion ir :key (max-depth %repeat-depth-max))
-  (sxmml-ir-compress-repeats (sxmml-ir-optimize ir) :expand-small #t :max-depth max-depth))
+(define (sxmml-ir-optimize-with-repeat-expansion ir :key (max-depth %repeat-depth-max) (local-target? #f) (state-target? #f))
+  (sxmml-ir-compress-repeats
+   (sxmml-ir-optimize ir :local-target? local-target? :state-target? state-target?)
+   :expand-small #t :max-depth max-depth))
 
 ;;
 ;; repeat
@@ -475,17 +495,21 @@
       (notify count)
       (set! notify #f))))
 
-(define (sxmml-ir-optimize-full-repeat ir :optional (notify #f) (max-depth %repeat-depth-max))
+(define (sxmml-ir-optimize-full-repeat ir :optional (notify #f) (max-depth %repeat-depth-max)
+                                       (local-target? #f) (state-target? #f))
   ;; C側の実際の探索幅は区間長と設定値の小さい方。
   (define limit (%max-depth-check max-depth))
+  (define local-pred (%target-predicate-check "local-target?" local-target?))
+  (define state-pred (%target-predicate-check "state-target?" state-target?))
   (define settings (%repeat-settings (greatest-fixnum)))
   (define before-search (%large-search-notifier notify))
   (define (compress items) (%repeat-compress items 0 settings before-search limit))
+  (define (optimize seq) (sxmml-ir-optimize seq :local-target? local-pred :state-target? state-pred))
   (define (expandable? block)
     (and (positive? (slot-ref (%repeat-block-end block) 'value))
          (not (%repeat-loop? block))
          (not (any (cut is-a? <> <sxmml-mml-repeat-break>) (or (%repeat-block-back block) '())))))
-  (let* ([basic (%repeat-structure (sxmml-ir-optimize ir))]
+  (let* ([basic (%repeat-structure (optimize ir))]
          [first (compress (%repeat-expansion basic '() expandable?))])
     (if (not (any (cut is-a? <> <sxmml-mml-repeat-start>) ir))
       first
@@ -493,7 +517,7 @@
              [items (%repeat-expansion (%repeat-structure ir) '()
                       (^[block] (and (expandable? block) (begin (set! expanded? #t) #t))))])
         (if expanded?
-          (let1 second (compress (%repeat-structure (sxmml-ir-optimize (%repeat-flatten items '()))))
+          (let1 second (compress (%repeat-structure (optimize (%repeat-flatten items '()))))
             (if (< (length second) (length first)) second first))
           first)))))
 

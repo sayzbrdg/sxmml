@@ -101,8 +101,8 @@
 
 (define (sxmml-fmp7-ir-prepare ir)
   (%repeat-sequence ir)
-  (if (any (cut is-a? <> <sxmml-mml-lfo>) ir)
-    (map (^[obj] (if (is-a? obj <sxmml-mml-lfo>) (%canonical-lfo obj) obj)) ir)
+  (if (any (cut is-a? <> <sxmml-mml-lfo-command>) ir)
+    (map (^[obj] (if (is-a? obj <sxmml-mml-lfo-command>) (%canonical-lfo obj) obj)) ir)
     ir))
 
 (define (sxmml-fmp7-ir-optimize ir level)

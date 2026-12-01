@@ -216,15 +216,14 @@
             "warning: metadata 'filename' is ignored; use the -o option of sxlc to set the output file\n")))
 
 ;; PMD の MD/MDB（evolution LFO）を表す IR。共通最適化器で通常の <sxmml-mml-lfo> と
-;; 同じキーへまとめられないよう、<sxmml-mml-lfo> ではなく <sxmml-mml> を直接継承する。
-(define-class <sxmml-pmd-lfo-evolution> (<sxmml-mml>)
+;; 同じキーへまとめられないよう、最適化キーを持たない <sxmml-mml-track-setting> を継承する。
+(define-class <sxmml-pmd-lfo-evolution> (<sxmml-mml-track-setting>)
   ([channel :init-keyword :channel :init-value #f]))
 
 (define (sxmml-pmd-ir-prepare ir env)
   (let1 lfos (slot-ref env 'lfo)
     (define (evolution? obj)
       (and (is-a? obj <sxmml-mml-lfo>)
-           (not (is-a? obj <sxmml-mml-lfo-switch>))
            (and-let1 def (hash-table-get lfos (slot-ref obj 'value) #f)
              (eq? (slot-ref def 'type) 'evolution))))
     (if (any evolution? ir)

@@ -2,6 +2,8 @@
 
 ## 未リリース
 
+- 内部 IR クラスの継承階層を整理し、時間消費・制御・パート局所設定・音源共有設定・LFO の抽象基底クラス（`<sxmml-mml-timed>`・`<sxmml-mml-control>`・`<sxmml-mml-setting>`・`<sxmml-mml-track-setting>`・`<sxmml-mml-shared-setting>`・`<sxmml-mml-lfo-command>`）およびリズム停止用の `<sxmml-rhythm-dump>` を導入するとともに、未使用の旧 4 クラスを削除した。また `sxmml.optimizer` の Pass 1・Pass 2 を 1 引数ジェネリック関数（`sxmml-ir-setting-key`・`sxmml-ir-relative-setting?`・`sxmml-ir-state-key`）ベースへ移行し、共有設定を構造上 Pass 2 対象外としたうえで対象フィルタ引数を追加した（#226）。
+
 - Open MUCOM88（v1.7 準拠）向けのモード `mucom88` を追加した。CP932・CRLF の `.muc` を出力する。既定トラック構成は PMD モードと同じ 11 トラックとし、`sxmml-mucom88-tracks-rename-native!` で MUCOM88 のパート名へ一括変更できる。FM の音量指定（0～127）は音色のアルゴリズムと基準 TL に応じて `yTL` で出力し、`-O 0`～`-O 4`・`-O 9`（入れ子上限 16 段、`-j` 並列対応）に対応する（#222）。
 
 - Emacs 用の `sxmml-mode` で、`sxlc -D` に渡すタイプ値（変数名は `sxmml-type-option-name`、既定値 `"type"`）ごとにモード・最適化レベル・出力ファイル名（`-o` 用の `:output-filename-function`）を切り替える `sxmml-type-settings`・`sxmml-default-type`・`sxmml-select-type`（`C-c C-t`）を追加した。`sxmml-default-type`・`sxmml-default-mode`・`sxmml-default-optimization` は安全なローカル変数（`:safe`）として File Local Variables・`.dir-locals.el` から自動適用できる。

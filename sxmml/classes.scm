@@ -97,35 +97,6 @@
   (track-name sxmml-track-context-track))
 
 ;;;
-;;; Optimizer
-;;;
-(define-class <sxmml-optimize-environment> ()
-  ;; 鍵は命令のクラスで、LFO の命令はクラスとチャンネルの組とする
-  ([inter-objects :init-form (make-hash-table equal-comparator)]
-   [objects-order :init-form (make-tree-map integer-comparator)]
-   ))
-
-(define-class <sxmml-optimize-2nd-pass-context> ()
-  ([voice :init-value #f]
-   [voice-placed :init-value #f]
-   [volume :init-value #f]
-   [volume-placed :init-value #f]
-   [gate-time :init-value #f]
-   [gate-time-placed :init-value #f]
-   [pan :init-value #f]
-   [pan-placed :init-value #f]
-   [detune :init-value #f]
-   [detune-placed :init-value #f]
-   [envelope :init-value #f]
-   [envelope-placed :init-value #f]
-   ;; LFO はチャンネルごとに、値をチャンネルの連想リスト、置いたかどうかをチャンネルのリストで持つ
-   [lfo :init-value ()]
-   [lfo-placed-channels :init-value ()]
-   [lfo-switch :init-value ()]
-   [lfo-switch-placed-channels :init-value ()]
-   [repeat-depth :init-value 0]))
-
-;;;
 ;;; MML classes
 ;;;
 (define-class <sxmml-mml-context> ()
@@ -147,40 +118,49 @@
   ([value :init-keyword :value]))
 (define-class <sxmml-mml-nop> (<sxmml-mml>) ())
 
-;; note & rest
-(define-class <sxmml-mml-note> (<sxmml-mml>)
+;; 役割・スコープ別の抽象基底クラス
+(define-class <sxmml-mml-timed> (<sxmml-mml>)
   ([ticks :init-value #f :init-keyword :ticks]))
-(define-class <sxmml-mml-rest> (<sxmml-mml-note>) ())
+(define-class <sxmml-mml-control> (<sxmml-mml>) ())
+(define-class <sxmml-mml-setting> (<sxmml-mml>) ())
+(define-class <sxmml-mml-track-setting> (<sxmml-mml-setting>) ())
+(define-class <sxmml-mml-shared-setting> (<sxmml-mml-setting>) ())
 
-;; commands
-(define-class <sxmml-mml-length> (<sxmml-mml>) ())
-(define-class <sxmml-mml-octave> (<sxmml-mml>) ())
-(define-class <sxmml-mml-volume> (<sxmml-mml>) ())
-(define-class <sxmml-mml-volume-change> (<sxmml-mml>) ())
-(define-class <sxmml-mml-gate-time> (<sxmml-mml>) ())
-(define-class <sxmml-mml-tie> (<sxmml-mml>) ())
-(define-class <sxmml-mml-transpose> (<sxmml-mml>) ())
-(define-class <sxmml-mml-transpose-change> (<sxmml-mml>) ())
-(define-class <sxmml-mml-tempo> (<sxmml-mml>) ())
-(define-class <sxmml-mml-tempo-absolute> (<sxmml-mml>) ())
-(define-class <sxmml-mml-detune> (<sxmml-mml>) ())
-(define-class <sxmml-mml-loop> (<sxmml-mml>) ())
-(define-class <sxmml-mml-repeat-start> (<sxmml-mml>) ())
-(define-class <sxmml-mml-repeat-break> (<sxmml-mml>) ())
-(define-class <sxmml-mml-repeat-end> (<sxmml-mml>) ())
+;; timed events (note, rest, portamento)
+(define-class <sxmml-mml-note> (<sxmml-mml-timed>) ())
+(define-class <sxmml-mml-rest> (<sxmml-mml-timed>) ())
+(define-class <sxmml-mml-portamento> (<sxmml-mml-timed>) ())
 
-(define-class <sxmml-mml-voice> (<sxmml-mml>) ())
-(define-class <sxmml-mml-pan> (<sxmml-mml>) ())
-(define-class <sxmml-mml-lfo> (<sxmml-mml>)
+;; control commands
+(define-class <sxmml-mml-tie> (<sxmml-mml-control>) ())
+(define-class <sxmml-mml-loop> (<sxmml-mml-control>) ())
+(define-class <sxmml-mml-repeat-start> (<sxmml-mml-control>) ())
+(define-class <sxmml-mml-repeat-break> (<sxmml-mml-control>) ())
+(define-class <sxmml-mml-repeat-end> (<sxmml-mml-control>) ())
+
+;; track-local setting commands
+(define-class <sxmml-mml-volume> (<sxmml-mml-track-setting>) ())
+(define-class <sxmml-mml-volume-change> (<sxmml-mml-track-setting>) ())
+(define-class <sxmml-mml-gate-time> (<sxmml-mml-track-setting>) ())
+(define-class <sxmml-mml-transpose> (<sxmml-mml-track-setting>) ())
+(define-class <sxmml-mml-transpose-change> (<sxmml-mml-track-setting>) ())
+(define-class <sxmml-mml-detune> (<sxmml-mml-track-setting>) ())
+(define-class <sxmml-mml-voice> (<sxmml-mml-track-setting>) ())
+(define-class <sxmml-mml-pan> (<sxmml-mml-track-setting>) ())
+(define-class <sxmml-mml-lfo-command> (<sxmml-mml-track-setting>)
   ([channel :init-keyword :channel :init-value #f]))
-(define-class <sxmml-mml-lfo-switch> (<sxmml-mml-lfo>) ())
-(define-class <sxmml-mml-envelope> (<sxmml-mml>) ())
-(define-class <sxmml-mml-portamento> (<sxmml-mml-note>) ())
-(define-class <sxmml-mml-noise-frequency> (<sxmml-mml>) ())
-(define-class <sxmml-mml-output-switch> (<sxmml-mml>) ())
+(define-class <sxmml-mml-lfo> (<sxmml-mml-lfo-command>) ())
+(define-class <sxmml-mml-lfo-switch> (<sxmml-mml-lfo-command>) ())
+(define-class <sxmml-mml-envelope> (<sxmml-mml-track-setting>) ())
+(define-class <sxmml-mml-output-switch> (<sxmml-mml-track-setting>) ())
+
+;; shared setting commands (chip / global)
+(define-class <sxmml-mml-tempo> (<sxmml-mml-shared-setting>) ())
+(define-class <sxmml-mml-tempo-absolute> (<sxmml-mml-shared-setting>) ())
+(define-class <sxmml-mml-noise-frequency> (<sxmml-mml-shared-setting>) ())
 
 ;; rhythm
-(define-class <sxmml-rhythm> ()
+(define-class <sxmml-rhythm> (<sxmml-mml>)
   ([value :init-keyword :value :init-value #f]
    [bass :init-keyword :bass :init-value #f]
    [snare :init-keyword :snare :init-value #f]
@@ -188,10 +168,11 @@
    [cymbal :init-keyword :cymbal :init-value #f]
    [hihat :init-keyword :hihat :init-value #f]
    [rimshot :init-keyword :rimshot :init-value #f]))
-(define-class <sxmml-rhythm-emit> (<sxmml-rhythm> <sxmml-mml-note>) ())
-(define-class <sxmml-rhythm-volume> (<sxmml-rhythm>) ())
-(define-class <sxmml-rhythm-volume-change> (<sxmml-rhythm>) ())
-(define-class <sxmml-rhythm-pan> (<sxmml-rhythm>) ())
+(define-class <sxmml-rhythm-emit> (<sxmml-rhythm> <sxmml-mml-timed>) ())
+(define-class <sxmml-rhythm-dump> (<sxmml-rhythm> <sxmml-mml-control>) ())
+(define-class <sxmml-rhythm-volume> (<sxmml-rhythm> <sxmml-mml-track-setting>) ())
+(define-class <sxmml-rhythm-volume-change> (<sxmml-rhythm> <sxmml-mml-track-setting>) ())
+(define-class <sxmml-rhythm-pan> (<sxmml-rhythm> <sxmml-mml-track-setting>) ())
 
 ;; LFO
 (define-class <sxmml-lfo> ()

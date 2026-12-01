@@ -104,7 +104,7 @@
                (parameterize ([sxmml-environment (make <sxmml-environment>)])
                  (sxmml-mode-select! 'mucom88)
                  (let1 tr (sxmml-track-get 'L)
-                   (slot-set! tr 'compiled-data (list (make <sxmml-rhythm-emit> :value #f))))
+                   (slot-set! tr 'compiled-data (list (make <sxmml-rhythm-dump>))))
                  (sxmml-mucom88-source-output
                   (make-sxmml-output-environment (sxmml-environment) :output path :optimize 0))))
 

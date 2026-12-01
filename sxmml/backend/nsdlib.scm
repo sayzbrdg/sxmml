@@ -131,7 +131,7 @@
 
 (define (sxmml-nsdlib-sequence-prepare ir)
   (let1 nodes (%sequence-tree ir)
-    (if (not (any (cut is-a? <> <sxmml-mml-lfo>) ir)) nodes
+    (if (not (any (cut is-a? <> <sxmml-mml-lfo-command>) ir)) nodes
         (receive (prefix tail) (break (cut is-a? <> <sxmml-mml-loop>) nodes)
           (let* ([head (%lfo-region prefix)] [initial (cons #f #t)]
                  [prepared ((cdr head) (list initial))])

@@ -245,7 +245,7 @@ PEG の rope を文字列経由でシンボルへ変換して返します。
 `@` コマンド。`$rhythm-type` と `$duration` を読み、`sxmml-command-rhythm-on!` で `value` が `#t` の `<sxmml-rhythm-emit>` を返します。tick 累計と統計を更新します。
 
 [[ref-mml-parser-rhythm-off]]`$rhythm-off`::
-`!` コマンド。`$rhythm-type` を読み、`value` が `#f`、指定楽器スロットが `#t` の `<sxmml-rhythm-emit>` を作ります。`ticks` は設定せず、tick 累計・統計は更新しません。
+`!` コマンド。`$rhythm-type` を読み、指定楽器スロットが `#t` の `<sxmml-rhythm-dump>` を作ります。tick 累計・統計は更新しません。
 
 [[ref-mml-parser-rhythm-rest]]`$rhythm-rest`::
 `r` コマンド。`$duration` を読み、`sxmml-command-rest!` で `value` が `#f` の `<sxmml-mml-rest>` を返します。tick 累計と統計を更新します。

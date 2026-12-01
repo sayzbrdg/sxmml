@@ -3,7 +3,7 @@
 
 この索引は、sxmml を保守・改修する際に内部定義を名前から探すためのものです。動作環境は Gauche 0.9.15 です。内部の名前は MML 記述者向け API を示しません。公開機能の使い方は xref:../sxmml-reference-manual.adoc[MML 記述者向けリファレンス]、MML 文字列の記法は xref:../sxmml-mml-manual.adoc[MML コマンドマニュアル]を参照してください。
 
-モジュール直下の手続き 419 件、クラス 67 件、マクロ 16 件、合計 502 件を掲載します。 `sxmml.backend.pmd-binary` は公開名 4 件だけを掲載し、内部定義は xref:pmd-binary.adoc[本文]に概要だけを記します。`sxmml.scm` は各モジュールを継承し、独自の直下定義はありません。`sxmml.backend.pmd-binary` の `initialize` と `sxmml.form` の `report-additional-condition` のメソッドは、手続き件数へ重複計上しません。局所関数と `sxlc` の直下定義は範囲外です。呼び出せない表（ハッシュ表やリスト）は対象外です。
+モジュール直下の手続き 423 件、クラス 70 件、マクロ 16 件、合計 509 件を掲載します。 `sxmml.backend.pmd-binary` は公開名 4 件だけを掲載し、内部定義は xref:pmd-binary.adoc[本文]に概要だけを記します。`sxmml.scm` は各モジュールを継承し、独自の直下定義はありません。`sxmml.backend.pmd-binary` の `initialize` と `sxmml.form` の `report-additional-condition` のメソッドは、手続き件数へ重複計上しません。局所関数と `sxlc` の直下定義は範囲外です。呼び出せない表（ハッシュ表やリスト）は対象外です。
 
 識別子の命名と改名の判断は xref:naming-conventions.adoc[命名規約]を参照してください。
 
@@ -12,14 +12,14 @@
 [cols="2,3,1",options="header"]
 |===
 |モジュール |内容 |項目数
-|xref:classes.adoc[`sxmml.classes`] |環境・MML オブジェクト・音色のクラスとエラーの種類 |64
+|xref:classes.adoc[`sxmml.classes`] |環境・MML オブジェクト・音色のクラスとエラーの種類 |67
 |xref:command.adoc[`sxmml.command`] |文脈更新・計算・IR生成の共通処理 |18
 |xref:mml.adoc[`sxmml.mml`] |通常・リズム MML の PEG パーサー |77
 |xref:environment.adoc[`sxmml.environment`] |環境と登録表 |40
 |xref:compiler.adoc[`sxmml.compiler`] |文字列の解析と登録マクロ |8
 |xref:processor.adoc[`sxmml.processor`] |反復・エコー・ディレイ |11
 |xref:output.adoc[`sxmml.output`] |出力準備・整列化・part検索・音長統計 |4
-|xref:optimizer.adoc[`sxmml.optimizer`] |オブジェクト列の最適化 |67
+|xref:optimizer.adoc[`sxmml.optimizer`] |オブジェクト列の最適化 |71
 |xref:native.adoc[`sxmml.native`] |必須C拡張との接続 |3
 |xref:repeat-tree.adoc[`sxmml.repeat-tree`] |局所反復木による列の圧縮 |31
 |xref:voice.adoc[`sxmml.voice`] |音色定義 |16
@@ -284,6 +284,7 @@
 |`%state-set` |`sxmml.optimizer` |手続き・非公開 |xref:optimizer.adoc#ref-optimizer-internal-state-set[項目へ]
 |`%sxmml-mode-select` |`sxmml.environment` |手続き・非公開 |xref:environment.adoc#ref-environment-internal-sxmml-mode-select[項目へ]
 |`%sxmml-optimize-repeat` |`sxmml.optimizer` |手続き・非公開 |xref:optimizer.adoc#ref-optimizer-internal-sxmml-optimize-repeat[項目へ]
+|`%target-predicate-check` |`sxmml.optimizer` |手続き・非公開 |xref:optimizer.adoc#ref-optimizer-internal-target-predicate-check[項目へ]
 |`%track\->track-list` |`sxmml.processor` |手続き・非公開 |xref:processor.adoc#ref-processor-internal-track-to-track-list[項目へ]
 |`%track-output` |`sxmml.backend.fmp7-source` |手続き・非公開 |xref:fmp7-source.adoc#ref-fmp7-source-internal-track-output[項目へ]
 |`%track-output` |`sxmml.backend.mucom88-source` |手続き・非公開 |xref:mucom88-source.adoc#ref-mucom88-source-internal-track-output[項目へ]
@@ -310,17 +311,17 @@
 |`<sxmml-form-syntax-error>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-form-syntax-error[項目へ]
 |`<sxmml-lfo>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-lfo[項目へ]
 |`<sxmml-mml-context>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-mml-context[項目へ]
+|`<sxmml-mml-control>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-mml-control[項目へ]
 |`<sxmml-mml-detune>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-mml-detune[項目へ]
 |`<sxmml-mml-envelope>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-mml-envelope[項目へ]
 |`<sxmml-mml-gate-time>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-mml-gate-time[項目へ]
-|`<sxmml-mml-length>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-mml-length[項目へ]
+|`<sxmml-mml-lfo-command>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-mml-lfo-command[項目へ]
 |`<sxmml-mml-lfo-switch>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-mml-lfo-switch[項目へ]
 |`<sxmml-mml-lfo>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-mml-lfo[項目へ]
 |`<sxmml-mml-loop>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-mml-loop[項目へ]
 |`<sxmml-mml-noise-frequency>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-mml-noise-frequency[項目へ]
 |`<sxmml-mml-nop>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-mml-nop[項目へ]
 |`<sxmml-mml-note>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-mml-note[項目へ]
-|`<sxmml-mml-octave>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-mml-octave[項目へ]
 |`<sxmml-mml-output-switch>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-mml-output-switch[項目へ]
 |`<sxmml-mml-pan>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-mml-pan[項目へ]
 |`<sxmml-mml-portamento>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-mml-portamento[項目へ]
@@ -328,10 +329,14 @@
 |`<sxmml-mml-repeat-end>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-mml-repeat-end[項目へ]
 |`<sxmml-mml-repeat-start>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-mml-repeat-start[項目へ]
 |`<sxmml-mml-rest>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-mml-rest[項目へ]
+|`<sxmml-mml-setting>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-mml-setting[項目へ]
+|`<sxmml-mml-shared-setting>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-mml-shared-setting[項目へ]
 |`<sxmml-mml-syntax-error>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-mml-syntax-error[項目へ]
 |`<sxmml-mml-tempo-absolute>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-mml-tempo-absolute[項目へ]
 |`<sxmml-mml-tempo>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-mml-tempo[項目へ]
 |`<sxmml-mml-tie>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-mml-tie[項目へ]
+|`<sxmml-mml-timed>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-mml-timed[項目へ]
+|`<sxmml-mml-track-setting>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-mml-track-setting[項目へ]
 |`<sxmml-mml-transpose-change>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-mml-transpose-change[項目へ]
 |`<sxmml-mml-transpose>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-mml-transpose[項目へ]
 |`<sxmml-mml-voice>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-mml-voice[項目へ]
@@ -343,8 +348,6 @@
 |`<sxmml-opm-voice>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-opm-voice[項目へ]
 |`<sxmml-opmn-voice>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-opmn-voice[項目へ]
 |`<sxmml-opn-voice>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-opn-voice[項目へ]
-|`<sxmml-optimize-2nd-pass-context>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-optimize-2nd-pass-context[項目へ]
-|`<sxmml-optimize-environment>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-optimize-environment[項目へ]
 |`<sxmml-output-environment>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-output-environment[項目へ]
 |`<sxmml-output-result>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-output-result[項目へ]
 |`<sxmml-output-track>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-output-track[項目へ]
@@ -353,6 +356,7 @@
 |`<sxmml-pmd-lfo-evolution>` |`sxmml.backend.pmd` |クラス・公開 |xref:pmd.adoc#ref-pmd-class-sxmml-pmd-lfo-evolution[項目へ]
 |`<sxmml-pmd-track-environment>` |`sxmml.backend.pmd-source` |クラス・非公開 |xref:pmd-source.adoc#ref-pmd-source-class-sxmml-pmd-track-environment[項目へ]
 |`<sxmml-reference-error>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-reference-error[項目へ]
+|`<sxmml-rhythm-dump>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-rhythm-dump[項目へ]
 |`<sxmml-rhythm-emit>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-rhythm-emit[項目へ]
 |`<sxmml-rhythm-pan>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-rhythm-pan[項目へ]
 |`<sxmml-rhythm-volume-change>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-rhythm-volume-change[項目へ]
@@ -463,9 +467,12 @@
 |`sxmml-ir-optimize-with-repeat-expansion` |`sxmml.optimizer` |手続き・公開 |xref:optimizer.adoc#ref-optimizer-sxmml-ir-optimize-with-repeat-expansion[項目へ]
 |`sxmml-ir-optimize-with-repeats` |`sxmml.optimizer` |手続き・公開 |xref:optimizer.adoc#ref-optimizer-sxmml-ir-optimize-with-repeats[項目へ]
 |`sxmml-ir-register!` |`sxmml.environment` |手続き・公開 |xref:environment.adoc#ref-environment-sxmml-ir-register-bang[項目へ]
+|`sxmml-ir-relative-setting?` |`sxmml.optimizer` |手続き・公開 |xref:optimizer.adoc#ref-optimizer-sxmml-ir-relative-setting-p[項目へ]
 |`sxmml-ir-remove-redundant-settings` |`sxmml.optimizer` |手続き・公開 |xref:optimizer.adoc#ref-optimizer-sxmml-ir-remove-redundant-settings[項目へ]
 |`sxmml-ir-self-delay!` |`sxmml.processor` |手続き・非公開 |xref:processor.adoc#ref-processor-sxmml-ir-self-delay-bang[項目へ]
 |`sxmml-ir-self-echo!` |`sxmml.processor` |手続き・非公開 |xref:processor.adoc#ref-processor-sxmml-ir-self-echo-bang[項目へ]
+|`sxmml-ir-setting-key` |`sxmml.optimizer` |手続き・公開 |xref:optimizer.adoc#ref-optimizer-sxmml-ir-setting-key[項目へ]
+|`sxmml-ir-state-key` |`sxmml.optimizer` |手続き・公開 |xref:optimizer.adoc#ref-optimizer-sxmml-ir-state-key[項目へ]
 |`sxmml-lfo-get` |`sxmml.environment` |手続き・公開 |xref:environment.adoc#ref-environment-sxmml-lfo-get[項目へ]
 |`sxmml-lfo-set!` |`sxmml.environment` |手続き・公開 |xref:environment.adoc#ref-environment-sxmml-lfo-set-bang[項目へ]
 |`sxmml-metadata-get` |`sxmml.environment` |手続き・公開 |xref:environment.adoc#ref-environment-sxmml-metadata-get[項目へ]

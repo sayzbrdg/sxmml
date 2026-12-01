@@ -27,7 +27,7 @@ PMD モードと同一の 11 トラック構成（`A`～`F`: `opn`・`volume-del
 [[ref-mucom88-sxmml-mucom88-ir-prepare]]
 === `(sxmml-mucom88-ir-prepare ir)`
 
-`%repeat-sequence` で反復構造・回数（1～255）・入れ子上限（16 段）・`L` の位置を検査したうえで、`<sxmml-mml-lfo>`（サブクラスの `<sxmml-mml-lfo-switch>` を含む）のチャンネルを検査し、`#f` を `'A` へ正規化した IR 列を非破壊で返します。`'A`・`#f` 以外のチャンネルは `<sxmml-value-error>` です。
+`%repeat-sequence` で反復構造・回数（1～255）・入れ子上限（16 段）・`L` の位置を検査したうえで、`<sxmml-mml-lfo-command>` のチャンネルを検査し、`#f` を `'A` へ正規化した IR 列を非破壊で返します。`'A`・`#f` 以外のチャンネルは `<sxmml-value-error>` です。
 
 [[ref-mucom88-sxmml-mucom88-ir-optimize]]
 === `(sxmml-mucom88-ir-optimize ir level :optional (track-name #f))`
@@ -40,7 +40,7 @@ PMD モードと同一の 11 トラック構成（`A`～`F`: `opn`・`volume-del
 採用トラック列 `tracks` の各 IR へ `sxmml-mucom88-ir-prepare` と最適化を適用し、`(emit part source track ir)` を順に呼びます。`optimize` が `9` または `3` 以上かつ `jobs > 1` で非空トラックが 2 本以上の場合は `sxmml-run-compression-jobs` で並列に反復圧縮し、いずれの経路でもエラーにトラック文脈を付加します。
 
 [[ref-mucom88-internal-canonical-lfo]]`(%canonical-lfo obj)`::
-`<sxmml-mml-lfo>`（および `<sxmml-mml-lfo-switch>`）のチャンネルを検査し、`#f` の場合は非破壊コピーを作成して `'A` に正規化します。`'A` はそのまま返し、それ以外は `<sxmml-value-error>` です。
+`<sxmml-mml-lfo-command>` のチャンネルを検査し、`#f` の場合は非破壊コピーを作成して `'A` に正規化します。`'A` はそのまま返し、それ以外は `<sxmml-value-error>` です。
 
 [[ref-mucom88-internal-repeat-sequence]]`(%repeat-sequence ir)`::
 平坦な IR 列の有限反復・回数（1～255）・入れ子深さ（最大 16 段）・`L` 位置（反復内不可・重複不可）を検査し、`(repeat start front escape back end)` を含む木を返します。
@@ -120,7 +120,7 @@ OPN アルゴリズム `al`（0～7）に対応するキャリアオペレータ
 `clamp(base-tl + (127 - volume), 0, 127)` を算出し、`(ytl (slot . tl) ...)` ノードを作ります。
 
 [[ref-mucom88-internal-note-shift]]`(%note-shift obj delta)`::
-`<sxmml-mml-note>`（厳密一致）または `<sxmml-mml-portamento>` の整数音高に現在の移調値 `delta` を加算した新しいオブジェクトを返します（`delta` が 0 または他の派生クラスなら元オブジェクトを返し、非整数の音高は `<sxmml-value-error>` です）。
+`<sxmml-mml-note>` または `<sxmml-mml-portamento>` の整数音高に現在の移調値 `delta` を加算した新しいオブジェクトを返します（`delta` が 0 または他のクラスなら元オブジェクトを返し、非整数の音高は `<sxmml-value-error>` です）。
 
 [[ref-mucom88-internal-rhythm-volume-update]]`(%rhythm-volume-update vec obj relative?)`::
 リズム 7 値ベクタ（全体・BD・SD・CY・HH・TM・RY）のコピーへ音量命令を適用し、範囲検査（全体 0～63、各楽器 0～31）して返します。
