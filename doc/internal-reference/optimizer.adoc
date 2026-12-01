@@ -30,7 +30,7 @@ IR オブジェクト `obj` が相対変更コマンド（`<sxmml-mml-volume-cha
 [[ref-optimizer-sxmml-ir-state-key]]
 === `(sxmml-ir-state-key obj)`
 
-状態追跡（第 2 パス）における設定キーを返す 1 引数ジェネリック関数です。`<sxmml-mml-shared-setting>`（テンポ・ノイズ周波数など音源・全体共有設定）は基底メソッドで常に `#f` を返し、構造上第 2 パスの除去対象外となります。
+状態追跡（第 2 パス）における設定キーを返す 1 引数ジェネリック関数です。`<sxmml-mml-shared-setting>`（テンポ・ノイズ周波数など音源・全体共有設定）は既定で `#f` を返し、さらに `%state-object-key` 側で `<sxmml-mml-shared-setting>` 自体を明示的に除外するため、派生クラスであっても構造上第 2 パスの除去対象外となります。
 
 == 基本の最適化手続き
 
@@ -46,7 +46,7 @@ IR オブジェクト `obj` が相対変更コマンド（`<sxmml-mml-volume-cha
 
 反復を考慮して設定の状態を追跡し、既に有効な値を再指定する命令を取り除きます。開始時の値が不明な設定には、初期値を仮定しません。
 
-`target?` に 1 引数述語を渡すと、`sxmml-ir-state-key` が真を返す命令のうち `(target? obj)` が真のものだけを追跡・除去対象とします。`#f` または手続き以外の値は `<sxmml-value-error>` です。
+`target?` に 1 引数述語を渡すと、状態遷移自体は通常どおり追跡しつつ、`(target? obj)` が真の命令だけを冗長除去の対象とします。`#f` または手続き以外の値は `<sxmml-value-error>` です。
 
 [[ref-optimizer-sxmml-ir-merge-rests]]
 === `(sxmml-ir-merge-rests ir)` — 休符結合
@@ -157,8 +157,8 @@ IR オブジェクト `obj` が相対変更コマンド（`<sxmml-mml-volume-cha
 全体、バス、スネア、タム、シンバル、ハイハット、リムショットの順に効果を折り畳みます。値が `#f` のスロットは飛ばし、0 は設定値として渡します。真と更新後の `state` を二値で返します。
 
 [[ref-optimizer-internal-rhythm-setting-p]]`(%rhythm-setting? obj)`::
-既知のリズム設定への所属を判定します。
-音量・相対音量・パンとその派生クラスであれば真を返します。
+リズム系の設定命令かを判定します。
+`<sxmml-rhythm>` と `<sxmml-mml-setting>` の双方に属していれば真を返します。
 
 [[ref-optimizer-internal-single-setting-effect-to-ir]]`(%single-setting-effect\->ir effect)`::
 単一効果からIRを作ります。
@@ -188,8 +188,8 @@ IR オブジェクト `obj` が相対変更コマンド（`<sxmml-mml-volume-cha
 * [[ref-optimizer-internal-state-effect-relative-p]]`(%state-effect-relative? effect)`
 * [[ref-optimizer-internal-state-effect-value]]`(%state-effect-value effect)`
 
-[[ref-optimizer-internal-state-object-key]]`(%state-object-key obj target?)`::
-`sxmml-ir-state-key` と `target?` から追跡する設定の鍵を求めます。追跡対象外または `target?` が偽の命令には `#f` を返します。
+[[ref-optimizer-internal-state-object-key]]`(%state-object-key obj)`::
+`<sxmml-mml-shared-setting>` を明示的に除外したうえで、`sxmml-ir-state-key` から追跡する設定の鍵を求めます。追跡対象外の命令には `#f` を返します。
 
 [[ref-optimizer-internal-state-set]]`(%state-set state key value)`::
 連想リストの鍵を置き換えます。
@@ -213,11 +213,11 @@ IR オブジェクト `obj` が相対変更コマンド（`<sxmml-mml-volume-cha
 [[ref-optimizer-internal-state-join]]`(%state-join left right)`::
 経路ごとの状態を合流し、両側で同じ値が分かっている鍵だけを残します。入力表は変更しません。
 
-[[ref-optimizer-internal-state-region-effects]]`(%state-region-effects items cache target?)`::
+[[ref-optimizer-internal-state-region-effects]]`(%state-region-effects items cache)`::
 領域の各命令・反復の効果を実行順に合成します。
 通常命令には一効果を合成し、反復には本文全体を要約した効果を合成します。入れ子の反復は要約を再利用し、作業用の `cache` を更新する場合があります。
 
-[[ref-optimizer-internal-state-repeat-effects]]`(%state-repeat-effects block cache target?)`::
+[[ref-optimizer-internal-state-repeat-effects]]`(%state-repeat-effects block cache)`::
 反復全体の効果を求めます。
 脱出のある反復では、最終回に脱出位置までを実行した効果を返します。結果の効果表は元のブロックを鍵に `cache` へ保存します。反復回数は正の正確な整数を前提とします。
 
@@ -226,7 +226,7 @@ IR オブジェクト `obj` が相対変更コマンド（`<sxmml-mml-volume-cha
 最適化したブロックと、出口状態を二値で返します。出口状態は、反復に入るときの状態に、反復全体の効果を適用して求めます。回数1の反復では脱出後の列を保持しますが、その効果は出口状態に加えません。
 
 [[ref-optimizer-internal-state-optimize-region]]`(%state-optimize-region items state cache target?)`::
-領域の状態を追跡し、再指定を取り除いた要素列と出口状態を二値で返します。反復や `L` で経路ごとの状態を合流し、有効な値と同じ絶対指定を取り除きます。
+領域の状態を追跡し、再指定を取り除いた要素列と出口状態を二値で返します。反復や `L` で経路ごとの状態を合流し、`target?` が `#f` または `(target? obj)` が真の命令について、有効な値と同じ絶対指定を取り除きます。
 
 == 反復圧縮の内部処理
 

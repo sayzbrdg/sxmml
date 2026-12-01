@@ -703,6 +703,10 @@
 (define-class <test-shared-setting> (<sxmml-mml-shared-setting>) ())
 (define-method sxmml-ir-setting-key ((obj <test-shared-setting>)) 'test-shared)
 
+(define-class <test-shared-with-state-key> (<sxmml-mml-shared-setting>) ())
+(define-method sxmml-ir-setting-key ((obj <test-shared-with-state-key>)) 'test-shared-state)
+(define-method sxmml-ir-state-key ((obj <test-shared-with-state-key>)) 'test-shared-state)
+
 (let ([n (make <sxmml-mml-note> :value 48 :ticks 12)]
       [v1 (make <sxmml-mml-voice> :value 'v1)]
       [vol (make <sxmml-mml-volume> :value 100)]
@@ -711,7 +715,9 @@
       [lfo (make <sxmml-mml-lfo> :value 'L1 :channel 'A)]
       [sw (make <sxmml-mml-lfo-switch> :value #t :channel 'A)]
       [s1 (make <test-shared-setting> :value 1)]
-      [s2 (make <test-shared-setting> :value 2)])
+      [s2 (make <test-shared-setting> :value 2)]
+      [sg1 (make <test-shared-with-state-key> :value 1)]
+      [sg2 (make <test-shared-with-state-key> :value 2)])
   (test* "ジェネリック関数による最適化キーと相対判定"
          '((#f #f #f)
            (voice #f voice)
@@ -729,14 +735,24 @@
          '(2 2)
          (map (cut slot-ref <> 'value)
               (filter (cut is-a? <> <test-shared-setting>)
-                      (sxmml-ir-optimize (list s1 s2 n s2 n))))))
+                      (sxmml-ir-optimize (list s1 s2 n s2 n)))))
+  (test* "共有設定は派生クラスでstate-keyを定義してもPass 2では構造上除去されない"
+         '(2 2)
+         (map (cut slot-ref <> 'value)
+              (filter (cut is-a? <> <test-shared-with-state-key>)
+                      (sxmml-ir-optimize (list sg1 sg2 n sg2 n))))))
 
 ;; フィルタ引数によるバックエンド／トラック単位の対象除外 (#226)
 (let ([n (make <sxmml-mml-note> :value 48 :ticks 12)]
       [v1 (make <sxmml-mml-voice> :value 'v1)]
       [v2 (make <sxmml-mml-voice> :value 'v2)]
+      [vol0 (make <sxmml-mml-volume> :value 0)]
+      [vol10 (make <sxmml-mml-volume> :value 10)]
+      [vc2 (make <sxmml-mml-volume-change> :value 2)]
       [vol1 (make <sxmml-mml-volume> :value 80)]
       [vol2 (make <sxmml-mml-volume> :value 90)]
+      [rs (make <sxmml-mml-repeat-start>)]
+      [re2 (make <sxmml-mml-repeat-end> :value 2)]
       [keep-voice? (^[o] (not (is-a? o <sxmml-mml-voice>)))])
   (test* "Pass 1: :target? で除外した命令は畳み込まれず境界になる"
          '(80 v1 v2 90)
@@ -748,29 +764,62 @@
          (map (cut slot-ref <> 'value)
               (filter (cut is-a? <> <sxmml-mml-setting>)
                       (sxmml-ir-remove-redundant-settings (list v1 vol1 n v1 vol1 n) :target? keep-voice?))))
-  (test* "sxmml-ir-optimize へ :local-target? と :state-target? が伝播する"
-         '(v1 90 v1)
+  (test* "Pass 2: 同一キーの相対変更のみを除外しても状態追跡が壊れない"
+         '(10 2 10)
          (map (cut slot-ref <> 'value)
               (filter (cut is-a? <> <sxmml-mml-setting>)
-                      (sxmml-ir-optimize (list v1 vol1 vol2 n v1 vol2 n)
+                      (sxmml-ir-remove-redundant-settings
+                       (list vol10 n vc2 n vol10 n)
+                       :target? (cut is-a? <> <sxmml-mml-volume>)))))
+  (test* "Pass 2: 同一キーの一部値のみを除外しても状態追跡が壊れない"
+         '(10 0 10)
+         (map (cut slot-ref <> 'value)
+              (filter (cut is-a? <> <sxmml-mml-setting>)
+                      (sxmml-ir-remove-redundant-settings
+                       (list vol10 n vol0 n vol10 n)
+                       :target? (^[o] (not (and (is-a? o <sxmml-mml-volume>)
+                                                (= (slot-ref o 'value) 0))))))))
+  (test* "sxmml-ir-optimize へ :local-target? と :state-target? が伝播する"
+         '(80 v1 v2 90 v2)
+         (map (cut slot-ref <> 'value)
+              (filter (cut is-a? <> <sxmml-mml-setting>)
+                      (sxmml-ir-optimize (list vol1 v1 v2 vol2 n v2 vol2 n)
                                          :local-target? keep-voice? :state-target? keep-voice?))))
-  (test* "sxmml-ir-optimize-with-repeats へ :state-target? が伝播する"
-         2
-         (count (cut is-a? <> <sxmml-mml-voice>)
-                (sxmml-ir-optimize-with-repeats (list v1 n v1 n) :state-target? keep-voice?)))
-  (test* "sxmml-ir-optimize-with-repeat-expansion へ :state-target? が伝播する"
-         2
-         (count (cut is-a? <> <sxmml-mml-voice>)
-                (sxmml-ir-optimize-with-repeat-expansion (list v1 n v1 n) :state-target? keep-voice?)))
-  (test* "sxmml-ir-optimize-full-repeat へ state-target? が伝播する"
-         2
-         (count (cut is-a? <> <sxmml-mml-voice>)
-                (sxmml-ir-optimize-full-repeat (list v1 n v1 n) #f 32 #f keep-voice?)))
+  (test* "sxmml-ir-optimize-with-repeats へ :local-target? と :state-target? が伝播する"
+         '(80 v1 v2 90 v2)
+         (map (cut slot-ref <> 'value)
+              (filter (cut is-a? <> <sxmml-mml-setting>)
+                      (sxmml-ir-optimize-with-repeats (list vol1 v1 v2 vol2 n v2 vol2 n)
+                                                      :local-target? keep-voice? :state-target? keep-voice?))))
+  (test* "sxmml-ir-optimize-with-repeat-expansion へ :local-target? と :state-target? が伝播する"
+         '(80 v1 v2 90 v2)
+         (map (cut slot-ref <> 'value)
+              (filter (cut is-a? <> <sxmml-mml-setting>)
+                      (sxmml-ir-optimize-with-repeat-expansion (list vol1 v1 v2 vol2 n v2 vol2 n)
+                                                               :local-target? keep-voice? :state-target? keep-voice?))))
+  (test* "sxmml-ir-optimize-full-repeat へ local-target? と state-target? が伝播する"
+         '(80 v1 v2 90 v2)
+         (map (cut slot-ref <> 'value)
+              (filter (cut is-a? <> <sxmml-mml-setting>)
+                      (sxmml-ir-optimize-full-repeat (list vol1 v1 v2 vol2 n v2 vol2 n)
+                                                     #f 32 keep-voice? keep-voice?))))
+  (test* "sxmml-ir-optimize-full-repeat の反復展開あり経路でも local-target? と state-target? が伝播する"
+         '(v1 v2 v1 v2)
+         (map (cut slot-ref <> 'value)
+              (filter (cut is-a? <> <sxmml-mml-voice>)
+                      (sxmml-ir-optimize-full-repeat (list rs v1 v2 n re2)
+                                                     #f 0 keep-voice? keep-voice?))))
   (test* "不正な target? はエラー"
          (test-error <sxmml-value-error>)
          (sxmml-ir-optimize-local (list v1 n) :target? 'bad))
   (test* "不正な state-target? はエラー"
          (test-error <sxmml-value-error>)
-         (sxmml-ir-remove-redundant-settings (list v1 n) :target? 123)))
+         (sxmml-ir-remove-redundant-settings (list v1 n) :target? 123))
+  (test* "sxmml-ir-optimize-full-repeat の不正な local-target? はエラー"
+         (test-error <sxmml-value-error>)
+         (sxmml-ir-optimize-full-repeat (list v1 n) #f 32 'bad #f))
+  (test* "sxmml-ir-optimize-full-repeat の不正な state-target? はエラー"
+         (test-error <sxmml-value-error>)
+         (sxmml-ir-optimize-full-repeat (list v1 n) #f 32 #f 'bad)))
 
 (test-end :exit-on-failure #t)

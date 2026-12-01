@@ -121,7 +121,7 @@
   (let1 key (sxmml-ir-setting-key obj)
     (cond [(not key) (values #f state)]
           [(and target? (not (target? obj))) (values #f state)]
-          [(is-a? obj <sxmml-rhythm>)
+          [(%rhythm-setting? obj)
            (%rhythm-setting-effects-fold proc state obj position key (sxmml-ir-relative-setting? obj))]
           [else
            (%single-setting-effect-fold proc state obj position key (sxmml-ir-relative-setting? obj))])))
@@ -202,9 +202,9 @@
   (relative %state-effect-relative?)
   (value %state-effect-value))
 
-(define (%state-object-key obj target?)
-  (let1 key (sxmml-ir-state-key obj)
-    (and key (or (not target?) (target? obj)) key)))
+(define (%state-object-key obj)
+  (and (not (is-a? obj <sxmml-mml-shared-setting>))
+       (sxmml-ir-state-key obj)))
 
 (define (%state-set state key value)
   (acons key value (alist-delete key state equal?)))
@@ -248,11 +248,11 @@
               (equal? (cdr entry) (cdr other))))
           left))
 
-(define (%state-region-effects items cache target?)
+(define (%state-region-effects items cache)
   (fold (^[item effects]
           (cond [(%repeat-block? item)
-                 (%state-effects-compose effects (%state-repeat-effects item cache target?))]
-                [(%state-object-key item target?)
+                 (%state-effects-compose effects (%state-repeat-effects item cache))]
+                [(%state-object-key item)
                  => (^[key]
                       (%state-effect-compose effects key
                                              (%make-state-effect (sxmml-ir-relative-setting? item)
@@ -260,16 +260,16 @@
                 [else effects]))
         () items))
 
-(define (%state-repeat-effects block cache target?)
+(define (%state-repeat-effects block cache)
   (or (hash-table-get cache block #f)
-      (let* ([front (%state-region-effects (%repeat-block-front block) cache target?)]
+      (let* ([front (%state-region-effects (%repeat-block-front block) cache)]
              [count (slot-ref (%repeat-block-end block) 'value)]
              [effects (if (= count 1)
                         front
                         (%state-effects-compose
                          (%state-effects-power
                           (%state-effects-compose
-                           front (%state-region-effects (or (%repeat-block-back block) ()) cache target?))
+                           front (%state-region-effects (or (%repeat-block-back block) ()) cache))
                           (- count 1))
                          front))])
         (hash-table-set! cache block effects)
@@ -283,8 +283,8 @@
                   (%state-join
                    state
                    (%state-effects-apply
-                    state (%state-effects-compose (%state-region-effects front cache target?)
-                                                  (%state-region-effects (or back ()) cache target?)))))])
+                    state (%state-effects-compose (%state-region-effects front cache)
+                                                  (%state-region-effects (or back ()) cache)))))])
     (receive (new-front middle) (%state-optimize-region front entry cache target?)
       (receive (new-back ignored)
           (if (and back (> count 1))
@@ -292,7 +292,7 @@
             (values back middle))
         (values (%make-repeat-block (%repeat-block-start block) new-front
                                     (%repeat-block-break block) new-back (%repeat-block-end block))
-                (%state-effects-apply state (%state-repeat-effects block cache target?)))))))
+                (%state-effects-apply state (%state-repeat-effects block cache)))))))
 
 (define (%state-optimize-region items state cache target?)
   (let loop ([rest items] [state state] [result ()])
@@ -301,18 +301,19 @@
            (receive (block outgoing) (%state-optimize-repeat (car rest) state cache target?)
              (loop (cdr rest) outgoing (cons block result)))]
           [(is-a? (car rest) <sxmml-mml-loop>)
-           (let1 entry (%state-join state (%state-effects-apply state (%state-region-effects (cdr rest) cache target?)))
+           (let1 entry (%state-join state (%state-effects-apply state (%state-region-effects (cdr rest) cache)))
              (receive (tail outgoing) (%state-optimize-region (cdr rest) entry cache target?)
                (values (reverse! result (cons (car rest) tail)) outgoing)))]
           [else
-           (let* ([obj (car rest)] [key (%state-object-key obj target?)]
+           (let* ([obj (car rest)] [key (%state-object-key obj)]
                   [known (and key (assoc key state))])
              (cond [(not key) (loop (cdr rest) state (cons obj result))]
                    [(sxmml-ir-relative-setting? obj)
                     (loop (cdr rest)
                           (if known (%state-set state key (+ (cdr known) (slot-ref obj 'value))) state)
                           (cons obj result))]
-                   [(and known (equal? (cdr known) (slot-ref obj 'value)))
+                   [(and (or (not target?) (target? obj))
+                         known (equal? (cdr known) (slot-ref obj 'value)))
                     (loop (cdr rest) state result)]
                    [else
                     (loop (cdr rest) (%state-set state key (slot-ref obj 'value)) (cons obj result))]))])))
