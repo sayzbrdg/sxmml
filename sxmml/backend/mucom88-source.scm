@@ -193,10 +193,11 @@
                 [else
                  (put! (string-append "c" (duration-suffix ticks)))])))
       ;; ダンプ(!)は YM2608 Port 0 レジスタ $10 の bit7=1 (DUMP) を直接書き込む。
+      ;; 16進リテラル($xx)は直後のc等(a-f/A-F)と結合しないよう空白で終端する。
       (define (emit-rhythm-dump obj)
         (let1 mask (%rhythm-mask obj)
           (%integer "rhythm dump mask" mask 1 63)
-          (put! (format #f "y$10,$~2,'0X" (logior #x80 mask)))))
+          (put! (format #f "y$10,$~2,'0X " (logior #x80 mask)))))
       (define (emit-relative-volume obj max)
         (let1 d (%integer "relative volume" (slot-ref obj 'value) (- max) max)
           (cond [(zero? d) #f]
