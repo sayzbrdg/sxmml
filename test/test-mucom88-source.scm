@@ -98,8 +98,8 @@
                (render (^[] (mml G "o4 /{c >>d}8"))))
         (receive (text _)
             (render (^[] (rhythm L "@c8 !c @c8 !{bs} @h8 !{bscthi} @h8")))
-          (test* "リズムダンプ!はy$10,$<80+mask>で出力し発音マスクを維持する" #t
-                 (has text "G C96 %12 @4cy$10,$84cy$10,$83@8cy$10,$BFc\r\n")))
+          (test* "リズムダンプ!はy$10,$<80+mask> (末尾空白付き)で出力し発音マスクを維持する" #t
+                 (has text "G C96 %12 @4cy$10,$84 cy$10,$83 @8cy$10,$BF c\r\n")))
         (test* "楽器ビットが空の異常なリズムダンプはエラー" (test-error <sxmml-value-error>)
                (parameterize ([sxmml-environment (make <sxmml-environment>)])
                  (sxmml-mode-select! 'mucom88)
