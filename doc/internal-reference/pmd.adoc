@@ -50,7 +50,7 @@ PMD の `MD`・`MDB` コマンド（種類が `evolution` の LFO 参照）を�
 [[ref-pmd-sxmml-pmd-ir-prepare]]
 === `(sxmml-pmd-ir-prepare ir env)`
 
-IR 列 `ir` のうち、`<sxmml-mml-lfo>` で `env` の `lfo` 表に種類 `evolution` として登録されている要素を `<sxmml-pmd-lfo-evolution>` へ置き換えた列を返します。未定義 ID やその他の種類の LFO はそのまま残します。対象がなければ `ir` をそのまま返し、入力を変更しません。
+IR 列 `ir` に `<sxmml-mml-hardware-lfo>` が含まれる場合は、PMD バックエンド未対応として `<sxmml-value-error>` を送出します。そのうえで、`<sxmml-mml-lfo>` で `env` の `lfo` 表に種類 `evolution` として登録されている要素を `<sxmml-pmd-lfo-evolution>` へ置き換えた列を返します。未定義 ID やその他の種類の LFO はそのまま残します。対象がなければ `ir` をそのまま返し、入力を変更しません。
 
 [[ref-pmd-sxmml-pmd-ir-optimize]]
 === `(sxmml-pmd-ir-optimize ir level :optional (track-name #f))`

@@ -152,4 +152,31 @@
                  (slot-ref obj 'hihat)
                  (slot-ref obj 'rimshot)))))
 
+;; ハードウェア LFO 発振器コマンド H とパート感度コマンド M{id hardware} / Mt{hardware} / Mf{hardware} (#223)
+(let ()
+  (define (compile-note text)
+    (parameterize ([sxmml-environment (make <sxmml-environment>)])
+      (define-track A)
+      (mml A text)
+      (sxmml-ir-flatten (slot-ref (sxmml-track-get 'A) 'compiled-data))))
+  (test* "H数値とH{名前}は<sxmml-mml-hardware-lfo>を生成する"
+         '((<sxmml-mml-hardware-lfo> |0|) (<sxmml-mml-hardware-lfo> osc1))
+         (map (^[obj] (list (class-name (class-of obj)) (slot-ref obj 'value)))
+              (compile-note "H0 H{osc1}")))
+  (test* "M{id hardware}/Mt{hardware}/Mf{hardware}はchannel=hardwareのLFOコマンドを生成する"
+         '((<sxmml-mml-lfo> vib hardware)
+           (<sxmml-mml-lfo-switch> #t hardware)
+           (<sxmml-mml-lfo-switch> #f hardware))
+         (map (^[obj] (list (class-name (class-of obj)) (slot-ref obj 'value) (slot-ref obj 'channel)))
+              (compile-note "M{vib hardware} Mt{hardware} Mf{hardware}")))
+  (dolist [bad '("Hf" "Ht" "H" "H c8")]
+    (test* #"Hの不正な構文を拒否する: ~bad"
+           (test-error <sxmml-mml-syntax-error>)
+           (compile-note bad)))
+  (test* "リズムMMLではHコマンドを受け付けない"
+         (test-error <sxmml-mml-syntax-error> "unknown MML command: \"H\"")
+         (parameterize ([sxmml-environment (make <sxmml-environment>)])
+           (define-track L)
+           (rhythm L "H0"))))
+
 (test-end :exit-on-failure #t)

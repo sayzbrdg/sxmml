@@ -3,7 +3,7 @@
 
 通常 MML とリズム MML の文字列を解析し、sxmml IR オブジェクト列へ変換する PEG パーサー群を定義するモジュールです。
 
-実装は link:../../sxmml/mml.scm[mml.scm] にあります。このモジュールは 77 定義（手続き 76 件・マクロ 1 件）を持ち、`make-sxmml-mml-parser` と `make-sxmml-rhythm-parser` の 2 手続きを公開します。命令表のハッシュ表（`+*note-command*+`・`+*rhythm-command*+`）は呼び出せないため索引の掲載対象外です。
+実装は link:../../sxmml/mml.scm[mml.scm] にあります。このモジュールは 78 定義（手続き 77 件・マクロ 1 件）を持ち、`make-sxmml-mml-parser` と `make-sxmml-rhythm-parser` の 2 手続きを公開します。命令表のハッシュ表（`+*note-command*+`・`+*rhythm-command*+`）は呼び出せないため索引の掲載対象外です。
 
 `define-inline`、パラメータ、`parser.peg` の動作は Gauche 0.9.15 に従います。MML 文字列の記法は xref:../sxmml-mml-manual.adoc[MML コマンドマニュアル]を参照してください。
 
@@ -209,6 +209,9 @@ PEG の rope を文字列経由でシンボルへ変換して返します。
 
 [[ref-mml-parser-envelope]]`$envelope`::
 `E` コマンド。`$parameter` をシンボル化して `<sxmml-mml-envelope>` を作ります。
+
+[[ref-mml-parser-hardware-lfo]]`$hardware-lfo`::
+`H` コマンド（通常 MML のみ）。`$parameter` をシンボル化して `<sxmml-mml-hardware-lfo>` を作ります。`Hf`・`Ht`・引数なしの `H` は構文エラーになります。
 
 [[ref-mml-parser-lfo-set]]`$lfo-set`::
 `{ id ch }` 形式（空白区切り 2 トークンをシンボル化）または裸の数字（`$number` をシンボル化、`channel` は `#f`）から `<sxmml-mml-lfo>` を作ります。

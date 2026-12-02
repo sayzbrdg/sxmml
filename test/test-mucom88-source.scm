@@ -241,7 +241,73 @@
                                        (make <sxmml-rhythm-emit> :value #t :ticks 12 :bass #t))))
                     (sxmml-mucom88-source-output
                      (make-sxmml-output-environment (sxmml-environment) :output path :optimize 0)))))
-         '(0 2)))
+         '(0 2))
+
+        ;; 11. ハードウェア LFO 出力（y$22, H, ソフト LFO 併用, 他トラック自動補完, 最適化等価性, 並列経路）(#223)
+        (receive (text _)
+            (render
+             (^[]
+               (sxmml-opn-voice-set! 'v1 '(0 0) (op 10) (op 10) (op 10) (op 10))
+               (define-lfo soft '(10 1 12 4))
+               (define-lfo osc5 opna-osc '(1 5))
+               (define-lfo off opna-osc '(0 0))
+               (define-lfo vib hardware '(3 2))
+               ;; FM1 (パートA): H単独、統合、ソフトLFO併用、Mf、全体OFF
+               (mml A "@{v1} v127 p3 H{osc5} c8 M{vib hardware} M{soft A} d8 Mf{hardware} e8 H{off} f8")
+               ;; FM4 (パートH、Port 1): トラック内H省略で曲全体の単一speed(5)を自動補完
+               (mml D "@{v1} v127 M{vib hardware} c8 Mf{hardware} d8"))
+             :optimize 0)
+          (test* "FM1とFM4のハードウェアLFO（y$22・H統合・ソフトLFO併用・自動補完・Mf・OFF）を出力する" #t
+                 (has text
+                      "A C96 %12 @1p3y$22,$0D yTL,4,10o4cH5,3,2M10,1,12,4dH5,0,0ey$22,$00 f\r\n"
+                      "H C96 %12 @1H5,3,2yTL,4,10o4cH5,0,0d\r\n")))
+
+        ;; H{osc} + M{vib hardware} 統合ゴールデンと @/p/yTL とのフラッシュ順
+        (receive (text _)
+            (render
+             (^[]
+               (sxmml-opn-voice-set! 'v1 '(0 0) (op 10) (op 10) (op 10) (op 10))
+               (define-lfo osc0 opna-osc '(1 0))
+               (define-lfo osc7 opna-osc '(1 7))
+               (define-lfo vib hardware '(7 3))
+               (mml A "@{v1} v100 p3 H{osc0} M{vib hardware} c8 H{osc7} d8"))
+             :optimize 0)
+          (test* "y$22境界値(0x08/0x0F)と@・p・H・yTLのフラッシュ順ゴールデン" #t
+                 (has text "A C96 %12 @1p3H0,7,3yTL,4,37o4cy$22,$0F d\r\n")))
+
+        ;; -O 0 と -O 1〜4, -O 9 で反例a/bおよび重複M{v hardware}を含む出力が等価であること
+        (let ()
+          (define (setup)
+            (sxmml-opn-voice-set! 'v1 '(0 0) (op 10) (op 10) (op 10) (op 10))
+            (define-lfo osc5 opna-osc '(1 5))
+            (define-lfo osc3 opna-osc '(1 3))
+            (define-lfo v1 hardware '(3 2))
+            (define-lfo v2 hardware '(5 1))
+            (mml A "@{v1} v127 H{osc5} M{v1 hardware} Mt{hardware} M{v2 hardware} c8 M{v2 hardware} d8")
+            (mml B "@{v1} v127 H{osc5} M{v1 hardware} H{osc3} c8"))
+          (receive (base _) (render setup :optimize 0)
+            (for-each
+             (^[level]
+               (receive (out _) (render setup :optimize level)
+                 (test* #"ハードウェアLFO出力が -O 0 と -O ~level で一致する" base out)))
+             '(1 2 3 4 9))))
+
+        ;; 並列経路（-O 3 -j 2, 2トラック以上）で重複M{v hardware}が保持され逐次とバイト一致する
+        (let ()
+          (define (setup)
+            (sxmml-opn-voice-set! 'v1 '(0 0) (op 10) (op 10) (op 10) (op 10))
+            (define-lfo osc5 opna-osc '(1 5))
+            (define-lfo v1 hardware '(3 2))
+            (mml A "@{v1} v127 H{osc5} M{v1 hardware} c8 M{v1 hardware} d8 e8 f8")
+            (mml D "@{v1} v127 M{v1 hardware} e8 M{v1 hardware} f8 g8 a8"))
+          (receive (seq _) (render setup :optimize 3 :jobs 1)
+            (receive (par _) (render setup :optimize 3 :jobs 2)
+              (test* "並列-O 3 -j 2でも重複H5,3,2が残り逐次出力と一致する"
+                     (list #t seq)
+                     (list (has par
+                                "A C96 %12 @1H5,3,2yTL,4,10o4cH5,3,2def\r\n"
+                                "H C96 %12 @1H5,3,2yTL,4,10o4eH5,3,2fga\r\n")
+                           par))))))
     (remove-directory* dir)))
 
 (test-end :exit-on-failure #t)

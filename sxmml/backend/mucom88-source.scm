@@ -225,6 +225,13 @@
              (reset-local-state!)]
             [('ytl . pairs)
              (for-each (^[p] (put! (format #f "yTL,~d,~d" (car p) (cdr p)))) pairs)]
+            ;; 16進リテラル($xx)は直後のa-f/A-F(音符やD/E等)と結合しないよう空白で終端する。
+            [('hw-osc enable speed)
+             (put! (if (= enable 1)
+                     (format #f "y$22,$~2,'0X " (logior #x08 speed))
+                     "y$22,$00 "))]
+            [('hw-lfo speed pms ams)
+             (put! (format #f "H~d,~d,~d" speed pms ams))]
             [('rhythm-volume . vals)
              (put! (format #f "v~a" (%csv vals)))]
             [('lfo-set setting enabled paired)
@@ -296,18 +303,19 @@
          [voices (make <sxmml-mucom88-fm-voices> :definitions (sxmml-voice-table-find env 'opn))])
     (unless path
       (error <sxmml-value-error> "output file is not specified"))
-    (let1 body
-        (with-output-to-string
-          (^[]
-            (sxmml-mucom88-for-each-track-ir
-             (^[part source track ir]
-               (when (pair? ir)
-                 (%with-track-context
-                  track
-                  (^[]
-                    (let1 prepared (sxmml-mucom88-track-prepare env track source ir)
-                      (%track-output env part source track prepared voices clock))))))
-             tracks env)))
+    (let* ([default-osc-speed (sxmml-mucom88-default-osc-speed env tracks)]
+           [body
+            (with-output-to-string
+              (^[]
+                (sxmml-mucom88-for-each-track-ir
+                 (^[part source track ir]
+                   (when (pair? ir)
+                     (%with-track-context
+                      track
+                      (^[]
+                        (let1 prepared (sxmml-mucom88-track-prepare env track source ir default-osc-speed)
+                          (%track-output env part source track prepared voices clock))))))
+                 tracks env)))])
       (call-with-temporary-file
        (^[port name]
          (with-output-conversion port

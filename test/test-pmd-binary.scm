@@ -830,6 +830,16 @@
                        (list (car result)
                              (and (file-exists? output)
                                   (if (integer? expected) (file-size output) #t))))))))
+        ;; PMD バイナリでもハードウェア LFO（H コマンド）を拒否する (#223)
+        (for-each
+         (^[mode]
+           (test* #"~mode でHコマンドを拒否する"
+                  (test-error <sxmml-value-error>)
+                  (make-binary-data #"hwlfo-~mode" mode
+                                    '((define-lfo osc1 opna-osc '(1 5))
+                                      (mml A "H{osc1} c8"))
+                                    0)))
+         '(pmd3-binary pmd4-binary pmd-binary))
       )
     (remove-directory* workdir)))
 

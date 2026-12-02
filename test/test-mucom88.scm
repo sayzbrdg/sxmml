@@ -392,4 +392,314 @@
                (list (make <sxmml-mml-transpose> :value 2)
                      (make <sxmml-mml-portamento> :value (cons 48 'bad) :ticks 12))))))))
 
+;; 9. ハードウェア LFO 定義検証・最適化フィルタ・曲全体速度算出・状態解決 (#223)
+(let ()
+  ;; 9-1. 公開定義検証手続き
+  (test* "opna-osc の境界値を受理する"
+         '((0 0) (0 7) (1 0) (1 7))
+         (list (sxmml-mucom88-hardware-osc-values (make <sxmml-lfo> :id 'o0 :type 'opna-osc :value '(0 0)))
+               (sxmml-mucom88-hardware-osc-values (make <sxmml-lfo> :id 'o1 :type 'opna-osc :value '(0 7)))
+               (sxmml-mucom88-hardware-osc-values (make <sxmml-lfo> :id 'o2 :type 'opna-osc :value '(1 0)))
+               (sxmml-mucom88-hardware-osc-values (make <sxmml-lfo> :id 'o3 :type 'opna-osc :value '(1 7)))))
+  (for-each
+   (match-lambda
+     [(label type val)
+      (test* #"opna-osc 異常値を拒否する: ~label" (test-error <sxmml-value-error>)
+             (sxmml-mucom88-hardware-osc-values (make <sxmml-lfo> :id 'bad :type type :value val)))])
+   '(("type違い(hardware)" hardware (1 5))
+     ("type違い(default)" default (1 5))
+     ("要素数不足" opna-osc (1))
+     ("要素数超過" opna-osc (1 5 0))
+     ("非リスト" opna-osc 5)
+     ("enable負値" opna-osc (-1 5))
+     ("enable上限超過" opna-osc (2 5))
+     ("enable非整数" opna-osc (1.0 5))
+     ("speed負値" opna-osc (1 -1))
+     ("speed上限超過" opna-osc (1 8))
+     ("speed非整数" opna-osc (1 5.5))))
+
+  (test* "hardware 型の境界値を受理する"
+         '((0 0) (7 0) (0 3) (7 3))
+         (list (sxmml-mucom88-hardware-lfo-values (make <sxmml-lfo> :id 'h0 :type 'hardware :value '(0 0)))
+               (sxmml-mucom88-hardware-lfo-values (make <sxmml-lfo> :id 'h1 :type 'hardware :value '(7 0)))
+               (sxmml-mucom88-hardware-lfo-values (make <sxmml-lfo> :id 'h2 :type 'hardware :value '(0 3)))
+               (sxmml-mucom88-hardware-lfo-values (make <sxmml-lfo> :id 'h3 :type 'hardware :value '(7 3)))))
+  (for-each
+   (match-lambda
+     [(label type val)
+      (test* #"hardware 型異常値を拒否する: ~label" (test-error <sxmml-value-error>)
+             (sxmml-mucom88-hardware-lfo-values (make <sxmml-lfo> :id 'bad :type type :value val)))])
+   '(("type違い(opna-osc)" opna-osc (3 2))
+     ("type違い(default)" default (3 2))
+     ("要素数不足" hardware (3))
+     ("3値目delayは当面拒否" hardware (3 2 10))
+     ("非リスト" hardware 3)
+     ("pms負値" hardware (-1 2))
+     ("pms上限超過" hardware (8 2))
+     ("pms非整数" hardware (3.5 2))
+     ("ams負値" hardware (3 -1))
+     ("ams上限超過(4でパンbit破壊)" hardware (3 4))
+     ("ams非整数" hardware (3 1.5))))
+
+  ;; 9-2. 最適化フィルタ（Pass 1 / Pass 2 / -O 1〜4, -O 9, 並列 -O 3 -j 2）
+  (with-mucom-env
+   (^[]
+     (define-lfo osc1 opna-osc '(1 5))
+     (define-lfo osc2 opna-osc '(1 3))
+     (define-lfo v1 hardware '(3 2))
+     (define-lfo v2 hardware '(5 1))
+     ;; 反例a: M{v1 hardware} Mt{hardware} M{v2 hardware} c8 の順序が Pass 1 で壊れないこと
+     (mml A "M{v1 hardware} Mt{hardware} M{v2 hardware} c8")
+     (let1 raw (sxmml-ir-flatten (slot-ref (sxmml-track-get 'A) 'compiled-data))
+       (for-each
+        (^[level]
+          (let* ([opt (sxmml-mucom88-ir-optimize raw level)]
+                 [seq (filter-map (^[o] (and (is-a? o <sxmml-mml-lfo-command>)
+                                             (list (class-name (class-of o)) (slot-ref o 'value) (slot-ref o 'channel))))
+                                  opt)])
+            (test* #"反例a: -O ~level で M/Mt/M の順序を保持する"
+                   '((<sxmml-mml-lfo> v1 hardware)
+                     (<sxmml-mml-lfo-switch> #t hardware)
+                     (<sxmml-mml-lfo> v2 hardware))
+                   seq)))
+        '(0 1 2 3 4 9)))
+     ;; 反例b: H{osc1} M{v1 hardware} H{osc2} c8 の順序が Pass 1 で壊れないこと
+     (mml B "H{osc1} M{v1 hardware} H{osc2} c8")
+     (let1 raw (sxmml-ir-flatten (slot-ref (sxmml-track-get 'B) 'compiled-data))
+       (for-each
+        (^[level]
+          (let* ([opt (sxmml-mucom88-ir-optimize raw level)]
+                 [seq (filter-map (^[o] (cond [(is-a? o <sxmml-mml-hardware-lfo>) (list 'H (slot-ref o 'value))]
+                                              [(is-a? o <sxmml-mml-lfo>) (list 'M (slot-ref o 'value))]
+                                              [else #f]))
+                                  opt)])
+            (test* #"反例b: -O ~level で H/M/H の順序を保持する"
+                   '((H osc1) (M v1) (H osc2))
+                   seq)))
+        '(0 1 2 3 4 9)))
+     ;; Pass 2: 重複する M{v1 hardware} が除去されないこと
+     (mml C "H{osc1} M{v1 hardware} c8 M{v1 hardware} d8")
+     (let1 raw (sxmml-ir-flatten (slot-ref (sxmml-track-get 'C) 'compiled-data))
+       (for-each
+        (^[level]
+          (let* ([opt (sxmml-mucom88-ir-optimize raw level)]
+                 [ms (filter (^[o] (and (is-a? o <sxmml-mml-lfo>) (eq? (slot-ref o 'channel) 'hardware))) opt)])
+            (test* #"-O ~level で重複 M{v1 hardware} が残る" '(v1 v1)
+                   (map (cut slot-ref <> 'value) ms))))
+        '(0 1 2 3 4 9)))))
+
+  ;; 並列経路（-O 3, jobs=2, 2トラック以上）で重複 M{v1 hardware} が残ること
+  (with-mucom-env
+   (^[]
+     (define-lfo osc1 opna-osc '(1 5))
+     (define-lfo v1 hardware '(3 2))
+     (mml A "H{osc1} M{v1 hardware} c8 M{v1 hardware} d8")
+     (mml B "M{v1 hardware} e8 M{v1 hardware} f8")
+     (let* ([out (make-sxmml-output-environment (sxmml-environment) :output #f :optimize 3 :jobs 2)]
+            [tracks (sxmml-mucom88-tracks-select out)]
+            [counts '()])
+       (sxmml-mucom88-for-each-track-ir
+        (^[part source track ir]
+          (when (pair? ir)
+            (push! counts (cons part (count (^[o] (and (is-a? o <sxmml-mml-lfo>)
+                                                       (eq? (slot-ref o 'channel) 'hardware)))
+                                            ir)))))
+        tracks out)
+       (test* "並列-O 3 -j 2(2トラック以上)で重複M{v1 hardware}が除去されない"
+              '((A . 2) (B . 2))
+              (reverse counts)))))
+
+  ;; 9-3. sxmml-mucom88-default-osc-speed
+  (with-mucom-env
+   (^[]
+     (define-lfo osc5 opna-osc '(1 5))
+     (define-lfo osc5b opna-osc '(1 5))
+     (define-lfo osc3 opna-osc '(1 3))
+     (define-lfo off opna-osc '(0 0))
+     (mml A "H{osc5} c8 H{off} d8")
+     (mml B "H{osc5b} e8")
+     (let* ([out (make-sxmml-output-environment (sxmml-environment) :output #f :optimize 0)]
+            [tracks (sxmml-mucom88-tracks-select out)])
+       (test* "全opnトラックでenable=1のspeedが1種類ならその整数を返す" 5
+              (sxmml-mucom88-default-osc-speed out tracks)))))
+
+  (with-mucom-env
+   (^[]
+     (define-lfo off opna-osc '(0 3))
+     (mml A "H{off} c8")
+     (let* ([out (make-sxmml-output-environment (sxmml-environment) :output #f :optimize 0)]
+            [tracks (sxmml-mucom88-tracks-select out)])
+       (test* "enable=0のみのときは#fを返す" #f
+              (sxmml-mucom88-default-osc-speed out tracks)))))
+
+  (with-mucom-env
+   (^[]
+     (define-lfo osc5 opna-osc '(1 5))
+     (define-lfo osc3 opna-osc '(1 3))
+     ;; 未最適化 IR 上で同一時刻に並んだ H{osc5} H{osc3} でも 2 種類として ambiguous を返す
+     (mml A "H{osc5} H{osc3} c8")
+     (let* ([out (make-sxmml-output-environment (sxmml-environment) :output #f :optimize 2)]
+            [tracks (sxmml-mucom88-tracks-select out)])
+       (test* "enable=1のspeedが2種類以上ならambiguousを返す（未最適化IRから算出）" 'ambiguous
+              (sxmml-mucom88-default-osc-speed out tracks)))))
+
+  (with-mucom-env
+   (^[]
+     (mml B "H{missing} c8")
+     (let* ([out (make-sxmml-output-environment (sxmml-environment) :output #f :optimize 0)]
+            [tracks (sxmml-mucom88-tracks-select out)]
+            [caught (guard (e [else e]) (sxmml-mucom88-default-osc-speed out tracks) #f)])
+       (test* "default-osc-speedの未定義IDはトラック文脈付き参照エラー" '(#t B)
+              (list (sxmml-reference-error? caught)
+                    (and (sxmml-track-context? caught) (sxmml-track-context-track caught)))))))
+
+  (with-mucom-env
+   (^[]
+     (define-lfo wrong hardware '(3 2))
+     (mml C "H{wrong} c8")
+     (let* ([out (make-sxmml-output-environment (sxmml-environment) :output #f :optimize 0)]
+            [tracks (sxmml-mucom88-tracks-select out)]
+            [caught (guard (e [else e]) (sxmml-mucom88-default-osc-speed out tracks) #f)])
+       (test* "default-osc-speedの定義種別違いはトラック文脈付き値エラー" '(#t C)
+              (list (sxmml-value-error? caught)
+                    (and (sxmml-track-context? caught) (sxmml-track-context-track caught)))))))
+
+  ;; 9-4. 非 FM トラック（ssg / pcm / rhythm）でのハードウェア LFO 拒否
+  (let ()
+    (define (check-non-fm track-name source phrase)
+      (with-mucom-env
+       (^[]
+         (define-lfo osc5 opna-osc '(1 5))
+         (define-lfo vib hardware '(3 2))
+         (if (eq? source 'rhythm)
+           (sxmml-ir-register! phrase track-name)
+           (eval `(mml ,track-name ,phrase) (current-module)))
+         (let* ([out (make-sxmml-output-environment (sxmml-environment) :output #f :optimize 0)]
+                [track (hash-table-get (slot-ref out 'track) track-name)]
+                [caught (guard (e [else e])
+                          (sxmml-mucom88-track-prepare out track source (slot-ref track 'ir) 5)
+                          #f)])
+           (list (sxmml-value-error? caught)
+                 (and (sxmml-track-context? caught) (sxmml-track-context-track caught)))))))
+    (for-each
+     (match-lambda
+       [(label tr src phrase)
+        (test* #"非FMトラック(~label)のハードウェアLFOを拒否する" (list #t tr)
+               (check-non-fm tr src phrase))])
+     `(("ssg H" G ssg "H{osc5} c8")
+       ("ssg M{hardware}" G ssg "M{vib hardware} c8")
+       ("ssg Mt{hardware}" G ssg "Mt{hardware} c8")
+       ("ssg Mf{hardware}" G ssg "Mf{hardware} c8")
+       ("ssg 1回反復未到達H" G ssg "[c8 : H{osc5} d8]1")
+       ("pcm H" J pcm "H{osc5} c8")
+       ("pcm M{hardware}" J pcm "M{vib hardware} c8")
+       ("rhythm H(直接IR)" L rhythm ,(list (make <sxmml-mml-hardware-lfo> :value 'osc5)))
+       ("rhythm M{hardware}(直接IR)" L rhythm ,(list (make <sxmml-mml-lfo> :value 'vib :channel 'hardware))))))
+
+  ;; 9-5. opn トラックの状態解決（sxmml-mucom88-track-prepare）
+  (let ()
+    (define (op tl) (list 31 10 0 7 1 tl 0 1 0))
+    (define (hw-setup)
+      (sxmml-opn-voice-set! 'v1 '(0 0) (op 10) (op 10) (op 10) (op 10))
+      (define-lfo 0 '(10 1 12 4))
+      (define-lfo osc5 opna-osc '(1 5))
+      (define-lfo osc3 opna-osc '(1 3))
+      (define-lfo off opna-osc '(0 0))
+      (define-lfo vib1 hardware '(3 2))
+      (define-lfo vib2 hardware '(6 1)))
+    (define (prepare phrase :optional (default-speed #f))
+      (with-mucom-env
+       (^[]
+         (hw-setup)
+         (mml A phrase)
+         (let* ([out (make-sxmml-output-environment (sxmml-environment) :output #f :optimize 0)]
+                [track (hash-table-get (slot-ref out 'track) 'A)])
+           (sxmml-mucom88-track-prepare out track 'opn (slot-ref track 'ir) default-speed)))))
+    (define (hw-nodes nodes)
+      (append-map (match-lambda
+                    [('hw-osc . xs) (list (cons 'hw-osc xs))]
+                    [('hw-lfo . xs) (list (cons 'hw-lfo xs))]
+                    [('repeat _ front _ back _) (append (hw-nodes front) (hw-nodes back))]
+                    [_ '()])
+                  nodes))
+    (test* "H{osc5}単独とH{off}単独はhw-oscノードを出力する"
+           '((hw-osc 1 5) (hw-osc 0 0))
+           (hw-nodes (prepare "H{osc5} c8 H{off} d8")))
+    (test* "同一時刻のH{osc5}とM{vib1 hardware}はhw-lfo 1命令に統合する"
+           '((hw-lfo 5 3 2))
+           (hw-nodes (prepare "H{osc5} M{vib1 hardware} c8")))
+    (test* "連続するH{osc5} H{osc3}は前のHをフラッシュしてから次を更新する"
+           '((hw-osc 1 5) (hw-osc 1 3))
+           (hw-nodes (prepare "H{osc5} H{osc3} c8")))
+    (test* "トラック内未指定時はdefault-osc-speedで自動補完する"
+           '((hw-lfo 5 3 2))
+           (hw-nodes (prepare "M{vib1 hardware} c8" 5)))
+    (test* "トラック内のH{osc3}がdefault-osc-speedを上書きする"
+           '((hw-lfo 5 3 2) (hw-lfo 3 6 1))
+           (hw-nodes (prepare "M{vib1 hardware} c8 H{osc3} M{vib2 hardware} d8" 5)))
+    (test* "default-osc-speedが#fでH未指定のパート適用はエラー"
+           (test-error <sxmml-value-error>)
+           (prepare "M{vib1 hardware} c8" #f))
+    (test* "default-osc-speedがambiguousでH未指定のパート適用はエラー"
+           (test-error <sxmml-value-error>)
+           (prepare "M{vib1 hardware} c8" 'ambiguous))
+    (test* "H{off}後に再有効化せずM{vib1 hardware}はエラー"
+           (test-error <sxmml-value-error>)
+           (prepare "H{off} M{vib1 hardware} c8" 5))
+    (test* "Mf{hardware}中の単独M{vib2 hardware}は出力せず次のMt{hardware}で反映する"
+           '((hw-lfo 5 3 2) (hw-lfo 5 0 0) (hw-lfo 5 6 1))
+           (hw-nodes (prepare "H{osc5} M{vib1 hardware} c8 Mf{hardware} M{vib2 hardware} d8 Mt{hardware} e8")))
+    (test* "M{vib1 hardware} Mf{hardware}はペア統合してH5,0,0のみ出力しMtでvib1を鳴らす"
+           '((hw-lfo 5 0 0) (hw-lfo 5 3 2))
+           (hw-nodes (prepare "H{osc5} M{vib1 hardware} Mf{hardware} c8 Mt{hardware} d8")))
+    (test* "M{vib1 hardware} Mt{hardware}はペア統合して1回だけ出力する"
+           '((hw-lfo 5 3 2))
+           (hw-nodes (prepare "H{osc5} M{vib1 hardware} Mt{hardware} c8")))
+    (test* "Mf{hardware}直後のM{vib1 hardware} Mt{hardware}はH5,0,0に続き1回だけH5,3,2を出力する"
+           '((hw-lfo 5 0 0) (hw-lfo 5 3 2))
+           (hw-nodes (prepare "H{osc5} Mf{hardware} M{vib1 hardware} Mt{hardware} c8")))
+    (test* "M{id hardware}未設定での単独Mt{hardware}はエラー"
+           (test-error <sxmml-value-error>)
+           (prepare "H{osc5} Mt{hardware} c8"))
+    (test* "speed未確定での単独Mf{hardware}はエラー"
+           (test-error <sxmml-value-error>)
+           (prepare "Mf{hardware} c8" #f))
+    (test* "H{off}後のMf{hardware}はエラー"
+           (test-error <sxmml-value-error>)
+           (prepare "H{off} Mf{hardware} c8" 5))
+    (test* "ソフトLFOのM0とMf{hardware}が隣接しても誤ってペアにならない"
+           '(#t (hw-lfo 5 0 0))
+           (let1 nodes (prepare "M0 Mf{hardware} c8" 5)
+             (list (boolean (any (match-lambda [('lfo-set _ #t #f) #t] [_ #f]) nodes))
+                   (find (match-lambda [('hw-lfo . _) #t] [_ #f]) nodes))))
+    (test* "M{vib1 hardware}とソフトLFOのMfが隣接しても誤ってペアにならない"
+           '((hw-lfo 5 3 2) #t)
+           (let1 nodes (prepare "M{vib1 hardware} Mf c8" 5)
+             (list (find (match-lambda [('hw-lfo . _) #t] [_ #f]) nodes)
+                   (boolean (any (^[n] (and (is-a? n <sxmml-mml-lfo-switch>)
+                                            (eq? (slot-ref n 'channel) 'A)
+                                            (not (slot-ref n 'value))))
+                                 nodes)))))
+    (test* "タイ直前で保留中のhw-pending-oscがフラッシュされる"
+           '((hw-osc 1 5) (hw-osc 1 3))
+           (hw-nodes (prepare "H{osc5} c8 H{osc3} & c8")))
+    (test* "脱出節付き反復で状態不変なら維持し出口状態はmid-stateを引き継ぐ"
+           '(#t (hw-lfo 5 6 1))
+           (let1 nodes (prepare "H{osc5} M{vib1 hardware} [M{vib2 hardware} c8 : M{vib1 hardware} d8]2 Mt{hardware} e8")
+             (list (boolean (any (^[n] (and (pair? n) (eq? (car n) 'repeat))) nodes))
+                   (last (hw-nodes nodes)))))
+    (test* "L前未設定でL先頭にH{osc5} M{vib1 hardware}があれば3巡検査を通過する"
+           '((hw-lfo 5 3 2))
+           (hw-nodes (prepare "L H{osc5} M{vib1 hardware} c8")))
+    (test* "L跨ぎでspeedが変わる非定常ループは3巡検査でエラー"
+           (test-error <sxmml-value-error>)
+           (prepare "H{osc5} c8 L M{vib1 hardware} d8 H{osc3} e8"))
+    (test* "L跨ぎでhw-enabled?が変わる非定常ループは3巡検査でエラー"
+           (test-error <sxmml-value-error>)
+           (prepare "H{osc5} M{vib1 hardware} c8 L M{vib2 hardware} d8 Mf{hardware} e8"))
+    (test* "同時刻の@・v(yTL)・p・Hのフラッシュ順が固定されている"
+           '(<sxmml-mml-voice> <sxmml-mml-pan> hw-osc ytl <sxmml-mml-note>)
+           (map (^[n] (if (pair? n) (car n) (class-name (class-of n))))
+                (prepare "@{v1} v100 p3 H{osc5} c8")))))
+
 (test-end :exit-on-failure #t)

@@ -158,6 +158,7 @@
 (define-class <sxmml-mml-tempo> (<sxmml-mml-shared-setting>) ())
 (define-class <sxmml-mml-tempo-absolute> (<sxmml-mml-shared-setting>) ())
 (define-class <sxmml-mml-noise-frequency> (<sxmml-mml-shared-setting>) ())
+(define-class <sxmml-mml-hardware-lfo> (<sxmml-mml-shared-setting>) ())
 
 ;; rhythm
 (define-class <sxmml-rhythm> (<sxmml-mml>)

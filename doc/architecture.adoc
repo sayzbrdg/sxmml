@@ -55,7 +55,7 @@ flowchart LR
 |link:../sxmml/backend/pmd-binary.scm[`sxmml/backend/pmd-binary.scm`] |`pmd-binary`（別名 `pmd4-binary`）・`pmd3-binary` モードの登録と PMD バイナリ出力 |出力環境から `.m` を生成（MC.EXE の出力との同一性は保証しない）
 |link:../sxmml/backend/fmp7.scm[`sxmml/backend/fmp7.scm`] |FMP7 のパート割当、反復検査・最適化、LFO 到達状態解析、LFO・エンベロープ・PCM 参照検査 |出力環境や IR 列から前処理済みデータを構築（非破壊）
 |link:../sxmml/backend/fmp7-source.scm[`sxmml/backend/fmp7-source.scm`] |`fmp7` モードの登録と FMP7 MML 出力 |出力環境から CP932・CRLF の `.mwi` を生成し、出力結果を返す
-|link:../sxmml/backend/mucom88.scm[`sxmml/backend/mucom88.scm`] |MUCOM88 共通規則、既定トラック設定・一括改名、最適化選択、FM `yTL`・移調・リズム音量・LFO 状態解析 |出力環境や IR 列から前処理済みデータを構築（非破壊）
+|link:../sxmml/backend/mucom88.scm[`sxmml/backend/mucom88.scm`] |MUCOM88 共通規則、既定トラック設定・一括改名、最適化選択（ハードウェア LFO 除外フィルタ付き）、曲全体発振器速度算出、FM `yTL`・移調・リズム音量・ソフト／ハードウェア LFO 状態解析 |出力環境や IR 列から前処理済みデータを構築（非破壊）
 |link:../sxmml/backend/mucom88-source.scm[`sxmml/backend/mucom88-source.scm`] |`mucom88` モードの登録と MUCOM88 MML 出力 |出力環境から CP932・CRLF の `.muc` を生成し、出力結果を返す
 |link:../sxmml/backend/nsdlib.scm[`sxmml/backend/nsdlib.scm`] |NSD.Lib のトラック割当、反復構造化・LFO 到達状態解析、DPCM キー正規化 |出力環境や IR 列から前処理済みデータを構築（非破壊）
 |link:../sxmml/backend/nsdlib-source.scm[`sxmml/backend/nsdlib-source.scm`] |`nsdlib` モードの登録と NSD.Lib MML 出力 |出力環境から UTF-8・LF の `.nsd` を生成し、出力結果を返す
@@ -73,7 +73,7 @@ flowchart LR
 . 最終的な選択モードの `backend` 手続きが出力環境を受け取り、採用トラックの選択・最適化・生成物の出力を行う。
    - **PMD（`pmd-source`・`pmd-binary`）**: 共通の `sxmml-pmd-ir-optimize` が整数要求を解釈し、局所整理・不要再指定の除去・休符結合・反復圧縮（`-O 9` は 2 候補の全幅圧縮）を組み合わせる。反復圧縮の前処理・費用設定・IR 復元は Scheme、固定 IR 比較は CiSE、圧縮探索は Gauche 非依存の C コアが担当する。`pmd-source` は文字列ポートへ本文を生成して使用音色を集め CP932 で書き出し、`pmd-binary` はバイト列バッファを構築して書き出す。
    - **FMP7（`fmp7`）**: `sxmml.backend.fmp7` が対応音源トラックをパート順に並べ、反復構造の検査・最適化（`-O 3` 以上で反復圧縮）と LFO 到達状態解析を行う。`sxmml.backend.fmp7-source` が文字列ポートへ書きながら定義番号を採番し、使用定義と本文を CP932・CRLF の `.mwi` として出力する。
-   - **MUCOM88（`mucom88`）**: `sxmml.backend.mucom88` が PMD 互換の 11 トラックを MUCOM88 パートへ対応付け、入れ子上限 16 段で最適化（`-O 0`～`-O 4`・`-O 9`）と状態解決（FM `yTL`・移調・リズム 7 値音量・LFO 到達状態）を行う。`sxmml.backend.mucom88-source` が使用 FM 音色（1～32）を採番し、行折り返し付きで CP932・CRLF の `.muc` として出力する。
+   - **MUCOM88（`mucom88`）**: `sxmml.backend.mucom88` が PMD 互換の 11 トラックを MUCOM88 パートへ対応付け、未最適化 IR から曲全体のハードウェア LFO 発振器速度を算出したうえで、ハードウェア LFO 除外フィルタ・入れ子上限 16 段で最適化（`-O 0`～`-O 4`・`-O 9`）と状態解決（FM `yTL`・移調・リズム 7 値音量・ソフト／ハードウェア LFO）を行う。`sxmml.backend.mucom88-source` が使用 FM 音色（1～32）を採番し、行折り返し付きで CP932・CRLF の `.muc` として出力する。
    - **NSD.Lib（`nsdlib`）**: `sxmml.backend.nsdlib` が非空トラックを音源別に割り当て、反復構造化と LFO 到達状態解析を行う（`-O` による最適化は行わない）。`sxmml.backend.nsdlib-source` が FDS 波形・エンベロープ・LFO を命令順で採番し、DPCM をノート番号順の割当表へまとめ、本文と定義を構築して UTF-8・LF の `.nsd` として出力する。
    - 各バックエンドとも一時ファイルへ書き出してから出力先へ原子的に置換し、実際の出力先と採用トラック名を持つ `<sxmml-output-result>` を返す。
 . `sxlc` は結果の採用トラック名に対応する集計を表示する。出力先が `#f` のバックエンドでは `Translate` 表示と `-c` の後処理を省く。変換失敗時は 0 以外の終了値で終了し、既存の出力ファイルを変更しない。

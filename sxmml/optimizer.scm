@@ -89,6 +89,7 @@
 (define-method sxmml-ir-setting-key ((obj <sxmml-mml-detune>)) 'detune)
 (define-method sxmml-ir-setting-key ((obj <sxmml-mml-envelope>)) 'envelope)
 (define-method sxmml-ir-setting-key ((obj <sxmml-mml-noise-frequency>)) 'noise-frequency)
+(define-method sxmml-ir-setting-key ((obj <sxmml-mml-hardware-lfo>)) 'hardware-lfo)
 (define-method sxmml-ir-setting-key ((obj <sxmml-mml-output-switch>)) 'output-switch)
 
 ;; 相対変更コマンドかどうか。

@@ -20,7 +20,7 @@
 [[ref-optimizer-sxmml-ir-setting-key]]
 === `(sxmml-ir-setting-key obj)`
 
-局所整理（第 1 パス）における設定キーを返す 1 引数ジェネリック関数です。対象外の IR（音符・制御命令・未知のクラス、および全体相対音量を持つ `<sxmml-rhythm-volume-change>`）には `#f` を返します。LFO の選択・切替は `(lfo . channel)`・`(lfo-switch . channel)` を返します。
+局所整理（第 1 パス）における設定キーを返す 1 引数ジェネリック関数です。対象外の IR（音符・制御命令・未知のクラス、および全体相対音量を持つ `<sxmml-rhythm-volume-change>`）には `#f` を返します。LFO の選択・切替は `(lfo . channel)`・`(lfo-switch . channel)`、`<sxmml-mml-hardware-lfo>` は `hardware-lfo` を返します。
 
 [[ref-optimizer-sxmml-ir-relative-setting-p]]
 === `(sxmml-ir-relative-setting? obj)`

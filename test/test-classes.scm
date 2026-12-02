@@ -54,13 +54,14 @@
                (is-a? dump <sxmml-rhythm-emit>))))
 
 (test* "制御・LFO・設定スコープとリズムの継承関係"
-       '(#t #t #t #t #f #t #t #t #t #t #t #t #t)
+       '(#t #t #t #t #f #t #t #t #t #t #t #t #t #t #t #f)
        (let ([tie (make <sxmml-mml-tie>)]
              [lfo (make <sxmml-mml-lfo> :value 'L1 :channel 'A)]
              [sw (make <sxmml-mml-lfo-switch> :value #t :channel 'A)]
              [tempo (make <sxmml-mml-tempo> :value 120)]
              [tempo-abs (make <sxmml-mml-tempo-absolute> :value 200)]
              [noise (make <sxmml-mml-noise-frequency> :value 8)]
+             [hwlfo (make <sxmml-mml-hardware-lfo> :value 'osc1)]
              [voice (make <sxmml-mml-voice> :value 'v1)]
              [rvol (make <sxmml-rhythm-volume> :bass 10)]
              [rvolc (make <sxmml-rhythm-volume-change> :bass 1)]
@@ -77,6 +78,9 @@
                (is-a? rvol <sxmml-mml-track-setting>)
                (is-a? rvolc <sxmml-mml-track-setting>)
                (is-a? rpan <sxmml-mml-track-setting>)
-               (is-a? rvol <sxmml-mml>))))
+               (is-a? rvol <sxmml-mml>)
+               (is-a? hwlfo <sxmml-mml-shared-setting>)
+               (is-a? hwlfo <sxmml-mml-setting>)
+               (is-a? hwlfo <sxmml-mml-track-setting>))))
 
 (test-end :exit-on-failure #t)

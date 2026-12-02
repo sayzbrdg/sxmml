@@ -14,7 +14,7 @@ Open MUCOM88（v1.7 準拠）向けの MML ソース（`.muc`）を生成する�
 
 出力環境 `env` から MUCOM88 向けの `.muc` ファイルを生成し、`<sxmml-output-result>` を返します。
 
-分解能 `resolution` を 1～63 で検査して全音符クロック `C`（`resolution * 4`）を確定し、メタデータ検査・トラック選択・各トラックの最適化と状態解決を行ってから一時ファイルへ次の順に出力します。
+分解能 `resolution` を 1～63 で検査して全音符クロック `C`（`resolution * 4`）を確定し、メタデータ検査・トラック選択・`sxmml-mucom88-default-osc-speed` による曲全体発振器速度の事前算出・各トラックの最適化と状態解決を行ってから一時ファイルへ次の順に出力します。
 
 . メタデータタグ（`#title`・`#composer`・`#author`・`#date`・`#comment`・`#pcm`・`#driver`、引用符なし）
 . 使用した FM 音色定義（書式その 1、`@1`～`@32`）
@@ -23,7 +23,7 @@ Open MUCOM88（v1.7 準拠）向けの MML ソース（`.muc`）を生成する�
 == トラック出力と補助手続き
 
 [[ref-mucom88-source-internal-track-output]]`(%track-output env part source track nodes voices clock)`::
-状態解決済みのノード列 `nodes` を、先頭の `C<clock>[ %<mode>] ` に続けて MUCOM88 の MML トークン列へ出力します。反復の `[`・`/`・`]` と `L` の境界ではオクターブ状態とリズム発音マスクをリセットして安全に再出力します。255 tick 超の音符は `&` 分割、休符は連続 `r` 分割、リズム発音は再発音しないよう `c%255` に続く休符で分割します。リズムダンプ `!` は `y$10,$<80+mask>` として出力し、未対応命令や空マスクのダンプは `<sxmml-value-error>` です。
+状態解決済みのノード列 `nodes` を、先頭の `C<clock>[ %<mode>] ` に続けて MUCOM88 の MML トークン列へ出力します。ハードウェア LFO ノードは `(hw-osc 1 speed)` を `y$22,$<08|speed> `、`(hw-osc 0 _)` を `y$22,$00 `（後続の音符やコマンドと 16 進リテラルが結合しないよう末尾空白付き）、`(hw-lfo speed pms ams)` を `H<speed>,<pms>,<ams>` として出力します。反復の `[`・`/`・`]` と `L` の境界ではオクターブ状態とリズム発音マスクをリセットして安全に再出力します。255 tick 超の音符は `&` 分割、休符は連続 `r` 分割、リズム発音は再発音しないよう `c%255` に続く休符で分割します。リズムダンプ `!` は `y$10,$<80+mask>` として出力し、未対応命令や空マスクのダンプは `<sxmml-value-error>` です。
 
 [[ref-mucom88-source-internal-fm-voice-output]]`(%fm-voice-output number voice)`::
 FM 音色定義を MUCOM88 書式その 1（先頭 2 空白の `  @<number>`、`  <FB>,<AL>`、4 オペレータ 9 値）で出力し、各項目を範囲検査します。
