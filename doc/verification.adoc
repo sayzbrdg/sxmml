@@ -43,8 +43,8 @@
 |`test/test-repeat-tree.scm` |`sxmml.repeat-tree` |設定検査、独立最小費用との一致、費用・窓幅・C 整数境界・汎用比較の例外処理
 |`test/test-util.scm` |`sxmml.util` |BPM から Timer B 値への正常換算および範囲外 `<sxmml-value-error>` の診断
 |`test/test-sxmml.scm` |`sxmml` |集約モジュール `sxmml` の binding 検査のみ（動作検査は各構成モジュールで実施）
-|`test/test-pmd.scm` |`sxmml.backend.pmd`、`sxmml.backend.pmd-source` |PMD4/PMD3 ソース出力、音色・LFO・エンベロープ・メタデータ・リズム・PPZ8、出力値検査、直接 IR での `L` 重複拒否、明示環境・出力先 `#f`。MC.EXE の受理や演奏は範囲外
-|`test/test-pmd-binary.scm` |`sxmml.backend.pmd-binary` |PMD4/PMD3 バイナリ出力、音色表・再現性・サイズ・tick 上限、直接 IR 検査、手作り音色の境界、明示環境・出力先 `#f`。固定期待値のうち MC.EXE と照合済みのものはテストコメントで区別する
+|`test/test-pmd.scm` |`sxmml.backend.pmd`、`sxmml.backend.pmd-source` |PMD4/PMD3 ソース出力、音色・ソフト／ハードウェア LFO（`#`・`H`・`#D`、到達状態解析、最適化）・エンベロープ・メタデータ・リズム・PPZ8、出力値検査、直接 IR での `L` 重複拒否、明示環境・出力先 `#f`。MC.EXE の受理や演奏は範囲外
+|`test/test-pmd-binary.scm` |`sxmml.backend.pmd-binary` |PMD4/PMD3 バイナリ出力、音色表・ハードウェア LFO（`0xE0`・`0xE1`・`0xE4`、PMD3 3 値拒否）・再現性・サイズ・tick 上限、直接 IR 検査、手作り音色の境界、明示環境・出力先 `#f`。固定期待値のうち MC.EXE / MC33.EXE と照合済みのものはテストコメントで区別する
 |`test/test-fmp7.scm` |`sxmml.backend.fmp7` |FMP7 のパート割当、反復構造検査・最適化、LFO 到達状態解析
 |`test/test-fmp7-source.scm` |`sxmml.backend.fmp7-source` |FMP7 の CP932・CRLF 出力、採番、LFO・エンベロープ・PCM 参照検査、値エラー、メタデータ・定義・本文の生成。FMC7 によるコンパイルや演奏は範囲外
 |`test/test-mucom88.scm` |`sxmml.backend.mucom88` |MUCOM88 の既定トラック・一括改名・パート選択、16 段入れ子上限とハードウェア LFO 除外フィルタ付き最適化、曲全体発振器速度算出、FM `yTL`・移調・リズム 7 値音量・ソフト／ハードウェア LFO 状態解析、FM 音色採番（1～32）・メタデータ・値域検査
@@ -52,7 +52,7 @@
 |`test/test-nsdlib.scm` |なし |反復と曲末ループを経る NSD.Lib の LFO 有効状態・再開先解析（`sxmml.backend.nsdlib-source` 経由）
 |`test/test-nsdlib-source.scm` |なし |NSD.Lib のトラック割当、UTF-8 出力、採番、DPCM 割当表、値エラー、失敗時の既存ファイル保持。nsc とプレイヤーは範囲外
 |`test/test-sxlc.scm` |なし |CLI の引数・`-m`・`-l`・`-o`・`-O`・`-j`・`-D`・`-c`・`-w`（`wslpath` なし環境での条件付き検査含む）・診断・終了値・出力先決定
-|`test/test-integration.scm` |なし |pmd-source・pmd-binary・fmp7・mucom88 の読み込み・生成・出力失敗および反復回数 0 における終了値・診断・既存ファイル保持
+|`test/test-integration.scm` |なし |pmd-source・pmd-binary・fmp7・mucom88 の読み込み・生成・出力失敗、反復回数 0 における終了値・診断・既存ファイル保持、および PMD・MUCOM88 両対応ハードウェア LFO ソースの統合変換
 |`tools/test-measure-optimize.scm` |なし |計測ツールの既定設定・出力列・オブジェクト数集計・`E`/`W` 指定・失敗表示・後始末・使用法エラー
 |===
 

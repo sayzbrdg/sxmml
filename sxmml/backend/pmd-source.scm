@@ -47,11 +47,13 @@
 (define-class <sxmml-pmd-track-environment> ()
   ([octave :init-keyword :octave :init-value 255]
    [mode :init-keyword :mode :init-value 0]
+   [source :init-keyword :source :init-value #f]
    [voice-output :init-keyword :voice-output :init-value #f]
    [volume-output :init-keyword :volume-output :init-value #f]
    [volume-change-output :init-keyword :volume-change-output :init-value #f]
    [tempo-output :init-keyword :tempo-output :init-value #f]
    [lfo-output :init-keyword :lfo-output :init-value #f]
+   [hardware-osc-output :init-keyword :hardware-osc-output :init-value #f]
    [envelope-output :init-keyword :envelope-output :init-value #f]))
 
 ;;;
@@ -66,14 +68,15 @@
 (define (sxmml-pmd-source-output env)
   (%pmd-source-output env #f))
 
-(define (%track-output env track lis part length-output voice-proc! vol-set-proc! vol-change-proc!)
+(define (%track-output env track lis part source length-output voice-proc! vol-set-proc! vol-change-proc!)
   (let1 mode (sxmml-output-track-most-frequent-ticks track)
     (unless (null? lis)
-      (let1 state (make <sxmml-pmd-track-environment> :mode (or mode 0)
+      (let1 state (make <sxmml-pmd-track-environment> :mode (or mode 0) :source source
                        :voice-output voice-proc! :volume-output vol-set-proc!
                        :volume-change-output vol-change-proc!
                        :tempo-output (cut %pmd-tempo-output env <>)
                        :lfo-output (cut %pmd-lfo-output env <>)
+                       :hardware-osc-output (cut %pmd-hardware-osc-output env source <>)
                        :envelope-output (cut %pmd-envelope-output env <>))
         (format #t "~a " part)
         (when mode (length-output mode))
@@ -81,20 +84,26 @@
         (display "\r\n\r\n")))))
 
 (define (%fm-track-output env track lis part length-output voice-proc)
-  (%track-output env track lis part length-output voice-proc %pmd-fm-volume-output %pmd-fm-volume-change-output))
+  (%track-output env track lis part 'opn length-output voice-proc %pmd-fm-volume-output %pmd-fm-volume-change-output))
 
 (define (%ssg-track-output env track lis part length-output)
-  (%track-output env track lis part length-output %pmd-ssg-voice-output %pmd-ssg-volume-output %pmd-ssg-volume-change-output))
+  (%track-output env track lis part 'ssg length-output %pmd-ssg-voice-output %pmd-ssg-volume-output %pmd-ssg-volume-change-output))
 
 (define (%pcm-track-output env track lis part length-output source)
-  (%track-output env track lis part length-output (cut %pmd-pcm-voice-output env <> source) %pmd-pcm-volume-output %pmd-pcm-volume-change-output))
+  (%track-output env track lis part source length-output (cut %pmd-pcm-voice-output env <> source) %pmd-pcm-volume-output %pmd-pcm-volume-change-output))
 
 (define (%pmd-track-output! state lis)
   (let loop ([rest lis] [loop-seen? #f] [depth 0])
     (unless (null? rest)
-      (receive (next-loop-seen? next-depth)
-          (%pmd-ir-output! state (car rest) loop-seen? depth)
-        (loop (cdr rest) next-loop-seen? next-depth)))))
+      (if (and (is-a? (car rest) <sxmml-pmd-hardware-lfo>)
+               (pair? (cdr rest))
+               (is-a? (cadr rest) <sxmml-pmd-hardware-lfo-delay>))
+        (begin
+          (%pmd-hardware-lfo-output state (car rest) (cadr rest))
+          (loop (cddr rest) loop-seen? depth))
+        (receive (next-loop-seen? next-depth)
+            (%pmd-ir-output! state (car rest) loop-seen? depth)
+          (loop (cdr rest) next-loop-seen? next-depth))))))
 
 (define (%pmd-ir-output! state obj loop-seen? depth)
   (cond [(is-a? obj <sxmml-mml-rest>)
@@ -144,6 +153,15 @@
          (values #t depth)]
         [(is-a? obj <sxmml-mml-transpose>)
          (%pmd-transpose-output obj)
+         (values loop-seen? depth)]
+        [(is-a? obj <sxmml-mml-hardware-lfo>)
+         ((slot-ref state 'hardware-osc-output) obj)
+         (values loop-seen? depth)]
+        [(is-a? obj <sxmml-pmd-hardware-lfo>)
+         (%pmd-hardware-lfo-output state obj #f)
+         (values loop-seen? depth)]
+        [(is-a? obj <sxmml-pmd-hardware-lfo-delay>)
+         (%pmd-hardware-lfo-delay-output state obj)
          (values loop-seen? depth)]
         [(is-a? obj <sxmml-mml-lfo-switch>)
          (%pmd-lfo-switch-output obj)
@@ -205,6 +223,10 @@
           [(is-a? obj <sxmml-rhythm-pan>)
            (%pmd-rhythm-pan-output obj)
            depth]
+          [(or (is-a? obj <sxmml-mml-hardware-lfo>)
+               (is-a? obj <sxmml-pmd-hardware-lfo>)
+               (is-a? obj <sxmml-pmd-hardware-lfo-delay>))
+           (error <sxmml-value-error> "hardware LFO is only supported on FM (opn) tracks (got rhythm)")]
           [else depth]))
   (define (loop rest loop-seen? depth)
     (cond [(null? rest)
@@ -464,6 +486,35 @@
       (when (eq? channel 'B)
         (display "B"))
     (format #t "~d" (if switch 1 0))))
+
+(define (%pmd-check-fm-source source)
+  (unless (eq? source 'opn)
+    (errorf <sxmml-value-error> "hardware LFO is only supported on FM (opn) tracks (got ~a)" source)))
+
+(define (%pmd-hardware-osc-output env source obj)
+  (%pmd-check-fm-source source)
+  (let1 lfo (hash-table-get (slot-ref env 'lfo) (slot-ref obj 'value) #f)
+    (unless lfo
+      (errorf <sxmml-reference-error> "undefined LFO: ~a" (slot-ref obj 'value)))
+    (match-let1 (enable speed) (sxmml-pmd-hardware-osc-values lfo)
+      (if (= enable 1)
+        (format #t "#1,~d" speed)
+        (display "#0")))))
+
+(define (%pmd-hardware-lfo-output state obj delay-obj)
+  (%pmd-check-fm-source (slot-ref state 'source))
+  (match (slot-ref obj 'value)
+    [(pms . ams)
+     (let ([p (%pmd-value-check "hardware LFO PMS" pms 0 7)]
+           [a (%pmd-value-check "hardware LFO AMS" ams 0 3)])
+       (if delay-obj
+         (format #t "H~d,~d,~d" p a (%pmd-value-check "hardware LFO delay" (slot-ref delay-obj 'value) 0 255))
+         (format #t "H~d,~d" p a)))]
+    [other (errorf <sxmml-value-error> "invalid hardware LFO value: ~s" other)]))
+
+(define (%pmd-hardware-lfo-delay-output state obj)
+  (%pmd-check-fm-source (slot-ref state 'source))
+  (format #t "#D~d" (%pmd-value-check "hardware LFO delay" (slot-ref obj 'value) 0 255)))
 
 (define (%pmd-envelope-output env obj)
   (let1 envelope (hash-table-get (slot-ref env 'envelope) (slot-ref obj 'value) #f)

@@ -4,7 +4,7 @@
 
 - MUCOM88 バックエンドのリズムダンプ出力（`y$10,$<80+mask> `）の末尾に空白を付け、直後のリズム発音 `c` 等が 16 進リテラルの一部として吸収される不具合を修正した（#230）。
 
-- ハードウェア LFO に対応した（MUCOM88 バックエンド先行、PMD バックエンド対応は #229）。音源共有の発振器設定コマンド `H数値` / `H{名前}`（新 IR `<sxmml-mml-hardware-lfo>`、定義種別 `opna-osc`）とパート別感度適用 `M{名前 hardware}` / `Mt{hardware}` / `Mf{hardware}`（定義種別 `hardware`）の 2 層モデルを導入し、MUCOM88 の FM トラックで `y$22,$<08|speed>`・`y$22,$00` および統合 `H<speed>,<pms>,<ams>` の出力、他トラックからの単一 `speed` 自動補完、ソフトウェア LFO との併用に対応する。PMD・FMP7・NSD.Lib では現時点で `<sxmml-mml-hardware-lfo>` を値エラーで拒否する（#223）。
+- ハードウェア LFO に対応した（MUCOM88・PMD4・PMD3 の FM トラック）。音源共有の発振器設定コマンド `H数値` / `H{名前}`（新 IR `<sxmml-mml-hardware-lfo>`、定義種別 `opna-osc`）とパート別感度適用 `M{名前 hardware}` / `Mt{hardware}` / `Mf{hardware}`（定義種別 `hardware`、2 値 `(pms ams)`、PMD4 では 3 値 `(pms ams delay)` も可）の 2 層モデルを導入し、ソフトウェア LFO との併用に対応する。MUCOM88 では `y$22,$<08|speed>`・`y$22,$00` および統合 `H<speed>,<pms>,<ams>` の出力と他トラックからの単一 `speed` 自動補完に対応し、PMD では `pmd-source` で `#1,<speed>`・`#0`・`H<pms>,<ams>[,<delay>]`・`#D<delay>`、`pmd-binary` で `0xE0`・`0xE1`・`0xE4` を出力する（`pmd3-binary` は 3 値の `hardware` を値エラーで拒否し、FMP7・NSD.Lib では `<sxmml-mml-hardware-lfo>` を値エラーで拒否する）（#223）。
 
 - OPN・OPM の FM 音色パラメータ（オペレータごとの振幅変調有効ビット、0～1）の項目名表記を、エラーメッセージ・ドキュメントともに `AMS` から `AM` へ統一した（#224）。
 

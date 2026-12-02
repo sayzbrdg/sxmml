@@ -5,7 +5,7 @@ PMD 向けのソース生成（xref:pmd-source.adoc[`sxmml.backend.pmd-source`]�
 
 現在の登録環境を変更するのは `sxmml-pmd-setup!` だけです。その他の手続きは明示された出力環境や定義表を受け取り、入力を変更しません（FM 音色の採番状態 `<sxmml-pmd-fm-voices>` は出力 1 回ごとに生成して更新します）。
 
-実装は link:../../sxmml/backend/pmd.scm[pmd.scm] にあります。このモジュールは 15 手続きと 2 クラスを定義し、14 手続きと 2 クラスを公開します。呼び出せない規則表（`%pmd-parts`・`%pmd-lfo-types`・`%pmd-lfo-ranges`・`%pmd-lfo-evolution-ranges`・`%pmd-envelope-types`・`%pmd-envelope-ranges`）は索引の掲載対象外です。
+実装は link:../../sxmml/backend/pmd.scm[pmd.scm] にあります。このモジュールは 20 手続きと 4 クラスを定義し、16 手続きと 4 クラスを公開します。`sxmml-ir-setting-key`・`sxmml-ir-state-key` のメソッドは手続き件数へ重複計上しません。呼び出せない規則表（`%pmd-parts`・`%pmd-lfo-types`・`%pmd-lfo-ranges`・`%pmd-lfo-evolution-ranges`・`%pmd-hardware-osc-types`・`%pmd-hardware-osc-ranges`・`%pmd-hardware-lfo-types`・`%pmd-hardware-lfo-ranges`・`%pmd-envelope-types`・`%pmd-envelope-ranges`）は索引の掲載対象外です。
 
 == 初期設定とトラック選択
 
@@ -47,10 +47,36 @@ PMD の `MD`・`MDB` コマンド（種類が `evolution` の LFO 参照）を�
 * `value`（`:value`、`<sxmml-mml>` から継承）: 参照する LFO 定義の ID（シンボル）。
 * `channel`（`:channel`、初期値 `#f`）: LFO チャンネル（`#f`・`A`・`B` 等）。
 
-[[ref-pmd-sxmml-pmd-ir-prepare]]
-=== `(sxmml-pmd-ir-prepare ir env)`
+[[ref-pmd-class-sxmml-pmd-hardware-lfo]]
+=== `<sxmml-pmd-hardware-lfo>`
 
-IR 列 `ir` に `<sxmml-mml-hardware-lfo>` が含まれる場合は、PMD バックエンド未対応として `<sxmml-value-error>` を送出します。そのうえで、`<sxmml-mml-lfo>` で `env` の `lfo` 表に種類 `evolution` として登録されている要素を `<sxmml-pmd-lfo-evolution>` へ置き換えた列を返します。未定義 ID やその他の種類の LFO はそのまま残します。対象がなければ `ir` をそのまま返し、入力を変更しません。
+PMD の `H` コマンド（ハードウェア LFO のパート別 PMS・AMS 設定）を表す IR クラスです。`<sxmml-mml-track-setting>` を継承し、`sxmml-ir-setting-key` と `sxmml-ir-state-key` に `'pmd-hardware-lfo` を登録することで、共通最適化器の Pass 1・Pass 2 で独立して整理されます。
+
+* `value`（`:value`、`<sxmml-mml>` から継承）: `(pms . ams)` の対（`pms` は 0～7、`ams` は 0～3）。
+
+[[ref-pmd-class-sxmml-pmd-hardware-lfo-delay]]
+=== `<sxmml-pmd-hardware-lfo-delay>`
+
+PMD の `#D` コマンド（ハードウェア LFO のパート別ディレイ設定）を表す IR クラスです。`<sxmml-mml-track-setting>` を継承し、`sxmml-ir-setting-key` と `sxmml-ir-state-key` に `'pmd-hardware-lfo-delay` を登録することで、`<sxmml-pmd-hardware-lfo>` とは別キーで Pass 1・Pass 2 に参加します。
+
+* `value`（`:value`、`<sxmml-mml>` から継承）: ディレイ値（0～255 の整数）。
+* `id`（`:id`、初期値 `#f`）: 元の LFO 定義 ID（`pmd3-binary` で 3 値定義を拒否する際の診断に使用します）。
+
+[[ref-pmd-sxmml-pmd-ir-prepare]]
+=== `(sxmml-pmd-ir-prepare ir env :optional (source #f))`
+
+PMD 向けの IR 前処理を行います。`source` が `#f` 以外で `'opn` 以外のトラックにハードウェア LFO 関連 IR（`<sxmml-mml-hardware-lfo>` または `channel` が `'hardware` の LFO コマンド）が含まれる場合は `<sxmml-value-error>` を送出します。
+
+次に、`channel` が `'hardware` の LFO コマンドが含まれる場合は `%pmd-resolve-hardware-lfo` で `<sxmml-pmd-hardware-lfo>`・`<sxmml-pmd-hardware-lfo-delay>` へ解決し、続いて残る `<sxmml-mml-lfo>` で `env` の `lfo` 表に種類 `evolution` として登録されている要素を `<sxmml-pmd-lfo-evolution>` へ置き換えた列を返します。未定義の通常 LFO ID やその他の種類の LFO はそのまま残します。対象がなければ `ir` をそのまま返し、入力を変更しません。
+
+[[ref-pmd-internal-pmd-hardware-part-command-p]]`(%pmd-hardware-part-command? obj)`::
+`obj` が `<sxmml-mml-lfo-command>` かつ `channel` スロットが `'hardware` のとき真を返します。
+
+[[ref-pmd-internal-pmd-hardware-lfo-command-p]]`(%pmd-hardware-lfo-command? obj)`::
+`obj` が `<sxmml-mml-hardware-lfo>`・`<sxmml-pmd-hardware-lfo>`・`<sxmml-pmd-hardware-lfo-delay>` のいずれか、または `%pmd-hardware-part-command?` を満たすとき真を返します。
+
+[[ref-pmd-internal-pmd-resolve-hardware-lfo]]`(%pmd-resolve-hardware-lfo ir lfos)`::
+`channel` が `'hardware` の `<sxmml-mml-lfo>`・`<sxmml-mml-lfo-switch>` を、反復（`[`・`:`・`]`）とループ（`L`）を跨ぐ不動点到達状態解析（初期状態は有効 `#t`・定義未選択 `#f`）によって `<sxmml-pmd-hardware-lfo>`・`<sxmml-pmd-hardware-lfo-delay>` へ解決します。直後のスイッチと対になる設定は統合し、`Mf{hardware}` 中の単独 `M` は定義の選択のみ更新して出力を抑止します。未定義 ID は `<sxmml-reference-error>`、未設定での単独 `Mt{hardware}` や反復・`L` を跨いで有効／無効または復帰先定義が曖昧になる場合は `<sxmml-value-error>` を送出します。
 
 [[ref-pmd-sxmml-pmd-ir-optimize]]
 === `(sxmml-pmd-ir-optimize ir level :optional (track-name #f))`
@@ -67,7 +93,7 @@ IR 列 `ir` に `<sxmml-mml-hardware-lfo>` が含まれる場合は、PMD バッ
 [[ref-pmd-sxmml-pmd-for-each-track-ir]]
 === `(sxmml-pmd-for-each-track-ir emit tracks env)`
 
-選択済みのトラック列 `tracks` と出力環境 `env` を使い、各トラックの IR へ `sxmml-pmd-ir-prepare` を適用してから、固定パート（`A`～`J`・`L`）、PPZ8 パート（`a`～`h`）の順に、各トラックの最適化済み IR 列を `(emit index part source track ir)` へ渡します。トラックが `#f` の位置には空リストを渡します。
+選択済みのトラック列 `tracks` と出力環境 `env` を使い、各トラックの IR へ `(sxmml-pmd-ir-prepare ir env source)` を適用してから、固定パート（`A`～`J`・`L`）、PPZ8 パート（`a`～`h`）の順に、各トラックの最適化済み IR 列を `(emit index part source track ir)` へ渡します。トラックが `#f` の位置には空リストを渡します。
 
 `env` の `optimize` が `9` の場合は、非空トラックを `sxmml-run-compression-jobs` で `jobs` の上限に従って並列実行し、各トラック内で 2 候補を処理します。`optimize` が `3` 以上（`9` を除く）かつ `jobs > 1` かつ非空トラックが 2 本以上の場合は、各トラックへ `sxmml-ir-optimize` を適用した後に `sxmml-ir-compress-repeats-batch` で並列に反復圧縮します。それ以外の場合は逐次で `sxmml-pmd-ir-optimize` を呼びます。
 
@@ -104,6 +130,16 @@ IR 列 `ir` に `<sxmml-mml-hardware-lfo>` が含まれる場合は、PMD バッ
 * `default`・`triangle`: 値の数は 4 個で、範囲は順に 0～255、0～255、−128～127、0～255 の正確な整数です。
 * `evolution`: 値の数は 1・2・3 個で、範囲は順に 0～255、−128～127、0～127 の正確な整数です。1 値の場合は入力を変更せず、2 値目に `0` を補った 2 要素のリストを返します。
 
+[[ref-pmd-sxmml-pmd-hardware-osc-values]]
+=== `(sxmml-pmd-hardware-osc-values lfo)`
+
+`<sxmml-lfo>` オブジェクト `lfo` が PMD のハードウェア LFO 発振器定義（種類 `opna-osc`、2 値：順に 0～1、0～7 の正確な整数）として妥当かを検査し、値のリストを返します。
+
+[[ref-pmd-sxmml-pmd-hardware-lfo-values]]
+=== `(sxmml-pmd-hardware-lfo-values lfo)`
+
+`<sxmml-lfo>` オブジェクト `lfo` が PMD のハードウェア LFO パート感度定義（種類 `hardware`、2 値または 3 値：順に 0～7、0～3、0～255 の正確な整数）として妥当かを検査し、値のリストを返します。
+
 [[ref-pmd-sxmml-pmd-envelope-values]]
 === `(sxmml-pmd-envelope-values envelope)`
 
@@ -114,7 +150,7 @@ IR 列 `ir` に `<sxmml-mml-hardware-lfo>` が含まれる場合は、PMD バッ
 * 6 値: 0～31、0～31、0～31、0～15、0～15、0～15
 
 [[ref-pmd-internal-pmd-definition-values]]`(%pmd-definition-values kind obj types ranges expected)`::
-`sxmml-pmd-lfo-values` と `sxmml-pmd-envelope-values` の共通検査手続きです。`obj` の `type` が `types` に含まれるか、値の個数が `ranges` にあるか、各値が正確な整数で対応する範囲内にあるかを順に検査し、違反があれば `<sxmml-value-error>` を送出します。入力を変更せず `value` リストを返します。
+`sxmml-pmd-lfo-values`・`sxmml-pmd-hardware-osc-values`・`sxmml-pmd-hardware-lfo-values`・`sxmml-pmd-envelope-values` の共通検査手続きです。`obj` の `type` が `types` に含まれるか、値の個数が `ranges` にあるか、各値が正確な整数で対応する範囲内にあるかを順に検査し、違反があれば `<sxmml-value-error>` を送出します。入力を変更せず `value` リストを返します。
 
 == FM 音色の採番
 

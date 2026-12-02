@@ -115,6 +115,42 @@
               (test* #"~(cadddr case)の失敗は既存ファイルとディレクトリの内容を変えない"
                      '(1 #t)
                      (list (car result) (equal? before (snapshot dir)))))))
+        ;; PMD（pmd / pmd-binary / pmd3 / pmd3-binary）と MUCOM88 の
+        ;; 両対応ハードウェア LFO ソースを同一入力から変換できる (#223)
+        (let* ([dir (work-file "hlfo-compat")]
+               [source (build-path dir "hlfo.sxl")]
+               [out-pmd (build-path dir "out.mml")]
+               [out-pmd3 (build-path dir "out3.mml")]
+               [out-bin (build-path dir "out.m")]
+               [out-bin3 (build-path dir "out3.m")]
+               [out-muc (build-path dir "out.muc")])
+          (make-directory* dir)
+          (with-output-to-file source
+            (^[]
+              (display "(define-lfo osc opna-osc '(1 5))\n")
+              (display "(define-lfo off opna-osc '(0 0))\n")
+              (display "(define-lfo vib hardware '(3 2))\n")
+              (display "(mml A \"H{osc} M{vib hardware} c8 Mf{hardware} d8 Mt{hardware} e8 H{off} f8\")\n")
+              (display "(mml B \"M{vib hardware} c8 Mf{hardware} d8\")\n")))
+          (let ([r-pmd  (run-sxlc source "-m" "pmd" "-o" out-pmd)]
+                [r-pmd3 (run-sxlc source "-m" "pmd3" "-o" out-pmd3)]
+                [r-bin  (run-sxlc source "-m" "pmd-binary" "-o" out-bin)]
+                [r-bin3 (run-sxlc source "-m" "pmd3-binary" "-o" out-bin3)]
+                [r-muc  (run-sxlc source "-m" "mucom88" "-o" out-muc)])
+            (test* "PMD・MUCOM88 両対応ハードウェア LFO ソースを全 5 モードで変換できる"
+                   '(0 0 0 0 0 #t #t #t #t #t)
+                   (list (car r-pmd)
+                         (car r-pmd3)
+                         (car r-bin)
+                         (car r-bin3)
+                         (car r-muc)
+                         (boolean (#/#1,5H3,2o4cH0,0dH3,2e#0f/ (file->string out-pmd)))
+                         (boolean (#/#1,5H3,2o4cH0,0dH3,2e#0f/ (file->string out-pmd3)))
+                         (> (u8vector-length (file->bytevector out-bin)) 0)
+                         (> (u8vector-length (file->bytevector out-bin3)) 0)
+                         (let ([muc (file->string out-muc)])
+                           (and (boolean (#/H5,3,2o4cH5,0,0dH5,3,2ey\$22,\$00 f/ muc))
+                                (boolean (#/B .*H5,3,2o4cH5,0,0d/ muc))))))))
       )
     (remove-directory* workdir)))
 

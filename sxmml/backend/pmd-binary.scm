@@ -59,6 +59,7 @@
   ([work :init-keyword :work]
    [buffer :init-keyword :buffer]
    [base-offset :init-keyword :base-offset]
+   [source :init-keyword :source :init-value #f]
    [voice-set! :init-keyword :voice-set!]
    [volume-set! :init-keyword :volume-set!]
    [volume-change-set! :init-keyword :volume-change-set!]))
@@ -156,29 +157,29 @@
 
 
 (define (%fm-track-u8vector-set! work index hoffset lis start)
-  (%pmd-track-u8vector-set! work index hoffset lis
+  (%pmd-track-u8vector-set! work index hoffset lis 'opn
                             (cut %pmd-fm-voice-set! work <> <> <>)
                             %pmd-fm-volume-set!
                             %pmd-fm-volume-change-set! start))
 
 (define (%ssg-track-u8vector-set! work index hoffset lis start)
-  (%pmd-track-u8vector-set! work index hoffset lis
+  (%pmd-track-u8vector-set! work index hoffset lis 'ssg
                             %pmd-ssg-voice-set!
                             %pmd-ssg-volume-set!
                             %pmd-ssg-volume-change-set! start))
 
 (define (%pcm-track-u8vector-set! work index hoffset lis source start)
-  (%pmd-track-u8vector-set! work index hoffset lis
+  (%pmd-track-u8vector-set! work index hoffset lis source
                             (cut %pmd-pcm-voice-set! (slot-ref work 'environment) <> <> <> source)
                             %pmd-pcm-volume-set!
                             %pmd-pcm-volume-change-set! start))
 
-(define (%pmd-track-u8vector-set! work index hoffset lis voiceproc volproc volcproc start)
+(define (%pmd-track-u8vector-set! work index hoffset lis source voiceproc volproc volcproc start)
   (define u8vec (vector-ref (slot-ref work 'track) index))
   (define overall-offset (slot-ref work 'offset))
   (define context
     (make <sxmml-pmd-binary-track-environment>
-      :work work :buffer u8vec :base-offset overall-offset
+      :work work :buffer u8vec :base-offset overall-offset :source source
       :voice-set! voiceproc :volume-set! volproc :volume-change-set! volcproc))
   (let loop ([rest lis] [track-offset start] [loop-seen? #f] [repeat-stack ()])
     (%size-check (+ overall-offset track-offset))
@@ -232,6 +233,12 @@
            (values (%pmd-loop-set! u8vec track-offset obj) #t repeat-stack)]
           [(is-a? obj <sxmml-mml-transpose>)
            (values (%pmd-transpose-set! u8vec track-offset obj) loop-seen? repeat-stack)]
+          [(is-a? obj <sxmml-mml-hardware-lfo>)
+           (values (%pmd-hardware-osc-set! work (slot-ref context 'source) u8vec track-offset obj) loop-seen? repeat-stack)]
+          [(is-a? obj <sxmml-pmd-hardware-lfo>)
+           (values (%pmd-hardware-lfo-set! (slot-ref context 'source) u8vec track-offset obj) loop-seen? repeat-stack)]
+          [(is-a? obj <sxmml-pmd-hardware-lfo-delay>)
+           (values (%pmd-hardware-lfo-delay-set! work (slot-ref context 'source) u8vec track-offset obj) loop-seen? repeat-stack)]
           [(is-a? obj <sxmml-mml-lfo-switch>)
            (values (%pmd-lfo-switch-set! work u8vec track-offset obj) loop-seen? repeat-stack)]
           [(or (is-a? obj <sxmml-mml-lfo>) (is-a? obj <sxmml-pmd-lfo-evolution>))
@@ -295,6 +302,10 @@
            (values (%pmd-rhythm-volume-change-set! u8vec offset obj) repeat-stack)]
           [(is-a? obj <sxmml-rhythm-pan>)
            (values (%pmd-rhythm-pan-set! u8vec offset obj) repeat-stack)]
+          [(or (is-a? obj <sxmml-mml-hardware-lfo>)
+               (is-a? obj <sxmml-pmd-hardware-lfo>)
+               (is-a? obj <sxmml-pmd-hardware-lfo-delay>))
+           (%pmd-check-fm-source 'rhythm)]
           [else (values offset repeat-stack)]))
   (define (finish! offset)
     ;; パターンの終わりの ff の次（パターンがなければ先頭）から、PMD4 の末尾の 12 バイトを書く
@@ -582,6 +593,46 @@
         (errorf <sxmml-value-error> "invalid LFO channel: ~a" channel))
     (u8vector-set! u8vec offset (if (or (eq? channel #f) (eq? channel 'A)) #xf1 #xbe))
     (u8vector-set! u8vec (+ offset 1) (if switch 1 0))
+    (+ offset 2)))
+
+(define (%pmd-check-fm-source source)
+  (unless (eq? source 'opn)
+    (errorf <sxmml-value-error> "hardware LFO is only supported on FM (opn) tracks (got ~a)" source)))
+
+(define (%pmd-hardware-osc-set! work source u8vec offset obj)
+  (%pmd-check-fm-source source)
+  (let1 lfo (hash-table-get (slot-ref (slot-ref work 'environment) 'lfo) (slot-ref obj 'value) #f)
+    (unless lfo
+      (errorf <sxmml-reference-error> "undefined LFO: ~a" (slot-ref obj 'value)))
+    (match-let1 (enable speed) (sxmml-pmd-hardware-osc-values lfo)
+      (u8vector-set! u8vec offset #xe0)
+      (u8vector-set! u8vec (+ offset 1) (if (= enable 1) (logior #x08 speed) 0))
+      (+ offset 2))))
+
+(define (%pmd-hardware-lfo-set! source u8vec offset obj)
+  (%pmd-check-fm-source source)
+  (match (slot-ref obj 'value)
+    [(pms . ams)
+     (unless (and (exact-integer? pms) (<= 0 pms 7))
+       (errorf <sxmml-value-error> "invalid hardware LFO PMS: ~s (expected an integer from 0 to 7)" pms))
+     (unless (and (exact-integer? ams) (<= 0 ams 3))
+       (errorf <sxmml-value-error> "invalid hardware LFO AMS: ~s (expected an integer from 0 to 3)" ams))
+     (u8vector-set! u8vec offset #xe1)
+     (u8vector-set! u8vec (+ offset 1) (logior (ash ams 4) pms))
+     (+ offset 2)]
+    [other (errorf <sxmml-value-error> "invalid hardware LFO value: ~s" other)]))
+
+(define (%pmd-hardware-lfo-delay-set! work source u8vec offset obj)
+  (%pmd-check-fm-source source)
+  (when (eq? (slot-ref work 'mode) 'fc88)
+    (errorf <sxmml-value-error>
+            "unsupported hardware LFO values in PMD3: ~a has 3 values (expected 2)"
+            (or (slot-ref obj 'id) 'hardware)))
+  (let1 delay (slot-ref obj 'value)
+    (unless (and (exact-integer? delay) (<= 0 delay 255))
+      (errorf <sxmml-value-error> "invalid hardware LFO delay: ~s (expected an integer from 0 to 255)" delay))
+    (u8vector-set! u8vec offset #xe4)
+    (u8vector-set! u8vec (+ offset 1) delay)
     (+ offset 2)))
 
 (define (%pmd-envelope-set! work u8vec offset obj)
