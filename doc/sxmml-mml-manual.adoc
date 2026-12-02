@@ -248,6 +248,7 @@ SSG と PCM の `E` は、`default` が 6 値、`extended` が 13 値です。�
 
 有限反復は 1～255 回で、1 回なら実行される部分だけを出力します。入れ子の内側は nsc の既定モードで展開されます。`L` は有限反復の外に各トラック最大 1 個です。sxmml の最適化レベルによらず整列済みの命令を使用します。
 
+[[mucom88-mode]]
 == MUCOM88 モード
 
 Open MUCOM88 v1.7 準拠の `.muc`（CP932・CRLF）を生成します。既定トラック構成は PMD 互換（A～F: FM、G～I: SSG、J: ADPCM、L: リズム）で、出力時に MUCOM88 パート（A～C・H～J、D～F、K、G）へ対応付けます。`sxmml-mucom88-tracks-rename-native!` を使うと、各トラック名を MUCOM88 のパート名へ一括改名して記述できます。

@@ -534,6 +534,15 @@
 
   (with-mucom-env
    (^[]
+     (mml A "c8")
+     (mml G "H{nonfm_only} d8")
+     (let* ([out (make-sxmml-output-environment (sxmml-environment) :output #f :optimize 0)]
+            [tracks (sxmml-mucom88-tracks-select out)])
+       (test* "opnにHがなく非opnトラックにHがあっても無視して#fを返す" #f
+              (sxmml-mucom88-default-osc-speed out tracks)))))
+
+  (with-mucom-env
+   (^[]
      (define-lfo osc5 opna-osc '(1 5))
      (define-lfo osc3 opna-osc '(1 3))
      ;; 未最適化 IR 上で同一時刻に並んだ H{osc5} H{osc3} でも 2 種類として ambiguous を返す
@@ -700,6 +709,21 @@
     (test* "同時刻の@・v(yTL)・p・Hのフラッシュ順が固定されている"
            '(<sxmml-mml-voice> <sxmml-mml-pan> hw-osc ytl <sxmml-mml-note>)
            (map (^[n] (if (pair? n) (car n) (class-name (class-of n))))
-                (prepare "@{v1} v100 p3 H{osc5} c8")))))
+                (prepare "@{v1} v100 p3 H{osc5} c8")))
+    (let1 nodes (prepare "[H{osc5} c8]2")
+      (test* "ハードウェアLFO状態が変化する有限反復は自動展開される"
+             '(#f ((hw-osc 1 5) (hw-osc 1 5)))
+             (list (boolean (any (^[n] (and (pair? n) (eq? (car n) 'repeat))) nodes))
+                   (hw-nodes nodes))))
+    (test* "数値IDのH0とM{1 hardware}をエンドツーエンドで解決する"
+           '((hw-lfo 5 3 2))
+           (with-mucom-env
+            (^[]
+              (define-lfo 0 opna-osc '(1 5))
+              (define-lfo 1 hardware '(3 2))
+              (mml A "H0 M{1 hardware} c8")
+              (let* ([out (make-sxmml-output-environment (sxmml-environment) :output #f :optimize 0)]
+                     [track (hash-table-get (slot-ref out 'track) 'A)])
+                (hw-nodes (sxmml-mucom88-track-prepare out track 'opn (slot-ref track 'ir) #f))))))))
 
 (test-end :exit-on-failure #t)
