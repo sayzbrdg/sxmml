@@ -832,11 +832,11 @@
     value)
   (define (operator->register opform openum)
     (match opform
-      [(ar dr sr rr sl tl ks ml dt dt2 seg ams)
+      [(ar dr sr rr sl tl ks ml dt dt2 seg am)
        (list (logior (ash (check dt 'DT 7 openum) 4) (check ml 'ML 15 openum))
              (check tl 'TL 127 openum)
              (logior (ash (check ks 'KS 3 openum) 6) (check ar 'AR 31 openum))
-             (logior (ash (check ams 'AMS 1 openum) 7) (check dr 'DR 31 openum))
+             (logior (ash (check am 'AM 1 openum) 7) (check dr 'DR 31 openum))
              (check sr 'SR 31 openum)
              (logior (ash (check sl 'SL 15 openum) 4) (check rr 'RR 15 openum)))]))
   (match form

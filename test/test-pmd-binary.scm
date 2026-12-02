@@ -224,7 +224,7 @@
         (let ([upper '(31 31 31 15 15 127 3 15 7 3 15 1)]
               [ranges '((AL 0 7) (FB 1 7) (AR 0 31) (DR 1 31) (SR 2 31)
                         (RR 3 15) (SL 4 15) (TL 5 127) (KS 6 3) (ML 7 15)
-                        (DT 8 7) (AMS 11 1))])
+                        (DT 8 7) (AM 11 1))])
           (dolist [r ranges]
             (let* ([field (car r)] [index (cadr r)] [high (caddr r)]
                    [common? (memq field '(AL FB))])

@@ -713,7 +713,7 @@
                                            (map (^[i v] (if (= i index) value v)) (iota 12) upper))))
                     case))
            '(("AL" -1 8 7) ("AR" 0 32 31) ("RR" 3 16 15) ("TL" 5 128 127)
-             ("KS" 6 4 3) ("DT" 8 8 7) ("AMS" 11 2 1)))
+             ("KS" 6 4 3) ("DT" 8 8 7) ("AM" 11 2 1)))
           (test* "手作り音色の負のDTは出力時に正規化せず拒否する"
                  (range-message "FM voice DT" -1 0 7)
                  (voice-result "raw-negative-dt" '(0 0) '(0 0 0 0 0 0 0 0 -1 0 0 0)))
