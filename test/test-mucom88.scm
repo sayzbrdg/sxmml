@@ -715,9 +715,9 @@
              '(#t ((hw-osc 1 5)))
              (list (boolean (any (^[n] (and (pair? n) (eq? (car n) 'repeat))) nodes))
                    (hw-nodes nodes))))
-    (let1 nodes (prepare "[H{osc5} M{vib1 hardware} c8 d8]3")
-      (test* "反復先頭でH{osc}とM{vib hardware}を設定する有限反復は不動点比較で維持される"
-             '(#t ((hw-lfo 5 3 2)))
+    (let1 nodes (prepare "[H{osc5} M{vib1 hardware} c8 d8]3 Mf{hardware} e8 Mt{hardware} f8")
+      (test* "反復先頭でH{osc}とM{vib hardware}を設定する有限反復は不動点比較で維持され出口状態を引き継ぐ"
+             '(#t ((hw-lfo 5 3 2) (hw-lfo 5 0 0) (hw-lfo 5 3 2)))
              (list (boolean (any (^[n] (and (pair? n) (eq? (car n) 'repeat))) nodes))
                    (hw-nodes nodes))))
     (let1 nodes (prepare "H{osc5} [M{vib1 hardware} c8 H{osc3} d8]2")
@@ -793,6 +793,13 @@
     (test* "反復先頭で絶対移調K2を設定する反復は維持され出口移調を引き継ぐ"
            '(#t (50 52 50))
            (list (has-repeat? nodes) (note-values nodes))))
+  (let1 nodes (prepare-track (^[] #f) 'G 'ssg "[K2 /{c d}8]2")
+    (test* "移調付きポルタメントを含む反復もnode-equal?の値比較で不動点維持される"
+           '(#t (50 . 52))
+           (list (has-repeat? nodes)
+                 (slot-ref (find (cut is-a? <> <sxmml-mml-portamento>)
+                                 (list-ref (find (^[n] (and (pair? n) (eq? (car n) 'repeat))) nodes) 2))
+                           'value))))
   (let1 nodes (prepare-track (^[] #f) 'G 'ssg "[K*1]2 c8")
     (test* "空出力でも終了状態が不動点でない反復は維持せず展開して移調を引き継ぐ"
            '(#f (50))
@@ -834,6 +841,10 @@
   (let1 nodes (prepare-track (^[] #f) 'G 'ssg "[r8 : K*1]3 c8")
     (test* "脱出節付きn=3反復でback状態が収束しない場合は展開され最終移調を引き継ぐ"
            '(#f (50))
+           (list (has-repeat? nodes) (note-values nodes))))
+  (let1 nodes (prepare-track (^[] #f) 'G 'ssg "[r8 : d8 K2]3 c8")
+    (test* "脱出節付きn=3反復でfrontと終了状態が一致してもback出力が異なれば展開される"
+           '(#f (50 52 50))
            (list (has-repeat? nodes) (note-values nodes))))
 
   ;; 入れ子反復と複数楽器リズムの L
