@@ -2,6 +2,8 @@
 
 ## 未リリース
 
+- MUCOM88 バックエンドの有限反復維持判定を 1 周目・2 周目の出力および終了状態の不動点比較へ改善した。入口で未設定だった FM 音色・音量（`yTL`）・移調・リズム音量・ハードウェア LFO を反復先頭で絶対設定する反復（脱出節付き `n = 2`・`n >= 3` を含む）が不要に展開されず維持されるようになり、あわせて `node-equal?` が `<sxmml-rhythm-emit>` の楽器差を無視する潜在不具合を修正した（#229）。
+
 - MUCOM88 バックエンドのリズムダンプ出力（`y$10,$<80+mask> `）の末尾に空白を付け、直後のリズム発音 `c` 等が 16 進リテラルの一部として吸収される不具合を修正した（#230）。
 
 - ハードウェア LFO に対応した（MUCOM88・PMD4・PMD3 の FM トラック）。音源共有の発振器設定コマンド `H数値` / `H{名前}`（新 IR `<sxmml-mml-hardware-lfo>`、定義種別 `opna-osc`）とパート別感度適用 `M{名前 hardware}` / `Mt{hardware}` / `Mf{hardware}`（定義種別 `hardware`、2 値 `(pms ams)`、PMD4 では 3 値 `(pms ams delay)` も可）の 2 層モデルを導入し、ソフトウェア LFO との併用に対応する。MUCOM88 では `y$22,$<08|speed>`・`y$22,$00` および統合 `H<speed>,<pms>,<ams>` の出力と他トラックからの単一 `speed` 自動補完に対応し、PMD では `pmd-source` で `#1,<speed>`・`#0`・`H<pms>,<ams>[,<delay>]`・`#D<delay>`、`pmd-binary` で `0xE0`・`0xE1`・`0xE4` を出力する（`pmd3-binary` は 3 値の `hardware` を値エラーで拒否し、FMP7・NSD.Lib では `<sxmml-mml-hardware-lfo>` を値エラーで拒否する）（#223）。
