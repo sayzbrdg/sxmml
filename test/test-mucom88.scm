@@ -711,8 +711,23 @@
            (map (^[n] (if (pair? n) (car n) (class-name (class-of n))))
                 (prepare "@{v1} v100 p3 H{osc5} c8")))
     (let1 nodes (prepare "[H{osc5} c8]2")
-      (test* "ハードウェアLFO状態が変化する有限反復は自動展開される"
-             '(#f ((hw-osc 1 5) (hw-osc 1 5)))
+      (test* "反復先頭でH{osc5}を設定する有限反復は不動点比較で維持される"
+             '(#t ((hw-osc 1 5)))
+             (list (boolean (any (^[n] (and (pair? n) (eq? (car n) 'repeat))) nodes))
+                   (hw-nodes nodes))))
+    (let1 nodes (prepare "[H{osc5} M{vib1 hardware} c8 d8]3 Mf{hardware} e8 Mt{hardware} f8")
+      (test* "反復先頭でH{osc}とM{vib hardware}を設定する有限反復は不動点比較で維持され出口状態を引き継ぐ"
+             '(#t ((hw-lfo 5 3 2) (hw-lfo 5 0 0) (hw-lfo 5 3 2)))
+             (list (boolean (any (^[n] (and (pair? n) (eq? (car n) 'repeat))) nodes))
+                   (hw-nodes nodes))))
+    (let1 nodes (prepare "H{osc5} [M{vib1 hardware} c8 H{osc3} d8]2")
+      (test* "周回ごとにspeedが変わるハードウェアLFO有限反復は自動展開される"
+             '(#f ((hw-osc 1 5) (hw-lfo 5 3 2) (hw-osc 1 3) (hw-lfo 3 3 2) (hw-osc 1 3)))
+             (list (boolean (any (^[n] (and (pair? n) (eq? (car n) 'repeat))) nodes))
+                   (hw-nodes nodes))))
+    (let1 nodes (prepare "H{osc5} [M{vib1 hardware} c8 Mf{hardware} d8]2")
+      (test* "周回ごとにhw-enabled?が変わるハードウェアLFO有限反復は自動展開される"
+             '(#f ((hw-osc 1 5) (hw-lfo 5 3 2) (hw-lfo 5 0 0) (hw-lfo 5 0 0)))
              (list (boolean (any (^[n] (and (pair? n) (eq? (car n) 'repeat))) nodes))
                    (hw-nodes nodes))))
     (test* "数値IDのH0とM{1 hardware}をエンドツーエンドで解決する"
@@ -725,5 +740,123 @@
               (let* ([out (make-sxmml-output-environment (sxmml-environment) :output #f :optimize 0)]
                      [track (hash-table-get (slot-ref out 'track) 'A)])
                 (hw-nodes (sxmml-mucom88-track-prepare out track 'opn (slot-ref track 'ir) #f))))))))
+
+;; 10. 有限反復の不動点維持判定（#229）
+(let ()
+  (define (prepare-track setup track-name source phrase)
+    (with-mucom-env
+     (^[]
+       (setup)
+       (if (eq? source 'rhythm)
+         (eval `(rhythm ,track-name ,phrase) (current-module))
+         (eval `(mml ,track-name ,phrase) (current-module)))
+       (let* ([out (make-sxmml-output-environment (sxmml-environment) :output #f :optimize 0)]
+              [track (hash-table-get (slot-ref out 'track) track-name)])
+         (sxmml-mucom88-track-prepare out track source (slot-ref track 'ir))))))
+  (define (op tl) (list 31 10 0 7 1 tl 0 1 0))
+  (define (fm-setup)
+    (sxmml-opn-voice-set! 'al0 '(0 0) (op 10) (op 20) (op 30) (op 15)))
+  (define (has-repeat? nodes)
+    (boolean (any (^[n] (and (pair? n) (eq? (car n) 'repeat))) nodes)))
+  (define (ytls nodes)
+    (append-map (match-lambda
+                  [('ytl . pairs) (list pairs)]
+                  [('repeat _ front _ back _) (append (ytls front) (ytls back))]
+                  [_ '()])
+                nodes))
+  (define (note-values nodes)
+    (append-map (^[n]
+                  (cond [(and (pair? n) (eq? (car n) 'repeat))
+                         (append (note-values (list-ref n 2)) (note-values (list-ref n 4)))]
+                        [(eq? (class-of n) <sxmml-mml-note>) (list (slot-ref n 'value))]
+                        [else '()]))
+                nodes))
+  (define (rvols nodes)
+    (append-map (match-lambda
+                  [('rhythm-volume . vals) (list vals)]
+                  [('repeat _ front _ back _) (append (rvols front) (rvols back))]
+                  [_ '()])
+                nodes))
+
+  ;; FM yTL
+  (let1 nodes (prepare-track fm-setup 'A 'opn "[@{al0} v100 c8 d8]3 (e8")
+    (test* "未設定入口からFM @とvを絶対設定する反復は維持され出口音量を引き継ぐ"
+           '(#t (((4 . 42)) ((4 . 46))))
+           (list (has-repeat? nodes) (ytls nodes))))
+  (let1 nodes (prepare-track fm-setup 'A 'opn "[@{al0} c8 v100]2")
+    (test* "1周目と2周目でyTL位置が異なる反復は展開される"
+           '(#f (((4 . 42)) ((4 . 42))))
+           (list (has-repeat? nodes) (ytls nodes))))
+
+  ;; 移調 K
+  (let1 nodes (prepare-track (^[] #f) 'G 'ssg "[K2 c8 d8]3 c8")
+    (test* "反復先頭で絶対移調K2を設定する反復は維持され出口移調を引き継ぐ"
+           '(#t (50 52 50))
+           (list (has-repeat? nodes) (note-values nodes))))
+  (let1 nodes (prepare-track (^[] #f) 'G 'ssg "[K2 /{c d}8]2")
+    (test* "移調付きポルタメントを含む反復もnode-equal?の値比較で不動点維持される"
+           '(#t (50 . 52))
+           (list (has-repeat? nodes)
+                 (slot-ref (find (cut is-a? <> <sxmml-mml-portamento>)
+                                 (list-ref (find (^[n] (and (pair? n) (eq? (car n) 'repeat))) nodes) 2))
+                           'value))))
+  (let1 nodes (prepare-track (^[] #f) 'G 'ssg "[K*1]2 c8")
+    (test* "空出力でも終了状態が不動点でない反復は維持せず展開して移調を引き継ぐ"
+           '(#f (50))
+           (list (has-repeat? nodes) (note-values nodes))))
+
+  ;; リズム音量
+  (let1 nodes (prepare-track (^[] #f) 'L 'rhythm "[V50 @b8]3 vs10 @s8")
+    (test* "単一絶対指定のリズム音量反復は維持され出口状態を引き継ぐ"
+           '(#t ((50 0 0 0 0 0 0) (50 0 10 0 0 0 0)))
+           (list (has-repeat? nodes) (rvols nodes))))
+  (let1 nodes (prepare-track (^[] #f) 'L 'rhythm "[V50 vb20 @b8]3")
+    (test* "1周目と2周目で出力が異なる複数リズム音量反復は展開される"
+           '(#f ((50 0 0 0 0 0 0) (50 20 0 0 0 0 0)
+                 (50 20 0 0 0 0 0) (50 20 0 0 0 0 0)
+                 (50 20 0 0 0 0 0) (50 20 0 0 0 0 0)))
+           (list (has-repeat? nodes) (rvols nodes))))
+  (let1 nodes (prepare-track (^[] #f) 'L 'rhythm "[)b1 @b8]3")
+    (test* "相対リズム音量変更の反復は展開される"
+           '(#f ((0 1 0 0 0 0 0) (0 2 0 0 0 0 0) (0 3 0 0 0 0 0)))
+           (list (has-repeat? nodes) (rvols nodes))))
+
+  ;; 脱出節付き反復（n = 2 と n >= 3）
+  (let1 nodes (prepare-track (^[] #f) 'G 'ssg "[r8 : K2 d8]2 c8")
+    (test* "脱出節付きn=2反復はfront一致で維持されmid2(K2)を後続へ引き継ぐ"
+           '(#t (52 50))
+           (list (has-repeat? nodes) (note-values nodes))))
+  (let1 nodes (prepare-track fm-setup 'A 'opn "@{al0} v20 [c8 : v*-20 d8]2 v*30 e8")
+    (test* "脱出節付きn=2反復は未到達の2回目backを評価せず偽エラーを防ぎmid2(v0)を引き継ぐ"
+           '(#t (((4 . 122)) ((4 . 127)) ((4 . 112))))
+           (list (has-repeat? nodes) (ytls nodes))))
+  (let1 nodes (prepare-track (^[] #f) 'G 'ssg "[r8 : K2]3 c8")
+    (test* "脱出節付きn=3反復は不動点維持されmid2(K2)を後続へ引き継ぐ"
+           '(#t (50))
+           (list (has-repeat? nodes) (note-values nodes))))
+  (let1 nodes (prepare-track (^[] #f) 'G 'ssg "K5 [K0 c8 : K2 d8]3 e8")
+    (test* "入口状態と異なる脱出節付きn=3反復も不動点維持されmid2(K0)を引き継ぐ"
+           '(#t (48 52 52))
+           (list (has-repeat? nodes) (note-values nodes))))
+  (let1 nodes (prepare-track (^[] #f) 'G 'ssg "[r8 : K*1]3 c8")
+    (test* "脱出節付きn=3反復でback状態が収束しない場合は展開され最終移調を引き継ぐ"
+           '(#f (50))
+           (list (has-repeat? nodes) (note-values nodes))))
+  (let1 nodes (prepare-track (^[] #f) 'G 'ssg "[r8 : d8 K2]3 c8")
+    (test* "脱出節付きn=3反復でfrontと終了状態が一致してもback出力が異なれば展開される"
+           '(#f (50 52 50))
+           (list (has-repeat? nodes) (note-values nodes))))
+
+  ;; 入れ子反復と複数楽器リズムの L
+  (let1 nodes (prepare-track fm-setup 'A 'opn "[[@{al0} v100 c8]2]2")
+    (test* "入れ子反復でも外側・内側ともに不動点維持される"
+           '(#t #t (((4 . 42))))
+           (list (has-repeat? nodes)
+                 (has-repeat? (list-ref (find (^[n] (and (pair? n) (eq? (car n) 'repeat))) nodes) 2))
+                 (ytls nodes))))
+  (let1 nodes (prepare-track (^[] #f) 'L 'rhythm "L [V50 @b8]2 @s8")
+    (test* "リズムL内の不動点反復と複数楽器が正しく維持される"
+           '(#t ((50 0 0 0 0 0 0)))
+           (list (has-repeat? nodes) (rvols nodes)))))
 
 (test-end :exit-on-failure #t)

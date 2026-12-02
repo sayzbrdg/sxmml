@@ -720,21 +720,49 @@
           (resolve-seq front state)
           (receive (front-out mid-state) (resolve-seq/flush front state)
             (receive (back-out after-one) (resolve-seq/flush back mid-state)
-              (if (equal? state after-one)
-                ;; 1周前後で状態が不変なら反復構造を維持する。
-                ;; 脱出がある場合の出口状態は最終回のfront終了状態(mid-state)。
+              (define (keep exit-state)
                 (values (list (list 'repeat start front-out escape back-out end))
-                        (if escape mid-state after-one))
-                ;; 周回で状態が変わる有限反復は展開して確定値を出力する。
+                        exit-state))
+              (define (expand)
+                ;; 周回で出力または終了状態が収束しない有限反復は展開して確定値を出力する。
                 (let loop ([k (- n 1)] [st state] [rev '()])
                   (receive (f-out f-st) (resolve-seq front st)
                     (let1 rev1 (fold cons rev f-out)
                       (if (zero? k)
                         (values (reverse! rev1) f-st)
                         (receive (b-out b-st) (resolve-seq back f-st)
-                          (loop (- k 1) b-st (fold cons rev1 b-out))))))))))))))
+                          (loop (- k 1) b-st (fold cons rev1 b-out))))))))
+              (cond
+               [(equal? state after-one)
+                ;; 高速パス: 1周前後で状態が不変なら2周目を評価せず反復構造を維持する。
+                ;; 脱出がある場合の出口状態は最終回のfront終了状態(mid-state)。
+                (keep (if escape mid-state after-one))]
+               [(not escape)
+                ;; 脱出なし: 2周目の出力と終了状態が1周目と一致する不動点なら維持する。
+                (receive (front-out2 after-two) (resolve-seq/flush front after-one)
+                  (if (and (nodes-equal? front-out front-out2)
+                           (equal? after-one after-two))
+                    (keep after-one)
+                    (expand)))]
+               [(= n 2)
+                ;; 脱出あり・2回反復: 2周目はfrontのみで脱出するため未到達のbackは評価せず、
+                ;; frontの出力一致のみで維持し、出口状態は2周目front終了状態(mid-state2)とする。
+                (receive (front-out2 mid-state2) (resolve-seq/flush front after-one)
+                  (if (nodes-equal? front-out front-out2)
+                    (keep mid-state2)
+                    (expand)))]
+               [else
+                ;; 脱出あり・3回以上: 2周目のfront/back双方の出力と終了状態が1周目と一致する不動点なら
+                ;; 維持し、最終回のfront終了状態(mid-state2)を出口状態とする。
+                (receive (front-out2 mid-state2) (resolve-seq/flush front after-one)
+                  (receive (back-out2 after-two) (resolve-seq/flush back mid-state2)
+                    (if (and (nodes-equal? front-out front-out2)
+                             (nodes-equal? back-out back-out2)
+                             (equal? after-one after-two))
+                      (keep mid-state2)
+                      (expand))))])))))))
 
-  ;; 出力ノード同士の等価性比較（Lの3巡一致検査用）
+  ;; 出力ノード同士の等価性比較（Lの3巡一致検査・有限反復の不動点比較用）
   (define (node-equal? a b)
     (cond [(and (pair? a) (pair? b))
            (and (eq? (car a) (car b))
@@ -747,9 +775,9 @@
                         (nodes-equal? (list-ref a 4) (list-ref b 4)))]
                   [(ytl rhythm-volume hw-osc hw-lfo) (equal? (cdr a) (cdr b))]
                   [else (equal? a b)]))]
-          [(and (is-a? a <sxmml-mml-timed>) (is-a? b <sxmml-mml-timed>))
-           (and (eq? (class-of a) (class-of b))
-                (equal? (slot-ref a 'value) (slot-ref b 'value))
+          [(and (or (is-a? a <sxmml-mml-note>) (is-a? a <sxmml-mml-portamento>))
+                (eq? (class-of a) (class-of b)))
+           (and (equal? (slot-ref a 'value) (slot-ref b 'value))
                 (equal? (slot-ref a 'ticks) (slot-ref b 'ticks)))]
           [else (eq? a b)]))
 

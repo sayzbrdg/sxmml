@@ -307,7 +307,38 @@
                      (list (has par
                                 "A C96 %12 @1H5,3,2yTL,4,10o4cH5,3,2def\r\n"
                                 "H C96 %12 @1H5,3,2yTL,4,10o4eH5,3,2fga\r\n")
-                           par))))))
+                           par)))))
+
+        ;; 有限反復の不動点維持判定（#229）
+        (receive (text _)
+            (render
+             (^[]
+               (sxmml-opn-voice-set! 'v1 '(0 0) (op 10) (op 10) (op 10) (op 10))
+               (define-lfo osc5 opna-osc '(1 5))
+               (define-lfo vib hardware '(3 2))
+               (mml A "[@{v1} v127 o4c8 d8]3")
+               (mml B "[H{osc5} M{vib hardware} o4c8 d8]3")
+               (mml G "[K2 o4c8 d8]3 c8")
+               (mml H "[r8 : K2 o4d8]2 c8")
+               (rhythm L "[V50 @b8]3"))
+             :optimize 0)
+          (test* "不動点条件を満たす有限反復がMUCOM88ソースで[... ]Nのまま出力される" #t
+                 (has text
+                      "A C96 %12 [@1yTL,4,10o4cd]3\r\n"
+                      "B C96 %12 [H5,3,2o4cd]3\r\n"
+                      "D C96 %12 [o4de]3o4d\r\n"
+                      "E C96 %12 [r/o4e]2o4d\r\n"
+                      "G C96 %12 [v50,0,0,0,0,0,0@1c]3\r\n")))
+        (receive (text _)
+            (render
+             (^[]
+               (sxmml-opn-voice-set! 'v1 '(0 0) (op 10) (op 10) (op 10) (op 10))
+               (define-lfo osc5 opna-osc '(1 5))
+               (define-lfo vib hardware '(3 2))
+               (mml A "H{osc5} M{vib hardware} o4c8 d8 e8 f8 H{osc5} M{vib hardware} o4c8 d8 e8 f8"))
+             :optimize 3)
+          (test* "-O 3で反復圧縮されたハードウェアLFO列が不動点維持で展開されず出力される" #t
+                 (has text "A C96 %12 [H5,3,2o4cdef]2\r\n"))))
     (remove-directory* dir)))
 
 (test-end :exit-on-failure #t)
