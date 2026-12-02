@@ -172,8 +172,8 @@
 
 (define (sxmml-mucom88-ir-prepare ir)
   (%repeat-sequence ir)
-  (if (any (cut is-a? <> <sxmml-mml-lfo>) ir)
-    (map (^[obj] (if (is-a? obj <sxmml-mml-lfo>) (%canonical-lfo obj) obj)) ir)
+  (if (any (cut is-a? <> <sxmml-mml-lfo-command>) ir)
+    (map (^[obj] (if (is-a? obj <sxmml-mml-lfo-command>) (%canonical-lfo obj) obj)) ir)
     ir))
 
 (define (%with-track-context track thunk)
@@ -446,7 +446,7 @@
            [((? exact-integer? a) . (? exact-integer? b))
             (make <sxmml-mml-portamento> :value (cons (+ a delta) (+ b delta)) :ticks (slot-ref obj 'ticks))]
            [other (errorf <sxmml-value-error> "invalid portamento: ~s" other)])]
-        [(eq? (class-of obj) <sxmml-mml-note>)
+        [(is-a? obj <sxmml-mml-note>)
          (let1 v (slot-ref obj 'value)
            (unless (exact-integer? v)
              (errorf <sxmml-value-error> "invalid note value: ~s" v))
@@ -514,7 +514,7 @@
               [(is-a? node <sxmml-mml-transpose-change>)
                (let1 d (%bounded "relative transpose" (slot-ref node 'value) -128 127)
                  (values '() (list voice vol (+ tr d) dirty?)))]
-              [(is-a? node <sxmml-mml-note>)
+              [(is-a? node <sxmml-mml-timed>)
                (receive (pre st1) (flush-ytl state)
                  (let1 shifted (%note-shift node tr)
                    (values (if (null? pre) (list shifted) (append! pre (list shifted))) st1)))]
@@ -529,7 +529,7 @@
               [(is-a? node <sxmml-mml-transpose-change>)
                (let1 d (%bounded "relative transpose" (slot-ref node 'value) -128 127)
                  (values '() (list (+ tr d))))]
-              [(is-a? node <sxmml-mml-note>)
+              [(is-a? node <sxmml-mml-timed>)
                (values (list (%note-shift node tr)) state)]
               [else (values (list node) state)]))]
      [(eq? source 'rhythm)
@@ -589,7 +589,7 @@
                         (nodes-equal? (list-ref a 4) (list-ref b 4)))]
                   [(ytl rhythm-volume) (equal? (cdr a) (cdr b))]
                   [else (equal? a b)]))]
-          [(and (is-a? a <sxmml-mml-note>) (is-a? b <sxmml-mml-note>))
+          [(and (is-a? a <sxmml-mml-timed>) (is-a? b <sxmml-mml-timed>))
            (and (eq? (class-of a) (class-of b))
                 (equal? (slot-ref a 'value) (slot-ref b 'value))
                 (equal? (slot-ref a 'ticks) (slot-ref b 'ticks)))]
@@ -624,6 +624,6 @@
      (let* ([normalized (sxmml-mucom88-ir-prepare ir)]
             [resolved (%state-resolve env source (%repeat-sequence normalized))])
        (if (and (memq source '(opn ssg pcm))
-                (any (cut is-a? <> <sxmml-mml-lfo>) normalized))
+                (any (cut is-a? <> <sxmml-mml-lfo-command>) normalized))
          (%lfo-annotate resolved)
          resolved)))))

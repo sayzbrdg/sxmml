@@ -183,7 +183,7 @@
     (cond [(is-a? obj <sxmml-mml-rest>)
            (%pmd-rest-output state obj)
            depth]
-          [(is-a? obj <sxmml-rhythm-emit>)
+          [(or (is-a? obj <sxmml-rhythm-emit>) (is-a? obj <sxmml-rhythm-dump>))
            (%pmd-rhythm-emit-output state obj)
            depth]
           [(is-a? obj <sxmml-mml-repeat-start>)
@@ -571,14 +571,15 @@
 
 ;; Rhythm operator
 (define (%pmd-rhythm-emit-output state obj)
-  (let* ([b (if (slot-ref obj 'bass) (if (slot-ref obj 'value) "\\b" "\\bp") "")]
-         [s (if (slot-ref obj 'snare) (if (slot-ref obj 'value) "\\s" "\\sp") "")]
-         [t (if (slot-ref obj 'tom) (if (slot-ref obj 'value) "\\t" "\\tp") "")]
-         [c (if (slot-ref obj 'cymbal) (if (slot-ref obj 'value) "\\c" "\\cp") "")]
-         [h (if (slot-ref obj 'hihat) (if (slot-ref obj 'value) "\\h" "\\hp") "")]
-         [i (if (slot-ref obj 'rimshot) (if (slot-ref obj 'value) "\\i" "\\ip") "")])
+  (let* ([on? (and (is-a? obj <sxmml-rhythm-emit>) (slot-ref obj 'value))]
+         [b (if (slot-ref obj 'bass) (if on? "\\b" "\\bp") "")]
+         [s (if (slot-ref obj 'snare) (if on? "\\s" "\\sp") "")]
+         [t (if (slot-ref obj 'tom) (if on? "\\t" "\\tp") "")]
+         [c (if (slot-ref obj 'cymbal) (if on? "\\c" "\\cp") "")]
+         [h (if (slot-ref obj 'hihat) (if on? "\\h" "\\hp") "")]
+         [i (if (slot-ref obj 'rimshot) (if on? "\\i" "\\ip") "")])
     (format #t "~a~a~a~a~a~a" b s t c h i)
-    (when (slot-ref obj 'value)
+    (when on?
       (%pmd-rest-output state (make <sxmml-mml-rest> :value #f :ticks (slot-ref obj 'ticks))))))
 
 (define (%pmd-rhythm-volume-output obj)

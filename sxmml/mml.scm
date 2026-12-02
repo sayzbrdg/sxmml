@@ -302,7 +302,7 @@
   ($let ([types $rhythm-type]
          [$space])
         (let ([args (%rhythm-types->initargs types #t)])
-          ($return (apply make <sxmml-rhythm-emit> :value #f args)))))
+          ($return (apply make <sxmml-rhythm-dump> args)))))
 (hash-table-set! *rhythm-command* #\! $rhythm-off)
 (define $rhythm-rest
   ($let ([ticks $duration])

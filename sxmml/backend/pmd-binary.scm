@@ -278,7 +278,7 @@
   (define (set-ir! obj offset repeat-stack)
     (cond [(is-a? obj <sxmml-mml-rest>)
            (values (%pmd-rest-set! work u8vec offset obj) repeat-stack)]
-          [(is-a? obj <sxmml-rhythm-emit>)
+          [(or (is-a? obj <sxmml-rhythm-emit>) (is-a? obj <sxmml-rhythm-dump>))
            (values (%pmd-rhythm-emit-set! work u8vec offset obj) repeat-stack)]
           [(is-a? obj <sxmml-mml-repeat-start>)
            (values (%pmd-repeat-start-set! u8vec offset obj)
@@ -708,7 +708,8 @@
 
 ;; Rhythm operator
 (define (%pmd-rhythm-emit-set! work u8vec offset obj)
-  (let* ([sw (if (slot-ref obj 'value) 0 128)]
+  (let* ([on? (and (is-a? obj <sxmml-rhythm-emit>) (slot-ref obj 'value))]
+         [sw (if on? 0 128)]
          [b (if (slot-ref obj 'bass) 1 0)]
          [s (if (slot-ref obj 'snare) 2 0)]
          [t (if (slot-ref obj 'tom) 16 0)]
@@ -716,7 +717,7 @@
          [h (if (slot-ref obj 'hihat) 8 0)]
          [i (if (slot-ref obj 'rimshot) 32 0)]
          [cur (%pmd-1byte-set! u8vec offset #xeb (+ sw b s t c h i) 255 1 "rhythm instrument selection")])
-    (if (slot-ref obj 'value)
+    (if on?
       (%pmd-rest-set! work u8vec cur (make <sxmml-mml-rest> :value #f :ticks (slot-ref obj 'ticks)))
       cur)))
 

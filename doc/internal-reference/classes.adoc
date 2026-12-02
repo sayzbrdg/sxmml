@@ -1,9 +1,9 @@
 = `sxmml.classes` のクラスとエラー型
 :toc: left
 
-環境・出力準備・最適化状態・MML オブジェクト・リズムオブジェクト・設定定義・エラーおよび文脈のコンディション型を定義するモジュールです。
+環境・出力準備・MML オブジェクト・リズムオブジェクト・設定定義・エラーおよび文脈のコンディション型を定義するモジュールです。
 
-実装は link:../../sxmml/classes.scm[classes.scm] にあります。このモジュールは通常クラス 46 件とコンディション型 8 件（計 54 クラス）、およびコンディション用の述語 8 件・アクセサ 2 件（計 10 手続き）の合計 64 定義を持ち、`export-all` ですべて公開します。
+実装は link:../../sxmml/classes.scm[classes.scm] にあります。このモジュールは通常クラス 49 件とコンディション型 8 件（計 57 クラス）、およびコンディション用の述語 8 件・アクセサ 2 件（計 10 手続き）の合計 67 定義を持ち、`export-all` ですべて公開します。
 
 スロットの初期化は Gauche 0.9.15 の `define-class`、`:init-keyword`、`:init-value`、`:init-form` に従います。MML 文字列の記法は xref:../sxmml-mml-manual.adoc[MML コマンドマニュアル]を参照してください。
 
@@ -16,7 +16,7 @@
 * `:init-form` で生成するハッシュ表や木はインスタンス作成ごとに新しく作られるため、別インスタンスと共有しません。
 * 不正な初期化引数や未定義スロットへのアクセスは Gauche のオブジェクト操作エラーになります。業務上の値の範囲や妥当性はクラス定義では検査しません。
 
-== 環境と最適化状態のクラス
+== 環境と出力のクラス
 
 [[ref-classes-class-sxmml-mode]]
 === `<sxmml-mode>`
@@ -74,24 +74,6 @@
 * `output`（`:output`, 初期値 `#f`）: 実際の出力先。
 * `track-names`（`:track-names`, 初期値 `()`）: 出力に採用した sxmml トラック名のリスト。
 
-[[ref-classes-class-sxmml-optimize-environment]]
-=== `<sxmml-optimize-environment>`
-
-最適化の第 1 パスで音符間の設定命令を記録するクラスです（親クラスなし、初期化キーワードなし）。
-
-* `inter-objects`（`equal-comparator` の新しい空ハッシュ表）: 鍵は命令クラス（LFO の設定・切替はクラスとチャンネルの対）。
-* `objects-order`（`integer-comparator` の新しい空 tree map）: 出現順を保持するマップ。
-
-[[ref-classes-class-sxmml-optimize-2nd-pass-context]]
-=== `<sxmml-optimize-2nd-pass-context>`
-
-最適化の第 2 パスで既出の設定値と反復深度を追跡するクラスです（親クラスなし、初期化キーワードなし）。
-
-* `voice`・`volume`・`gate-time`・`pan`・`detune`・`envelope` および各 `*-placed`（初期値 `#f`）: 現在値と配置済みフラグ。
-* `lfo`・`lfo-switch`（初期値 `()`）: チャンネルから値への連想リスト。
-* `lfo-placed-channels`・`lfo-switch-placed-channels`（初期値 `()`）: 値を配置したチャンネルのリスト。
-* `repeat-depth`（初期値 `0`）: 現在の反復ネスト深度。
-
 [[ref-classes-class-sxmml-mml-context]]
 === `<sxmml-mml-context>`
 
@@ -112,7 +94,7 @@
 
 == MML オブジェクトのクラス
 
-`<sxmml-mml>` は `value` スロット（`:value`, 初期値未指定）を持ち、`<sxmml-mml-note>` はさらに `ticks` スロット（`:ticks`, 初期値 `#f`）を持ちます。特記しないクラスは親クラスのスロットをそのまま継承します。インスタンスを生成しただけではトラックへ自動登録されません。
+`<sxmml-mml>` は `value` スロット（`:value`, 初期値未指定）を持ち、役割・スコープ別の抽象基底クラス（`<sxmml-mml-timed>`・`<sxmml-mml-control>`・`<sxmml-mml-setting>`・`<sxmml-mml-track-setting>`・`<sxmml-mml-shared-setting>`・`<sxmml-mml-lfo-command>`）を介して各命令クラスへ継承します。`<sxmml-mml-timed>` は `ticks` スロット（`:ticks`, 初期値 `#f`）、`<sxmml-mml-lfo-command>` は `channel` スロット（`:channel`, 初期値 `#f`）を持ちます。特記しないクラスは親クラスのスロットをそのまま継承します。インスタンスを生成しただけではトラックへ自動登録されません。
 
 [[ref-classes-class-sxmml-mml]]`<sxmml-mml>`::
 親なし。MML オブジェクトの基底クラスです。固有スロットは `value`（`:value`, 初期値未指定）です。
@@ -120,99 +102,114 @@
 [[ref-classes-class-sxmml-mml-nop]]`<sxmml-mml-nop>`::
 親は `<sxmml-mml>` です。解析状態だけを変えた位置の占位オブジェクトを表します。
 
+[[ref-classes-class-sxmml-mml-timed]]`<sxmml-mml-timed>`::
+親は `<sxmml-mml>` です。時間を消費するイベントの抽象基底クラスです。固有スロットは `ticks`（`:ticks`, 初期値 `#f`）です。
+
+[[ref-classes-class-sxmml-mml-control]]`<sxmml-mml-control>`::
+親は `<sxmml-mml>` です。時間を消費しない発音・構造制御命令の抽象基底クラスです。
+
+[[ref-classes-class-sxmml-mml-setting]]`<sxmml-mml-setting>`::
+親は `<sxmml-mml>` です。状態を変更する設定命令の抽象基底クラスです。
+
+[[ref-classes-class-sxmml-mml-track-setting]]`<sxmml-mml-track-setting>`::
+親は `<sxmml-mml-setting>` です。トラック（パート）局所の状態を変更する設定命令の抽象基底クラスです。
+
+[[ref-classes-class-sxmml-mml-shared-setting]]`<sxmml-mml-shared-setting>`::
+親は `<sxmml-mml-setting>` です。音源全体または曲全体で共有される状態を変更する設定命令の抽象基底クラスです。最適化器では第 1 パス（局所整理）のみ対象になり、第 2 パス（単一トラック状態追跡）では構造上対象外となります。
+
 [[ref-classes-class-sxmml-mml-note]]`<sxmml-mml-note>`::
-親は `<sxmml-mml>` です。音符を表します。固有スロットは `ticks`（`:ticks`, 初期値 `#f`）です。
+親は `<sxmml-mml-timed>` です。単音の音符を表します。
 
 [[ref-classes-class-sxmml-mml-rest]]`<sxmml-mml-rest>`::
-親は `<sxmml-mml-note>` です。休符を表します。
-
-[[ref-classes-class-sxmml-mml-length]]`<sxmml-mml-length>`::
-親は `<sxmml-mml>` です。音長設定を表します。
-
-[[ref-classes-class-sxmml-mml-octave]]`<sxmml-mml-octave>`::
-親は `<sxmml-mml>` です。オクターブ設定を表します。
-
-[[ref-classes-class-sxmml-mml-volume]]`<sxmml-mml-volume>`::
-親は `<sxmml-mml>` です。音量指定を表します。
-
-[[ref-classes-class-sxmml-mml-volume-change]]`<sxmml-mml-volume-change>`::
-親は `<sxmml-mml>` です。音量の相対変更を表します。
-
-[[ref-classes-class-sxmml-mml-gate-time]]`<sxmml-mml-gate-time>`::
-親は `<sxmml-mml>` です。ゲート時間指定を表します。
-
-[[ref-classes-class-sxmml-mml-tie]]`<sxmml-mml-tie>`::
-親は `<sxmml-mml>` です。タイを表します。
-
-[[ref-classes-class-sxmml-mml-transpose]]`<sxmml-mml-transpose>`::
-親は `<sxmml-mml>` です。移調値指定を表します。
-
-[[ref-classes-class-sxmml-mml-transpose-change]]`<sxmml-mml-transpose-change>`::
-親は `<sxmml-mml>` です。移調値の相対変更を表します。
-
-[[ref-classes-class-sxmml-mml-tempo]]`<sxmml-mml-tempo>`::
-親は `<sxmml-mml>` です。テンポ指定を表します。
-
-[[ref-classes-class-sxmml-mml-tempo-absolute]]`<sxmml-mml-tempo-absolute>`::
-親は `<sxmml-mml>` です。絶対テンポ指定を表します。
-
-[[ref-classes-class-sxmml-mml-detune]]`<sxmml-mml-detune>`::
-親は `<sxmml-mml>` です。デチューン指定を表します。
-
-[[ref-classes-class-sxmml-mml-loop]]`<sxmml-mml-loop>`::
-親は `<sxmml-mml>` です。ループ位置を表します。
-
-[[ref-classes-class-sxmml-mml-repeat-start]]`<sxmml-mml-repeat-start>`::
-親は `<sxmml-mml>` です。反復開始を表します。
-
-[[ref-classes-class-sxmml-mml-repeat-break]]`<sxmml-mml-repeat-break>`::
-親は `<sxmml-mml>` です。反復脱出位置を表します。
-
-[[ref-classes-class-sxmml-mml-repeat-end]]`<sxmml-mml-repeat-end>`::
-親は `<sxmml-mml>` です。反復終了と回数を表します。
-
-[[ref-classes-class-sxmml-mml-voice]]`<sxmml-mml-voice>`::
-親は `<sxmml-mml>` です。音色指定を表します。
-
-[[ref-classes-class-sxmml-mml-pan]]`<sxmml-mml-pan>`::
-親は `<sxmml-mml>` です。パン指定を表します。
-
-[[ref-classes-class-sxmml-mml-lfo]]`<sxmml-mml-lfo>`::
-親は `<sxmml-mml>` です。LFO 指定を表します。固有スロットは `channel`（`:channel`, 初期値 `#f`）です。
-
-[[ref-classes-class-sxmml-mml-lfo-switch]]`<sxmml-mml-lfo-switch>`::
-親は `<sxmml-mml-lfo>` です。LFO の有効化・無効化を表します。
-
-[[ref-classes-class-sxmml-mml-envelope]]`<sxmml-mml-envelope>`::
-親は `<sxmml-mml>` です。エンベロープ指定を表します。
+親は `<sxmml-mml-timed>` です。休符を表します。
 
 [[ref-classes-class-sxmml-mml-portamento]]`<sxmml-mml-portamento>`::
-親は `<sxmml-mml-note>` です。開始音・終了音と長さを持つポルタメントを表します。
+親は `<sxmml-mml-timed>` です。開始音・終了音と長さを持つポルタメントを表します。
 
-[[ref-classes-class-sxmml-mml-noise-frequency]]`<sxmml-mml-noise-frequency>`::
-親は `<sxmml-mml>` です。ノイズ周波数指定を表します。
+[[ref-classes-class-sxmml-mml-tie]]`<sxmml-mml-tie>`::
+親は `<sxmml-mml-control>` です。タイを表します。
+
+[[ref-classes-class-sxmml-mml-loop]]`<sxmml-mml-loop>`::
+親は `<sxmml-mml-control>` です。ループ位置を表します。
+
+[[ref-classes-class-sxmml-mml-repeat-start]]`<sxmml-mml-repeat-start>`::
+親は `<sxmml-mml-control>` です。反復開始を表します。
+
+[[ref-classes-class-sxmml-mml-repeat-break]]`<sxmml-mml-repeat-break>`::
+親は `<sxmml-mml-control>` です。反復脱出位置を表します。
+
+[[ref-classes-class-sxmml-mml-repeat-end]]`<sxmml-mml-repeat-end>`::
+親は `<sxmml-mml-control>` です。反復終了と回数を表します。
+
+[[ref-classes-class-sxmml-mml-volume]]`<sxmml-mml-volume>`::
+親は `<sxmml-mml-track-setting>` です。音量指定を表します。
+
+[[ref-classes-class-sxmml-mml-volume-change]]`<sxmml-mml-volume-change>`::
+親は `<sxmml-mml-track-setting>` です。音量の相対変更を表します。
+
+[[ref-classes-class-sxmml-mml-gate-time]]`<sxmml-mml-gate-time>`::
+親は `<sxmml-mml-track-setting>` です。ゲート時間指定を表します。
+
+[[ref-classes-class-sxmml-mml-transpose]]`<sxmml-mml-transpose>`::
+親は `<sxmml-mml-track-setting>` です。移調値指定を表します。
+
+[[ref-classes-class-sxmml-mml-transpose-change]]`<sxmml-mml-transpose-change>`::
+親は `<sxmml-mml-track-setting>` です。移調値の相対変更を表します。
+
+[[ref-classes-class-sxmml-mml-detune]]`<sxmml-mml-detune>`::
+親は `<sxmml-mml-track-setting>` です。デチューン指定を表します。
+
+[[ref-classes-class-sxmml-mml-voice]]`<sxmml-mml-voice>`::
+親は `<sxmml-mml-track-setting>` です。音色指定を表します。
+
+[[ref-classes-class-sxmml-mml-pan]]`<sxmml-mml-pan>`::
+親は `<sxmml-mml-track-setting>` です。パン指定を表します。
+
+[[ref-classes-class-sxmml-mml-lfo-command]]`<sxmml-mml-lfo-command>`::
+親は `<sxmml-mml-track-setting>` です。LFO の選択・切替に共通する抽象基底クラスです。固有スロットは `channel`（`:channel`, 初期値 `#f`）です。
+
+[[ref-classes-class-sxmml-mml-lfo]]`<sxmml-mml-lfo>`::
+親は `<sxmml-mml-lfo-command>` です。LFO 指定を表します。
+
+[[ref-classes-class-sxmml-mml-lfo-switch]]`<sxmml-mml-lfo-switch>`::
+親は `<sxmml-mml-lfo-command>` です。LFO の有効化・無効化を表します。
+
+[[ref-classes-class-sxmml-mml-envelope]]`<sxmml-mml-envelope>`::
+親は `<sxmml-mml-track-setting>` です。エンベロープ指定を表します。
 
 [[ref-classes-class-sxmml-mml-output-switch]]`<sxmml-mml-output-switch>`::
-親は `<sxmml-mml>` です。出力切り替え指定を表します。
+親は `<sxmml-mml-track-setting>` です。出力切り替え指定を表します。
+
+[[ref-classes-class-sxmml-mml-tempo]]`<sxmml-mml-tempo>`::
+親は `<sxmml-mml-shared-setting>` です。テンポ指定を表します。
+
+[[ref-classes-class-sxmml-mml-tempo-absolute]]`<sxmml-mml-tempo-absolute>`::
+親は `<sxmml-mml-shared-setting>` です。絶対テンポ指定を表します。
+
+[[ref-classes-class-sxmml-mml-noise-frequency]]`<sxmml-mml-noise-frequency>`::
+親は `<sxmml-mml-shared-setting>` です。ノイズ周波数指定を表します。
 
 == リズムオブジェクトのクラス
 
-`<sxmml-rhythm>` 系は、`value` および 6 楽器（`bass`・`snare`・`tom`・`cymbal`・`hihat`・`rimshot`）のスロットを同名の初期化キーワード（既定値 `#f`）で初期化できます。`<sxmml-rhythm-emit>` は `<sxmml-mml-note>` も多重継承するため `ticks` スロットを持ちます。
+`<sxmml-rhythm>` 系は `<sxmml-mml>` を継承し、`value` および 6 楽器（`bass`・`snare`・`tom`・`cymbal`・`hihat`・`rimshot`）のスロットを同名の初期化キーワード（既定値 `#f`）で初期化できます。各具象クラスは役割に応じて `<sxmml-mml-timed>`・`<sxmml-mml-control>`・`<sxmml-mml-track-setting>` を多重継承します。
 
 [[ref-classes-class-sxmml-rhythm]]`<sxmml-rhythm>`::
-親なし。楽器別リズム値の基底クラスです。固有スロットは `value`・`bass`・`snare`・`tom`・`cymbal`・`hihat`・`rimshot`（すべて `:同名`, 初期値 `#f`）です。
+親は `<sxmml-mml>` です。楽器別リズム値の基底クラスです。固有スロットは `value`・`bass`・`snare`・`tom`・`cymbal`・`hihat`・`rimshot`（すべて `:同名`, 初期値 `#f`）です。
 
 [[ref-classes-class-sxmml-rhythm-emit]]`<sxmml-rhythm-emit>`::
-親は `<sxmml-rhythm>` と `<sxmml-mml-note>` です。発音または停止を表すイベントを表します。
+親は `<sxmml-rhythm>` と `<sxmml-mml-timed>` です。時間を消費するリズム発音イベントを表します。
+
+[[ref-classes-class-sxmml-rhythm-dump]]`<sxmml-rhythm-dump>`::
+親は `<sxmml-rhythm>` と `<sxmml-mml-control>` です。時間を消費しないリズム発音停止（ダンプ、`!`）を表します。
 
 [[ref-classes-class-sxmml-rhythm-volume]]`<sxmml-rhythm-volume>`::
-親は `<sxmml-rhythm>` です。リズム音量指定を表します。
+親は `<sxmml-rhythm>` と `<sxmml-mml-track-setting>` です。リズム音量指定を表します。
 
 [[ref-classes-class-sxmml-rhythm-volume-change]]`<sxmml-rhythm-volume-change>`::
-親は `<sxmml-rhythm>` です。楽器ごとの音量相対変更を表します。
+親は `<sxmml-rhythm>` と `<sxmml-mml-track-setting>` です。楽器ごとの音量相対変更を表します。
 
 [[ref-classes-class-sxmml-rhythm-pan]]`<sxmml-rhythm-pan>`::
-親は `<sxmml-rhythm>` です。楽器ごとのパン指定を表します。
+親は `<sxmml-rhythm>` と `<sxmml-mml-track-setting>` です。楽器ごとのパン指定を表します。
 
 == 登録する設定値と音色のクラス
 

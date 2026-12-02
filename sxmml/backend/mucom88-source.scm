@@ -182,21 +182,21 @@
                      (put! (format #f "~a{~a%~d~a~a}" pre name1 ticks shift name2)))))))]
           [other (errorf <sxmml-value-error> "invalid portamento: ~s" other)]))
       (define (emit-rhythm-emit obj)
+        (let ([mask (%rhythm-mask obj)]
+              [ticks (%integer "rhythm duration" (slot-ref obj 'ticks) 1 16777215)])
+          (unless (and rhythm-mask (= rhythm-mask mask))
+            (put! (format #f "@~d" mask))
+            (set! rhythm-mask mask))
+          (cond [(> ticks 255)
+                 (put! "c%255")
+                 (emit-rest (- ticks 255))]
+                [else
+                 (put! (string-append "c" (duration-suffix ticks)))])))
+      ;; ダンプ(!)は YM2608 Port 0 レジスタ $10 の bit7=1 (DUMP) を直接書き込む。
+      (define (emit-rhythm-dump obj)
         (let1 mask (%rhythm-mask obj)
-          (if (slot-ref obj 'value)
-            (let1 ticks (%integer "rhythm duration" (slot-ref obj 'ticks) 1 16777215)
-              (unless (and rhythm-mask (= rhythm-mask mask))
-                (put! (format #f "@~d" mask))
-                (set! rhythm-mask mask))
-              (cond [(> ticks 255)
-                     (put! "c%255")
-                     (emit-rest (- ticks 255))]
-                    [else
-                     (put! (string-append "c" (duration-suffix ticks)))]))
-            ;; ダンプ(!)は YM2608 Port 0 レジスタ $10 の bit7=1 (DUMP) を直接書き込む。
-            (begin
-              (%integer "rhythm dump mask" mask 1 63)
-              (put! (format #f "y$10,$~2,'0X" (logior #x80 mask)))))))
+          (%integer "rhythm dump mask" mask 1 63)
+          (put! (format #f "y$10,$~2,'0X" (logior #x80 mask)))))
       (define (emit-relative-volume obj max)
         (let1 d (%integer "relative volume" (slot-ref obj 'value) (- max) max)
           (cond [(zero? d) #f]
@@ -242,11 +242,12 @@
          ;; リズムトラック固有
          [(eq? source 'rhythm)
           (cond [(is-a? node <sxmml-rhythm-emit>) (emit-rhythm-emit node)]
+                [(is-a? node <sxmml-rhythm-dump>) (emit-rhythm-dump node)]
                 [(is-a? node <sxmml-rhythm-pan>) (for-each put! (%rhythm-pan-tokens node))]
                 [else (errorf <sxmml-value-error> "unsupported MUCOM88 rhythm command: ~s" node)])]
          ;; 通常トラック（FM / SSG / ADPCM）
          [(is-a? node <sxmml-mml-portamento>) (emit-portamento node)]
-         [(eq? (class-of node) <sxmml-mml-note>) (emit-note node)]
+         [(is-a? node <sxmml-mml-note>) (emit-note node)]
          [(is-a? node <sxmml-mml-tie>) (put! "&")]
          [(is-a? node <sxmml-mml-gate-time>)
           (put! (format #f "q~d" (%integer "gate time" (slot-ref node 'value) 0 255)))]

@@ -38,7 +38,7 @@ Open MUCOM88 の `linebuf`（512 バイト固定）に収まるよう、現在�
 音高 `n` を 12～107 で検査し、オクターブ（1～8）と音名文字列の 2 値を返します。
 
 [[ref-mucom88-source-internal-rhythm-mask]]`(%rhythm-mask obj)`::
-`<sxmml-rhythm-emit>` の 6 楽器スロットから MUCOM88 の 6bit マスク（BD:+1, SD:+2, CY:+4, HH:+8, TM:+16, RY:+32）を算出します。
+`<sxmml-rhythm-emit>`・`<sxmml-rhythm-dump>` の 6 楽器スロットから MUCOM88 の 6bit マスク（BD:+1, SD:+2, CY:+4, HH:+8, TM:+16, RY:+32）を算出します。
 
 [[ref-mucom88-source-internal-rhythm-pan-tokens]]`(%rhythm-pan-tokens obj)`::
 `<sxmml-rhythm-pan>` の指定済みスロットを楽器順（0:BD～5:RY）に `p<(+ (ash pan 4) inst)>` のトークン列へ変換します。

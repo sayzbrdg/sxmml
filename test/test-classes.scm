@@ -28,4 +28,55 @@
        (filter (cut memq <> (module-exports (find-module 'sxmml.classes)))
                '(<sxmml-form-error> sxmml-form-error? sxmml-form-error-location sxmml-form-error-cause)))
 
+(test* "未使用の旧クラスは公開名に残さない"
+       '()
+       (filter (cut memq <> (module-exports (find-module 'sxmml.classes)))
+               '(<sxmml-mml-length> <sxmml-mml-octave>
+                 <sxmml-optimize-environment> <sxmml-optimize-2nd-pass-context>)))
+
+(test* "時間消費イベントと単音音符の継承関係"
+       '(#t #t #t #t #f #f #f #f #t #t #f)
+       (let ([note (make <sxmml-mml-note> :value 48 :ticks 12)]
+             [rest (make <sxmml-mml-rest> :value #f :ticks 12)]
+             [port (make <sxmml-mml-portamento> :value '(48 . 52) :ticks 12)]
+             [emit (make <sxmml-rhythm-emit> :value #t :bass #t :ticks 12)]
+             [dump (make <sxmml-rhythm-dump> :bass #t)])
+         (list (is-a? note <sxmml-mml-timed>)
+               (is-a? rest <sxmml-mml-timed>)
+               (is-a? port <sxmml-mml-timed>)
+               (is-a? emit <sxmml-mml-timed>)
+               (is-a? rest <sxmml-mml-note>)
+               (is-a? port <sxmml-mml-note>)
+               (is-a? emit <sxmml-mml-note>)
+               (is-a? dump <sxmml-mml-timed>)
+               (is-a? dump <sxmml-mml-control>)
+               (is-a? dump <sxmml-rhythm>)
+               (is-a? dump <sxmml-rhythm-emit>))))
+
+(test* "制御・LFO・設定スコープとリズムの継承関係"
+       '(#t #t #t #t #f #t #t #t #t #t #t #t #t)
+       (let ([tie (make <sxmml-mml-tie>)]
+             [lfo (make <sxmml-mml-lfo> :value 'L1 :channel 'A)]
+             [sw (make <sxmml-mml-lfo-switch> :value #t :channel 'A)]
+             [tempo (make <sxmml-mml-tempo> :value 120)]
+             [tempo-abs (make <sxmml-mml-tempo-absolute> :value 200)]
+             [noise (make <sxmml-mml-noise-frequency> :value 8)]
+             [voice (make <sxmml-mml-voice> :value 'v1)]
+             [rvol (make <sxmml-rhythm-volume> :bass 10)]
+             [rvolc (make <sxmml-rhythm-volume-change> :bass 1)]
+             [rpan (make <sxmml-rhythm-pan> :bass 3)])
+         (list (is-a? tie <sxmml-mml-control>)
+               (is-a? lfo <sxmml-mml-lfo-command>)
+               (is-a? sw <sxmml-mml-lfo-command>)
+               (is-a? lfo <sxmml-mml-track-setting>)
+               (is-a? sw <sxmml-mml-lfo>)
+               (is-a? tempo <sxmml-mml-shared-setting>)
+               (is-a? tempo-abs <sxmml-mml-shared-setting>)
+               (is-a? noise <sxmml-mml-shared-setting>)
+               (is-a? voice <sxmml-mml-track-setting>)
+               (is-a? rvol <sxmml-mml-track-setting>)
+               (is-a? rvolc <sxmml-mml-track-setting>)
+               (is-a? rpan <sxmml-mml-track-setting>)
+               (is-a? rvol <sxmml-mml>))))
+
 (test-end :exit-on-failure #t)

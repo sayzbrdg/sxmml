@@ -635,6 +635,10 @@
         (test* "a rhythm instrument volume within range is output"
                "R0 \\vb31\\br%12"
                (pmd-r0-result "rhythm-volume" '((rhythm L "vb31@b8"))))
+        ;; リズム停止!（<sxmml-rhythm-dump>）は \bp～\ip として出力する
+        (test* "rhythm dump commands are output as \\bp to \\ip"
+               "R0 \\br%12\\bp\\sp\\tp\\cp\\hp\\ip\\sr%12"
+               (pmd-r0-result "rhythm-dump" '((rhythm L "@b8!b!{stchi}@s8"))))
         (for-each
          (^[case]
            (apply (^[name track class accepted rejected kind low high line]

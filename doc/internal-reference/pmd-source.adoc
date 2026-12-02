@@ -185,7 +185,7 @@ LFO スイッチを `*1`／`*0`（チャンネル `B` は `*B1`／`*B0`）で出
 == リズム命令の出力と補助
 
 [[ref-pmd-source-internal-pmd-rhythm-emit-output]]`(%pmd-rhythm-emit-output state obj)`::
-選択された各楽器について、発音（`value` が真）なら `\b`・`\s`・`\t`・`\c`・`\h`・`\i`、停止（偽）なら `\bp`～`\ip` を出力します。発音時は続けて `ticks` 分の休符を `%pmd-rest-output` で出力します。
+`<sxmml-rhythm-emit>` および `<sxmml-rhythm-dump>` を受け付け、選択された各楽器について、発音（`<sxmml-rhythm-emit>` で `value` が真）なら `\b`・`\s`・`\t`・`\c`・`\h`・`\i`、停止（`<sxmml-rhythm-dump>` または `value` が偽）なら `\bp`～`\ip` を出力します。発音時は続けて `ticks` 分の休符を `%pmd-rest-output` で出力します。
 
 [[ref-pmd-source-internal-pmd-rhythm-volume-output]]`(%pmd-rhythm-volume-output obj)`::
 設定済みのスロットについて、全体音量を `\VN`（0～63）、楽器別音量を `\vbN`～`\viN`（各 0～31）で出力します。

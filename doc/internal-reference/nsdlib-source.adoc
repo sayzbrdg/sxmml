@@ -38,9 +38,9 @@ NSD.Lib バックエンドは最適化レベルにかかわらず反復圧縮を
 [[ref-nsd-seq]]
 === `(sxmml-nsdlib-sequence-prepare ir)`
 
-IR 列 `ir` を `%sequence-tree` で反復構造へ変換します。`<sxmml-mml-lfo>` を含まない列は構造化結果をそのまま返します。
+IR 列 `ir` を `%sequence-tree` で反復構造へ変換します。`<sxmml-mml-lfo-command>` を含まない列は構造化結果をそのまま返します。
 
-`<sxmml-mml-lfo>` を含む列は、`L` より前と `L` 以降に分けて `%lfo-region` で LFO の到達状態（初期状態は `(定義なし . 有効)` ＝ `(#f . #t)`）を解析し、各 LFO 操作へ出力動作を注釈した列を返します。
+`<sxmml-mml-lfo-command>` を含む列は、`L` より前と `L` 以降に分けて `%lfo-region` で LFO の到達状態（初期状態は `(定義なし . 有効)` ＝ `(#f . #t)`）を解析し、各 LFO 操作へ出力動作を注釈した列を返します。
 
 [[ref-nsd-tree]]`(%sequence-tree ir)`::
 平坦な IR 列 `ir` の有限反復と `L` の位置を検査し、各反復を `(repeat count front escape? back)` のノードに組んだ木を返します。1 回反復も展開前に区切りと `L` の位置を検査します。

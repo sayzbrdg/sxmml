@@ -79,7 +79,7 @@
                                     (filter (^s (slot-ref o s)) '(bass snare tom cymbal hihat rimshot))
                                     (slot-ref o 'value))
                                   (slot-ref o 'ticks)))
-                        (filter (cut is-a? <> <sxmml-mml-note>) expanded)))))))
+                        (filter (cut is-a? <> <sxmml-mml-timed>) expanded)))))))
 
 ;; 反復の : は一つの反復に一つだけ (#92)
 (let1 compile (^[text] (parameterize ([sxmml-environment (make <sxmml-environment>)])
@@ -135,5 +135,21 @@
            (compile (car case) (cadr case))))
   (test* "正の音長と音長省略を維持する" '(96 96 192 1 24)
          (map (cut compile #f <>) '("c1" "r1" "l1cr" "c%1" "c"))))
+
+(test* "リズム停止!は<sxmml-rhythm-dump>を生成する"
+       '(<sxmml-rhythm-dump> #f #t #t #t #f #f #f #f)
+       (parameterize ([sxmml-environment (make <sxmml-environment>)])
+         (sxmml-mode-select! 'pmd-source)
+         (rhythm L "!{bs}")
+         (let1 obj (car (sxmml-ir-flatten (slot-ref (sxmml-track-get 'L) 'compiled-data)))
+           (list (class-name (class-of obj))
+                 (is-a? obj <sxmml-mml-timed>)
+                 (is-a? obj <sxmml-mml-control>)
+                 (slot-ref obj 'bass)
+                 (slot-ref obj 'snare)
+                 (slot-ref obj 'tom)
+                 (slot-ref obj 'cymbal)
+                 (slot-ref obj 'hihat)
+                 (slot-ref obj 'rimshot)))))
 
 (test-end :exit-on-failure #t)
