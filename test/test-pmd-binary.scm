@@ -830,22 +830,106 @@
                        (list (car result)
                              (and (file-exists? output)
                                   (if (integer? expected) (file-size output) #t))))))))
-        ;; PMD バイナリでもハードウェア LFO（H コマンド・M{id hardware}）を拒否する (#223)
-        (for-each
-         (^[mode]
-           (test* #"~mode でHコマンドを拒否する"
-                  (test-error <sxmml-value-error>)
-                  (make-binary-data #"hwlfo-~mode" mode
-                                    '((define-lfo osc1 opna-osc '(1 5))
-                                      (mml A "H{osc1} c8"))
-                                    0))
-           (test* #"~mode でM{id hardware}を拒否する"
-                  (test-error <sxmml-value-error>)
-                  (make-binary-data #"hwlfo-part-~mode" mode
-                                    '((define-lfo vib hardware '(3 2))
-                                      (mml A "M{vib hardware} c8"))
-                                    0)))
-         '(pmd3-binary pmd4-binary pmd-binary))
+        ;; PMD4 / PMD3 バイナリのハードウェア LFO（MC.EXE / MC33.EXE 生成物との照合）(#223)
+        (dolist [example
+                 '(("base"
+                    ((mml A "o4c%12"))
+                    "00 1a 00 1d 00 1e 00 1f 00 20 00 21 00 22 00 23 00 24 00 25 00 26 00 27 00 33 00 30 0c 80 80 80 80 80 80 80 80 80 80 80 0c 00 00 00 00 00 00 00 3b 00 48 fe 00 ff 00 00 00 00 00 00 35 00 36 00 37 00 38 00 39 00 3a 00 00 00")
+                   ("osc"
+                    ((define-lfo o0 opna-osc '(1 0))
+                     (define-lfo o5 opna-osc '(1 5))
+                     (define-lfo o7 opna-osc '(1 7))
+                     (define-lfo off0 opna-osc '(0 0))
+                     (define-lfo off5 opna-osc '(0 5))
+                     (mml A "H{o0}o4c%12 H{o5}d%12 H{o7}e%12 H{off0}f%12 H{off5}g%12"))
+                    "00 1a 00 2f 00 30 00 31 00 32 00 33 00 34 00 35 00 36 00 37 00 38 00 39 00 45 00 e0 08 30 0c e0 0d 32 0c e0 0f 34 0c e0 00 35 0c e0 00 37 0c 80 80 80 80 80 80 80 80 80 80 80 3c 00 00 00 00 00 00 00 4d 00 48 fe 00 ff 00 00 00 00 00 00 47 00 48 00 49 00 4a 00 4b 00 4c 00 00 00")
+                   ("part"
+                    ((define-lfo p00 hardware '(0 0))
+                     (define-lfo p30 hardware '(3 0))
+                     (define-lfo p02 hardware '(0 2))
+                     (define-lfo p73 hardware '(7 3))
+                     (mml A "M{p00 hardware}o4c%12 M{p30 hardware}d%12 M{p02 hardware}e%12 M{p73 hardware}f%12 Mf{hardware}g%12"))
+                    "00 1a 00 2f 00 30 00 31 00 32 00 33 00 34 00 35 00 36 00 37 00 38 00 39 00 45 00 e1 00 30 0c e1 03 32 0c e1 20 34 0c e1 37 35 0c e1 00 37 0c 80 80 80 80 80 80 80 80 80 80 80 3c 00 00 00 00 00 00 00 4d 00 48 fe 00 ff 00 00 00 00 00 00 47 00 48 00 49 00 4a 00 4b 00 4c 00 00 00")
+                   ("part_d"
+                    ((define-lfo o5 opna-osc '(1 5))
+                     (define-lfo d10 hardware '(3 2 10))
+                     (mml A "o4c%12")
+                     (mml D "H{o5}M{d10 hardware}o4c%12"))
+                    "00 1a 00 1d 00 1e 00 1f 00 28 00 29 00 2a 00 2b 00 2c 00 2d 00 2e 00 2f 00 3b 00 30 0c 80 80 80 e0 0d e1 23 e4 0a 30 0c 80 80 80 80 80 80 80 80 0c 00 00 00 00 00 00 00 43 00 48 fe 00 ff 00 00 00 00 00 00 3d 00 3e 00 3f 00 40 00 41 00 42 00 00 00"))]
+          (match-let1 (name forms expected) example
+            (test* #"ハードウェアLFO の MC.EXE(PMD4) 生成物との全バイト照合 ~name" expected
+                   (hex-bytes (make-binary-data #"hwlfo-m4-~name" 'pmd-binary forms 0)))))
+
+        ;; delay.M4 の命令列（e1 + e4、境界値 0・255、Pass 2 の単独 #D 相当 e4）の照合
+        (test* "ハードウェアLFO delay の MC.EXE(PMD4) 命令列照合（-O 0）"
+               "e1 23 e4 0a 30 0c e1 23 e4 00 32 0c e1 23 e4 ff 34 0c 80"
+               (section-hex
+                (make-binary-data "hwlfo-delay-o0" 'pmd-binary
+                                  '((define-lfo d10 hardware '(3 2 10))
+                                    (define-lfo d0 hardware '(3 2 0))
+                                    (define-lfo d255 hardware '(3 2 255))
+                                    (mml A "M{d10 hardware}o4c%12 M{d0 hardware}d%12 M{d255 hardware}e%12"))
+                                  0)
+                'A))
+        (test* "ハードウェアLFO delay の Pass 2 単独 #D（e4）と不変 delay 省略"
+               "e1 23 e4 0a 30 0c e4 00 32 0c e1 00 34 0c e1 23 35 0c 80"
+               (section-hex
+                (make-binary-data "hwlfo-delay-o2" 'pmd-binary
+                                  '((define-lfo d10 hardware '(3 2 10))
+                                    (define-lfo d0 hardware '(3 2 0))
+                                    (mml A "M{d10 hardware}o4c%12 M{d0 hardware}d%12 Mf{hardware}e%12 Mt{hardware}f%12"))
+                                  2)
+                'A))
+
+        ;; MC33.EXE（PMD3）の A トラック生成物との照合（osc3.M / part.M）
+        (test* "ハードウェアLFO osc の MC33.EXE(PMD3) 生成物との照合"
+               "e0 08 30 0c e0 0d 32 0c e0 0f 34 0c e0 00 35 0c e0 00 37 0c 80"
+               (section-hex
+                (make-binary-data "hwlfo-pmd3-osc" 'pmd3-binary
+                                  '((define-lfo o0 opna-osc '(1 0))
+                                    (define-lfo o5 opna-osc '(1 5))
+                                    (define-lfo o7 opna-osc '(1 7))
+                                    (define-lfo off0 opna-osc '(0 0))
+                                    (define-lfo off5 opna-osc '(0 5))
+                                    (mml A "H{o0}o4c%12 H{o5}d%12 H{o7}e%12 H{off0}f%12 H{off5}g%12"))
+                                  0)
+                'A))
+        (test* "ハードウェアLFO part の MC33.EXE(PMD3) 生成物との照合"
+               "e1 00 30 0c e1 03 32 0c e1 20 34 0c e1 37 35 0c e1 00 37 0c 80"
+               (section-hex
+                (make-binary-data "hwlfo-pmd3-part" 'pmd3-binary
+                                  '((define-lfo p00 hardware '(0 0))
+                                    (define-lfo p30 hardware '(3 0))
+                                    (define-lfo p02 hardware '(0 2))
+                                    (define-lfo p73 hardware '(7 3))
+                                    (mml A "M{p00 hardware}o4c%12 M{p30 hardware}d%12 M{p02 hardware}e%12 M{p73 hardware}f%12 Mf{hardware}g%12"))
+                                  0)
+                'A))
+
+        ;; pmd3-binary の 3 値 delay 拒否・FM 以外トラックの拒否・ソフトウェア LFO 併用
+        (test* "pmd3-binary は 3 値 hardware LFO (delay) を拒否する"
+               (test-error <sxmml-value-error>
+                           "unsupported hardware LFO values in PMD3: d10 has 3 values (expected 2)")
+               (make-binary-data "hwlfo-pmd3-delay" 'pmd3-binary
+                                 '((define-lfo d10 hardware '(3 2 10))
+                                   (mml A "M{d10 hardware}o4c%12"))
+                                 0))
+        (test* "pmd-binary は FM 以外のハードウェア LFO を拒否する"
+               (test-error <sxmml-value-error>)
+               (make-binary-data "hwlfo-nonfm-ssg" 'pmd-binary
+                                 '((define-lfo o5 opna-osc '(1 5))
+                                   (mml G "H{o5}o4c%12"))
+                                 0))
+        (test* "pmd-binary でソフトウェア LFO とハードウェア LFO を併用できる"
+               "e0 0d e1 23 f2 01 02 03 04 30 0c e0 0d 32 0c 80"
+               (section-hex
+                (make-binary-data "hwlfo-with-soft" 'pmd-binary
+                                  '((define-lfo o5 opna-osc '(1 5))
+                                    (define-lfo vib hardware '(3 2))
+                                    (define-lfo sw '(1 2 3 4))
+                                    (mml A "H{o5}M{vib hardware}M{sw A}o4c%12 H{o5}M{vib hardware}d%12"))
+                                  2)
+                'A))
       )
     (remove-directory* workdir)))
 

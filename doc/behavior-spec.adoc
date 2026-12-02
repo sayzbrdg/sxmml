@@ -263,7 +263,7 @@ FM・SSG・PCM の 3 区分で範囲が異なるものは分け、区分内の�
 |ポルタメントの音長 |1～255 clock
 |===
 
-通常音符・休符は一律 255 clock 以下に制限せず、長い音符・休符は分割して出力する。FM 音色定義は、出力する AL・FB・DT を 0～7、AR・DR・SR を 0～31、RR・SL・ML を 0～15、TL を 0～127、KS を 0～3、AM を 0～1 で検査する。出力しない DT2・SEG、未使用の音色定義、最適化で削除された命令は追加検査しない。共通登録を迂回した音色も出力値を検査し、出力時の DT は正規化済みの 0～7 に限る。
+通常音符・休符は一律 255 clock 以下に制限せず、長い音符・休符は分割して出力する。ハードウェア LFO（`H`・`M{名前 hardware}`・`Mt{hardware}`・`Mf{hardware}`）は FM（`opn`）トラックに限り使用でき、SSG・PCM・PPZ8・リズムトラックでの指定は変換の失敗となる（`opna-osc` は 2 値 0～1・0～7、`hardware` は 2 値または 3 値 0～7・0～3・0～255）。FM 音色定義は、出力する AL・FB・DT を 0～7、AR・DR・SR を 0～31、RR・SL・ML を 0～15、TL を 0～127、KS を 0～3、AM を 0～1 で検査する。出力しない DT2・SEG、未使用の音色定義、最適化で削除された命令は追加検査しない。共通登録を迂回した音色も出力値を検査し、出力時の DT は正規化済みの 0～7 に限る。
 
 範囲外の値や整数以外の値があれば、項目名・値・許容範囲を示して変換を終了する。pmd-binary の制約は <<pmd-バイナリ生成物>> を参照する。
 
@@ -284,7 +284,7 @@ pmd-binary の相対音量は `invalid FM relative volume: -128 (expected an int
 
 曲単位の設定が `extend` のとき、デチューンは SSG、エンベロープ速度は SSG・PCM・PPZ8、LFO 速度は FM・SSG・PCM・PPZ8 に初期命令を書く。通常指定と省略時は初期命令を加えない。`pmd3-binary` でこれらのキーを明示すると、通常指定も含めて変換の失敗となる。PMD4 向けの生成物は、`title` などのメタデータの領域を含む。メタデータの値の検査は、PMD 向けの生成と同じである。
 
-`pmd3-binary` の生成物はこの領域を含まず、LFO のチャンネル `B`（`invalid LFO channel: B`）、3 値の `evolution` LFO（`unsupported evolution LFO values in PMD3: EV3 has 3 values (expected 1 or 2)`）、5 値・6 値のエンベロープ（`unsupported envelope values in PMD3: E6 has 6 values (expected 4)`）は変換の失敗となる。また、`pmd-binary`・`pmd3-binary` のいずれでも値 1 が 0 の 3 値 `evolution` LFO は変換の失敗となる。LFO・エンベロープの種類と値の検査は、PMD 向けの生成と同じである。
+`pmd3-binary` の生成物はこの領域を含まず、LFO のチャンネル `B`（`invalid LFO channel: B`）、3 値の `evolution` LFO（`unsupported evolution LFO values in PMD3: EV3 has 3 values (expected 1 or 2)`）、3 値の `hardware` LFO（`unsupported hardware LFO values in PMD3: H3 has 3 values (expected 2)`）、5 値・6 値のエンベロープ（`unsupported envelope values in PMD3: E6 has 6 values (expected 4)`）は変換の失敗となる。また、`pmd-binary`・`pmd3-binary` のいずれでも値 1 が 0 の 3 値 `evolution` LFO は変換の失敗となる。LFO・エンベロープの種類と値の検査は、PMD 向けの生成と同じである。
 
 PMD のどのモードでも、リズムの楽器別の音量（`v楽器 数値`）は 0 から 31 までで、範囲外は `invalid rhythm instrument volume: 32 (expected an integer from 0 to 31)` のように値と範囲を表示して変換の失敗とする。
 

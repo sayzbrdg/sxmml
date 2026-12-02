@@ -837,36 +837,216 @@
     (test* "PPZ8のファイル名を指定順に解決する" 128 (number 'named)))
   (test* "ファイル内の128番は範囲外" (test-error <sxmml-value-error>) (number 'invalid)))
 
-;; PMD ではハードウェア LFO を未対応エラーで拒否する (#223)
+;; PMD のハードウェア LFO（opna-osc / hardware / # / H / #D）(#223)
 (let1 dir (sys-mkdtemp (build-path (temporary-directory) "sxmml-pmd-hwlfo"))
+  (define (render-pmd name forms :key (mode 'pmd-source) (optimize 0) (jobs 1))
+    (let1 out (build-path dir #"~|name|.mml")
+      (parameterize ([sxmml-environment (make <sxmml-environment>)])
+        (sxmml-mode-select! mode)
+        (for-each (^[f] (eval f (interaction-environment))) forms)
+        ((slot-ref (sxmml-mode-get) 'backend)
+         (make-sxmml-output-environment (sxmml-environment)
+           :output out :optimize optimize :jobs jobs))
+        (file->string out :encoding "cp932"))))
+  (define (track-line text part)
+    (find (^[l] (string-prefix? #"~|part| " l)) (string-split text "\r\n")))
   (unwind-protect
       (begin
-        (for-each
-         (^[mode]
-           (test* #"PMDモード ~mode でHコマンドを拒否する"
-                  (test-error <sxmml-value-error>)
-                  (parameterize ([sxmml-environment (make <sxmml-environment>)])
-                    (sxmml-mode-select! mode)
-                    (define-lfo osc1 opna-osc '(1 5))
-                    (mml A "H{osc1} c8")
-                    ((slot-ref (sxmml-mode-get) 'backend)
-                     (make-sxmml-output-environment (sxmml-environment)
-                       :output (build-path dir #"hw-~|mode|.mml") :optimize 0)))))
-         '(pmd3-source pmd4-source pmd-source))
-        (test* "PMDのsxmml-pmd-ir-prepareが<sxmml-mml-hardware-lfo>を拒否する"
+        ;; 1. 定義検証手続き（sxmml-pmd-hardware-osc-values / sxmml-pmd-hardware-lfo-values）
+        (test* "opna-osc の境界値を受理する" '((0 0) (0 7) (1 0) (1 7))
+               (map (^[v] (sxmml-pmd-hardware-osc-values (make <sxmml-lfo> :id 'o :type 'opna-osc :value v)))
+                    '((0 0) (0 7) (1 0) (1 7))))
+        (dolist [bad (list (make <sxmml-lfo> :id 'o :type 'default :value '(1 5))
+                           (make <sxmml-lfo> :id 'o :type 'hardware :value '(1 5))
+                           (make <sxmml-lfo> :id 'o :type 'opna-osc :value '(1))
+                           (make <sxmml-lfo> :id 'o :type 'opna-osc :value '(1 5 0))
+                           (make <sxmml-lfo> :id 'o :type 'opna-osc :value '(-1 0))
+                           (make <sxmml-lfo> :id 'o :type 'opna-osc :value '(2 0))
+                           (make <sxmml-lfo> :id 'o :type 'opna-osc :value '(1 -1))
+                           (make <sxmml-lfo> :id 'o :type 'opna-osc :value '(1 8))
+                           (make <sxmml-lfo> :id 'o :type 'opna-osc :value '(1 1.5)))]
+          (test* #"不正な opna-osc 定義を拒否する: ~(slot-ref bad 'type) ~(slot-ref bad 'value)"
+                 (test-error <sxmml-value-error>)
+                 (sxmml-pmd-hardware-osc-values bad)))
+        (test* "hardware 2値・3値の境界値を受理する" '((0 0) (7 3) (0 0 0) (7 3 255))
+               (map (^[v] (sxmml-pmd-hardware-lfo-values (make <sxmml-lfo> :id 'h :type 'hardware :value v)))
+                    '((0 0) (7 3) (0 0 0) (7 3 255))))
+        (dolist [bad (list (make <sxmml-lfo> :id 'h :type 'default :value '(3 2))
+                           (make <sxmml-lfo> :id 'h :type 'opna-osc :value '(1 5))
+                           (make <sxmml-lfo> :id 'h :type 'hardware :value '(3))
+                           (make <sxmml-lfo> :id 'h :type 'hardware :value '(3 2 10 0))
+                           (make <sxmml-lfo> :id 'h :type 'hardware :value '(-1 0))
+                           (make <sxmml-lfo> :id 'h :type 'hardware :value '(8 0))
+                           (make <sxmml-lfo> :id 'h :type 'hardware :value '(0 -1))
+                           (make <sxmml-lfo> :id 'h :type 'hardware :value '(0 4))
+                           (make <sxmml-lfo> :id 'h :type 'hardware :value '(3 2 -1))
+                           (make <sxmml-lfo> :id 'h :type 'hardware :value '(3 2 256))
+                           (make <sxmml-lfo> :id 'h :type 'hardware :value '(3 2 1.5)))]
+          (test* #"不正な hardware 定義を拒否する: ~(slot-ref bad 'type) ~(slot-ref bad 'value)"
+                 (test-error <sxmml-value-error>)
+                 (sxmml-pmd-hardware-lfo-values bad)))
+
+        ;; 2. 基本出力（#1,speed・#0・H pms,ams・H pms,ams,delay・Mt・Mf・ソフト LFO 併用）
+        (let1 text (render-pmd "hw-basic"
+                               '((define-lfo 0 opna-osc '(1 0))
+                                 (define-lfo osc5 opna-osc '(1 5))
+                                 (define-lfo osc7 opna-osc '(1 7))
+                                 (define-lfo off opna-osc '(0 5))
+                                 (define-lfo vib2 hardware '(3 2))
+                                 (define-lfo vib3 hardware '(6 1 24))
+                                 (define-lfo sw '(1 2 3 4))
+                                 (define-lfo ev evolution '(2 1 3))
+                                 (mml A "H0 M{vib2 hardware} M{sw A} M{ev B} o4c8 H{osc5} M{vib3 hardware} d8 Mf{hardware} e8 M{vib2 hardware} f8 Mt{hardware} g8 H{osc7} a8 H{off} b8"))
+                               :optimize 0)
+          (test* "PMD4 で #・H・H(3値)・Mf・Mf中M保持・Mt・ソフトLFO併用を出力する"
+                 "A l%12#1,0H3,2M1,2,3,4MDB2,1,3o4c#1,5H6,1,24dH0,0efH3,2g#1,7a#0b"
+                 (track-line text 'A)))
+
+        ;; 直結ペア統合（M{id} Mf / M{id} Mt）
+        (let1 text (render-pmd "hw-pair"
+                               '((define-lfo vib1 hardware '(3 2 10))
+                                 (define-lfo vib2 hardware '(5 1))
+                                 (mml A "M{vib1 hardware} Mf{hardware} o4c8 M{vib2 hardware} Mt{hardware} d8"))
+                               :optimize 0)
+          (test* "M{id hardware} と直後の Mf/Mt を統合する"
+                 "A l%12H0,0o4cH5,1d"
+                 (track-line text 'A)))
+
+        ;; M 未設定での単独 Mt はエラー、M 未設定での単独 Mf は H0,0 を出力
+        (test* "M{id hardware} 未設定での単独 Mt{hardware} はエラー"
                (test-error <sxmml-value-error>)
-               (parameterize ([sxmml-environment (make <sxmml-environment>)])
-                 (sxmml-pmd-ir-prepare (list (make <sxmml-mml-hardware-lfo> :value 'osc1))
-                                       (make-sxmml-output-environment (sxmml-environment)))))
-        (test* "PMDでM{id hardware}も拒否する"
+               (render-pmd "hw-mt-unset" '((mml A "Mt{hardware} o4c8")) :optimize 0))
+        (test* "M{id hardware} 未設定での単独 Mf{hardware} は H0,0 を出力する"
+               "A l%12H0,0o4c"
+               (track-line (render-pmd "hw-mf-unset" '((mml A "Mf{hardware} o4c8")) :optimize 0) 'A))
+
+        ;; 未定義参照・種別不一致エラー
+        (test* "未定義の H{missing} は参照エラー"
+               (test-error <sxmml-reference-error>)
+               (render-pmd "hw-undef-osc" '((mml A "H{missing} o4c8")) :optimize 0))
+        (test* "未定義の M{missing hardware} は参照エラー"
+               (test-error <sxmml-reference-error>)
+               (render-pmd "hw-undef-part" '((mml A "M{missing hardware} o4c8")) :optimize 0))
+        (test* "H に hardware 型を渡すと値エラー"
+               (test-error <sxmml-value-error>)
+               (render-pmd "hw-wrong-osc"
+                           '((define-lfo vib hardware '(3 2)) (mml A "H{vib} o4c8")) :optimize 0))
+        (test* "M{id hardware} に opna-osc 型を渡すと値エラー"
+               (test-error <sxmml-value-error>)
+               (render-pmd "hw-wrong-part"
+                           '((define-lfo osc opna-osc '(1 5)) (mml A "M{osc hardware} o4c8")) :optimize 0))
+        (test* "M{id A} に hardware 型を渡すと値エラー"
+               (test-error <sxmml-value-error>)
+               (render-pmd "hw-wrong-ch"
+                           '((define-lfo vib hardware '(3 2)) (mml A "M{vib A} o4c8")) :optimize 0))
+
+        ;; 3. 反復・脱出節・ループ L の到達状態解析
+        (test* "確定反復でハードウェア LFO の反復構造を維持する"
+               "A l%12H0,0[H3,2o4cH0,0d]2"
+               (track-line (render-pmd "hw-repeat-ok"
+                                       '((define-lfo vib hardware '(3 2))
+                                         (mml A "M{vib hardware} Mf{hardware} [Mt{hardware} o4c8 Mf{hardware} d8]2"))
+                                       :optimize 0) 'A))
+        (test* "脱出節付き反復で最終回出口状態を引き継ぐ"
+               "A l%12H3,2[H3,2o4c:H0,0d]2H5,1e"
+               (track-line (render-pmd "hw-repeat-break"
+                                       '((define-lfo vib1 hardware '(3 2))
+                                         (define-lfo vib2 hardware '(5 1))
+                                         (mml A "M{vib1 hardware} [Mt{hardware} o4c8 : Mf{hardware} d8]2 M{vib2 hardware} e8"))
+                                       :optimize 0) 'A))
+        (test* "確定ループ L でハードウェア LFO を出力する"
+               "A l%12H3,2o4cLH3,2dH0,0e"
+               (track-line (render-pmd "hw-loop-ok"
+                                       '((define-lfo vib hardware '(3 2))
+                                         (mml A "M{vib hardware} o4c8 L Mt{hardware} d8 Mf{hardware} e8"))
+                                       :optimize 0) 'A))
+        (test* "反復で単独 M の有効/無効が曖昧ならエラー"
+               (test-error <sxmml-value-error>)
+               (render-pmd "hw-repeat-ambig-sw"
+                           '((define-lfo vib hardware '(3 2))
+                             (mml A "[M{vib hardware} o4c8 Mf{hardware} d8]2"))
+                           :optimize 0))
+        (test* "反復で Mt の復帰先定義が曖昧ならエラー"
+               (test-error <sxmml-value-error>)
+               (render-pmd "hw-repeat-ambig-def"
+                           '((define-lfo vib1 hardware '(3 2))
+                             (define-lfo vib2 hardware '(5 1))
+                             (mml A "M{vib1 hardware} Mf{hardware} [Mt{hardware} o4c8 Mf{hardware} M{vib2 hardware}]2"))
+                           :optimize 0))
+        (test* "L で単独 M の有効/無効が曖昧ならエラー"
+               (test-error <sxmml-value-error>)
+               (render-pmd "hw-loop-ambig"
+                           '((define-lfo vib1 hardware '(3 2))
+                             (define-lfo vib2 hardware '(5 1))
+                             (mml A "M{vib1 hardware} o4c8 L M{vib2 hardware} d8 Mf{hardware} e8"))
+                           :optimize 0))
+
+        ;; 4. 最適化（Pass 1・Pass 2・反復圧縮・全幅・並列）
+        (let1 forms '((define-lfo osc1 opna-osc '(1 3))
+                      (define-lfo osc2 opna-osc '(1 5))
+                      (define-lfo a hardware '(3 2 10))
+                      (define-lfo b hardware '(3 2 20))
+                      (define-lfo c hardware '(5 1))
+                      (mml A "H{osc1} H{osc2} M{a hardware} o4c8 H{osc2} M{b hardware} d8 Mf{hardware} e8 Mt{hardware} f8")
+                      (mml D "M{a hardware} M{c hardware} o4c8 M{a hardware} Mt{hardware} M{c hardware} d8"))
+          (test* "-O 1 で連続 H{osc} は後勝ち整理し、H3,2,10→H5,1 の delay を保持し、M Mt M も誤爆しない"
+                 '("A l%12#1,5H3,2,10o4c#1,5H3,2,20dH0,0eH3,2,20f"
+                   "D l%12#D10H5,1o4c#D10H5,1d")
+                 (let1 text (render-pmd "hw-opt-1" forms :optimize 1)
+                   (list (track-line text 'A) (track-line text 'D))))
+          (test* "-O 2 で H{osc} は保持し、重複 H と不変 delay を個別に除去して単独 #D を出力する"
+                 '("A l%12#1,5H3,2,10o4c#1,5#D20dH0,0eH3,2f"
+                   "D l%12#D10H5,1o4cd")
+                 (let1 text (render-pmd "hw-opt-2" forms :optimize 2)
+                   (list (track-line text 'A) (track-line text 'D))))
+          (let ([seq (render-pmd "hw-opt-3-seq" forms :optimize 3 :jobs 1)]
+                [par (render-pmd "hw-opt-3-par" forms :optimize 3 :jobs 2)])
+            (test* "並列 -O 3 -j 2 と逐次 -O 3 -j 1 が一致する" seq par))
+          (dolist [lvl '(3 4 9)]
+            (test* #"最適化 -O ~lvl でエラーなく出力し H{osc} の再指定を保持する" #t
+                   (let1 line (track-line (render-pmd #"hw-opt-~lvl" forms :optimize lvl) 'A)
+                     (and (string? line)
+                          (>= (length (string-split line "#1,5")) 3))))))
+
+        ;; -O 3 反復圧縮で展開済み M{a} c Mf d M{a} c Mf d が曖昧エラーにならない
+        (test* "-O 3 でも展開記述のハードウェア LFO が誤って曖昧化しない"
+               "A l%12H3,2o4cH0,0dcd"
+               (track-line (render-pmd "hw-opt-repeat-safe"
+                                       '((define-lfo a hardware '(3 2))
+                                         (mml A "M{a hardware} o4c8 Mf{hardware} d8 M{a hardware} c8 Mf{hardware} d8"))
+                                       :optimize 3) 'A))
+
+        ;; 5. FM 以外トラックの拒否（SSG / PCM / PPZ8 / リズム）
+        (dolist [case '(("SSG で H" ((define-lfo osc opna-osc '(1 5)) (mml G "H{osc} o4c8")))
+                        ("SSG で M{hardware}" ((define-lfo vib hardware '(3 2)) (mml G "M{vib hardware} o4c8")))
+                        ("SSG で Mf{hardware}" ((mml G "Mf{hardware} o4c8")))
+                        ("PCM で H" ((define-lfo osc opna-osc '(1 5)) (mml J "H{osc} @0o4c8")))
+                        ("PCM で M{hardware}" ((define-lfo vib hardware '(3 2)) (mml J "M{vib hardware} @0o4c8")))
+                        ("PPZ8 で H" ((define-lfo osc opna-osc '(1 5)) (define-track p1 :sound-source 'ppz8) (mml p1 "H{osc} @0o4c8")))
+                        ("PPZ8 で M{hardware}" ((define-lfo vib hardware '(3 2)) (define-track p1 :sound-source 'ppz8) (mml p1 "M{vib hardware} @0o4c8"))))]
+          (test* #"FM 以外ではエラー: ~(car case)" (test-error <sxmml-value-error>)
+                 (render-pmd #"hw-nonfm-~(car case)" (cadr case) :optimize 0)))
+        (test* "リズムトラックへの直接ハードウェア LFO IR 混入はエラー"
                (test-error <sxmml-value-error>)
                (parameterize ([sxmml-environment (make <sxmml-environment>)])
                  (sxmml-mode-select! 'pmd-source)
-                 (define-lfo vib hardware '(3 2))
-                 (mml A "M{vib hardware} c8")
+                 (define-lfo osc opna-osc '(1 5))
+                 (sxmml-ir-register! (list (make <sxmml-mml-hardware-lfo> :value 'osc)) 'L)
                  (sxmml-pmd-source-output
                   (make-sxmml-output-environment (sxmml-environment)
-                    :output (build-path dir "hw-part.mml") :optimize 0)))))
+                    :output (build-path dir "hw-rhythm.mml") :optimize 0))))
+
+        ;; 6. pmd3-source 出力（#0・#1,5・2値・3値そのまま）
+        (let1 text (render-pmd "hw-pmd3"
+                               '((define-lfo osc opna-osc '(1 5))
+                                 (define-lfo off opna-osc '(0 3))
+                                 (define-lfo v2 hardware '(3 2))
+                                 (define-lfo v3 hardware '(6 1 10))
+                                 (mml A "H{osc} M{v2 hardware} o4c8 M{v3 hardware} d8 H{off} Mf{hardware} e8"))
+                               :mode 'pmd3-source :optimize 0)
+          (test* "pmd3-source は #1,5・#0・2値/3値 H をそのまま出力する"
+                 "A l8#1,5H3,2o4cH6,1,10d#0H0,0e"
+                 (track-line text 'A))))
     (remove-directory* dir)))
 
 (test-end :exit-on-failure #t)

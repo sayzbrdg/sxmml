@@ -35,8 +35,9 @@
   (use sxmml.environment)
   (use sxmml.optimizer)
   (export sxmml-pmd-ppz-parts sxmml-pmd-for-each-track-ir sxmml-pmd-output-tracks-select sxmml-pmd-pcm-voice-number sxmml-pmd-setup! sxmml-pmd-ir-prepare sxmml-pmd-ir-optimize
-          <sxmml-pmd-fm-voices> <sxmml-pmd-lfo-evolution> sxmml-pmd-fm-voice-number! sxmml-pmd-for-each-fm-voice
-          sxmml-pmd-extended-settings sxmml-pmd-metadata-value sxmml-pmd-lfo-values sxmml-pmd-envelope-values
+          <sxmml-pmd-fm-voices> <sxmml-pmd-lfo-evolution> <sxmml-pmd-hardware-lfo> <sxmml-pmd-hardware-lfo-delay>
+          sxmml-pmd-fm-voice-number! sxmml-pmd-for-each-fm-voice
+          sxmml-pmd-extended-settings sxmml-pmd-metadata-value sxmml-pmd-lfo-values sxmml-pmd-hardware-osc-values sxmml-pmd-hardware-lfo-values sxmml-pmd-envelope-values
           sxmml-pmd-check-obsolete-metadata))
 (select-module sxmml.backend.pmd)
 
@@ -176,6 +177,15 @@
     (2 . ((0 255) (-128 127)))
     (3 . ((0 255) (-128 127) (0 127)))))
 
+(define %pmd-hardware-osc-types '(opna-osc))
+(define %pmd-hardware-osc-ranges
+  '((2 . ((0 1) (0 7)))))
+
+(define %pmd-hardware-lfo-types '(hardware))
+(define %pmd-hardware-lfo-ranges
+  '((2 . ((0 7) (0 3)))
+    (3 . ((0 7) (0 3) (0 255)))))
+
 (define %pmd-envelope-types '(default))
 
 (define %pmd-envelope-ranges
@@ -188,6 +198,12 @@
     (let1 value (%pmd-definition-values "LFO" lfo %pmd-lfo-types %pmd-lfo-evolution-ranges "1, 2 or 3")
       (if (= (length value) 1) (list (car value) 0) value))
     (%pmd-definition-values "LFO" lfo %pmd-lfo-types %pmd-lfo-ranges "4")))
+
+(define (sxmml-pmd-hardware-osc-values lfo)
+  (%pmd-definition-values "LFO" lfo %pmd-hardware-osc-types %pmd-hardware-osc-ranges "2"))
+
+(define (sxmml-pmd-hardware-lfo-values lfo)
+  (%pmd-definition-values "LFO" lfo %pmd-hardware-lfo-types %pmd-hardware-lfo-ranges "2 or 3"))
 
 (define (sxmml-pmd-envelope-values envelope)
   (%pmd-definition-values "envelope" envelope %pmd-envelope-types %pmd-envelope-ranges "4, 5 or 6"))
@@ -220,29 +236,184 @@
 (define-class <sxmml-pmd-lfo-evolution> (<sxmml-mml-track-setting>)
   ([channel :init-keyword :channel :init-value #f]))
 
-(define (sxmml-pmd-ir-prepare ir env)
-  (when (any (cut is-a? <> <sxmml-mml-hardware-lfo>) ir)
-    (error <sxmml-value-error> "hardware LFO is unsupported in PMD backend"))
-  (let1 lfos (slot-ref env 'lfo)
+;; PMD の H コマンド（PMS/AMS）と #D コマンド（Delay）を表す IR。
+;; 最適化前に channel = 'hardware の LFO コマンドから解決し、Pass 1・Pass 2 で個別に整理できるようにする。
+(define-class <sxmml-pmd-hardware-lfo> (<sxmml-mml-track-setting>) ())
+(define-class <sxmml-pmd-hardware-lfo-delay> (<sxmml-mml-track-setting>)
+  ([id :init-keyword :id :init-value #f]))
+
+(define-method sxmml-ir-setting-key ((obj <sxmml-pmd-hardware-lfo>)) 'pmd-hardware-lfo)
+(define-method sxmml-ir-setting-key ((obj <sxmml-pmd-hardware-lfo-delay>)) 'pmd-hardware-lfo-delay)
+(define-method sxmml-ir-state-key ((obj <sxmml-pmd-hardware-lfo>)) 'pmd-hardware-lfo)
+(define-method sxmml-ir-state-key ((obj <sxmml-pmd-hardware-lfo-delay>)) 'pmd-hardware-lfo-delay)
+
+(define (%pmd-hardware-part-command? obj)
+  (and (is-a? obj <sxmml-mml-lfo-command>)
+       (eq? (slot-ref obj 'channel) 'hardware)))
+
+(define (%pmd-hardware-lfo-command? obj)
+  (or (is-a? obj <sxmml-mml-hardware-lfo>)
+      (%pmd-hardware-part-command? obj)))
+
+;; channel = 'hardware の LFO 設定・スイッチを反復・L 跨ぎの到達状態解析で
+;; <sxmml-pmd-hardware-lfo> / <sxmml-pmd-hardware-lfo-delay> へ解決する。
+(define (%pmd-resolve-hardware-lfo ir lfos)
+  (define (lookup-part id)
+    (let1 lfo (and lfos (hash-table-get lfos id #f))
+      (unless lfo
+        (errorf <sxmml-reference-error> "undefined LFO: ~a" id))
+      (let1 vals (sxmml-pmd-hardware-lfo-values lfo)
+        (list id (car vals) (cadr vals) (if (= (length vals) 3) (caddr vals) #f)))))
+  (define (part-nodes def)
+    (match-let1 (id pms ams delay) def
+      (let1 base (make <sxmml-pmd-hardware-lfo> :value (cons pms ams))
+        (if delay
+          (list base (make <sxmml-pmd-hardware-lfo-delay> :value delay :id id))
+          (list base)))))
+  (define (off-nodes)
+    (list (make <sxmml-pmd-hardware-lfo> :value '(0 . 0))))
+  (define (join-val a b)
+    (cond [(equal? a b) a] [else 'ambiguous]))
+  (define (state-join s1 s2)
+    (cond [(not s1) s2]
+          [(not s2) s1]
+          [else (cons (join-val (car s1) (car s2))
+                      (join-val (cdr s1) (cdr s2)))]))
+  (define (parse-seq xs)
+    (let loop ([rest xs] [acc '()])
+      (cond [(null? rest) (values (reverse! acc) rest)]
+            [(is-a? (car rest) <sxmml-mml-repeat-start>)
+             (receive (front stop) (parse-seq (cdr rest))
+               (let1 escape (and (pair? stop) (is-a? (car stop) <sxmml-mml-repeat-break>) (car stop))
+                 (receive (back tail) (if escape (parse-seq (cdr stop)) (values '() stop))
+                   (unless (and (pair? tail) (is-a? (car tail) <sxmml-mml-repeat-end>))
+                     (error <sxmml-value-error> "missing PMD repeat end"))
+                   (loop (cdr tail)
+                         (cons (list 'repeat (car rest) front escape back (car tail)) acc)))))]
+            [(or (is-a? (car rest) <sxmml-mml-repeat-break>)
+                 (is-a? (car rest) <sxmml-mml-repeat-end>))
+             (values (reverse! acc) rest)]
+            [else (loop (cdr rest) (cons (car rest) acc))])))
+  (define (repeat-fixpoint front escape back n entry)
+    (if (<= n 1)
+      (let1 f-out (transfer-seq front entry)
+        (values entry f-out f-out))
+      (if (= n 2)
+        (let* ([f1 (transfer-seq front entry)]
+               [b1 (transfer-seq back f1)]
+               [f-in (state-join entry b1)]
+               [f2 (transfer-seq front b1)]
+               [exit (if escape f2 (transfer-seq back f2))])
+          (values f-in f1 exit))
+        (let loop ([f-in entry])
+          (let* ([f-out (transfer-seq front f-in)]
+                 [b-out (transfer-seq back f-out)]
+                 [next (state-join entry b-out)])
+            (if (equal? next f-in)
+              (values f-in f-out (if escape f-out b-out))
+              (loop next)))))))
+  (define (transfer-seq nodes state)
+    (let loop ([rest nodes] [st state])
+      (match rest
+        [() st]
+        [(('repeat _ front escape back end) . tail)
+         (receive (_ _ exit) (repeat-fixpoint front escape back (slot-ref end 'value) st)
+           (loop tail exit))]
+        [(obj . tail)
+         (cond [(and (is-a? obj <sxmml-mml-lfo>) (eq? (slot-ref obj 'channel) 'hardware))
+                (let* ([def (lookup-part (slot-ref obj 'value))]
+                       [paired (and (pair? tail)
+                                    (is-a? (car tail) <sxmml-mml-lfo-switch>)
+                                    (eq? (slot-ref (car tail) 'channel) 'hardware)
+                                    (car tail))])
+                  (if paired
+                    (loop (cdr tail) (cons (slot-ref paired 'value) def))
+                    (loop tail (cons (car st) def))))]
+               [(and (is-a? obj <sxmml-mml-lfo-switch>) (eq? (slot-ref obj 'channel) 'hardware))
+                (loop tail (cons (slot-ref obj 'value) (cdr st)))]
+               [else (loop tail st)])])))
+  (define (emit-seq nodes state)
+    (let loop ([rest nodes] [st state] [rev '()])
+      (match rest
+        [() (reverse! rev)]
+        [(('repeat start front escape back end) . tail)
+         (receive (f-in b-in exit) (repeat-fixpoint front escape back (slot-ref end 'value) st)
+           (let* ([f-out (emit-seq front f-in)]
+                  [b-out (if escape (emit-seq back b-in) '())]
+                  [chunk (append (list start) f-out (if escape (cons escape b-out) '()) (list end))])
+             (loop tail exit (fold cons rev chunk))))]
+        [(obj . tail)
+         (cond [(and (is-a? obj <sxmml-mml-lfo>) (eq? (slot-ref obj 'channel) 'hardware))
+                (let* ([def (lookup-part (slot-ref obj 'value))]
+                       [paired (and (pair? tail)
+                                    (is-a? (car tail) <sxmml-mml-lfo-switch>)
+                                    (eq? (slot-ref (car tail) 'channel) 'hardware)
+                                    (car tail))])
+                  (cond [paired
+                         (let1 on? (slot-ref paired 'value)
+                           (loop (cdr tail) (cons on? def)
+                                 (fold cons rev (if on? (part-nodes def) (off-nodes)))))]
+                        [(eq? (car st) 'ambiguous)
+                         (error <sxmml-value-error> "ambiguous PMD hardware LFO switch state")]
+                        [(car st)
+                         (loop tail (cons #t def) (fold cons rev (part-nodes def)))]
+                        [else
+                         (loop tail (cons #f def) rev)]))]
+               [(and (is-a? obj <sxmml-mml-lfo-switch>) (eq? (slot-ref obj 'channel) 'hardware))
+                (if (slot-ref obj 'value)
+                  (let1 def (cdr st)
+                    (cond [(not def)
+                           (error <sxmml-value-error> "hardware LFO switch on requires a hardware LFO setting first")]
+                          [(eq? def 'ambiguous)
+                           (error <sxmml-value-error> "ambiguous PMD hardware LFO definition")]
+                          [else
+                           (loop tail (cons #t def) (fold cons rev (part-nodes def)))]))
+                  (loop tail (cons #f (cdr st)) (fold cons rev (off-nodes))))]
+               [else (loop tail st (cons obj rev))])])))
+  (receive (tree rest) (parse-seq ir)
+    (unless (null? rest)
+      (error <sxmml-value-error> "unexpected PMD repeat delimiter"))
+    (receive (prefix tail) (break (cut is-a? <> <sxmml-mml-loop>) tree)
+      (let* ([initial (cons #t #f)]
+             [head (emit-seq prefix initial)])
+        (if (null? tail)
+          head
+          (let* ([entry (transfer-seq prefix initial)]
+                 [body (cdr tail)]
+                 [loop-in (let loop ([cur entry])
+                            (let1 next (state-join entry (transfer-seq body cur))
+                              (if (equal? next cur) cur (loop next))))])
+            (append! head (cons (car tail) (emit-seq body loop-in)))))))))
+
+(define (sxmml-pmd-ir-prepare ir env :optional (source #f))
+  (when (and source (not (eq? source 'opn))
+             (any %pmd-hardware-lfo-command? ir))
+    (errorf <sxmml-value-error> "hardware LFO is only supported on FM (opn) tracks (got ~a)" source))
+  (let* ([lfos (slot-ref env 'lfo)]
+         [ir1 (if (any %pmd-hardware-part-command? ir)
+                (%pmd-resolve-hardware-lfo ir lfos)
+                ir)])
     (define (evolution? obj)
       (and (is-a? obj <sxmml-mml-lfo>)
            (and-let1 def (hash-table-get lfos (slot-ref obj 'value) #f)
              (eq? (slot-ref def 'type) 'evolution))))
-    (if (any evolution? ir)
+    (if (any evolution? ir1)
       (map (^[obj]
              (if (evolution? obj)
                (make <sxmml-pmd-lfo-evolution>
                  :value (slot-ref obj 'value)
                  :channel (slot-ref obj 'channel))
                obj))
-           ir)
-      ir)))
+           ir1)
+      ir1)))
 
 (define (sxmml-pmd-for-each-track-ir emit tracks env)
   (define level (slot-ref env 'optimize))
   (define jobs (slot-ref env 'jobs))
   (define specs (append %pmd-parts (map (cut list <> 'ppz8) (sxmml-pmd-ppz-parts tracks))))
-  (define prepared (map (^[t] (if t (sxmml-pmd-ir-prepare (slot-ref t 'ir) env) '())) tracks))
+  (define prepared
+    (map (^[spec t] (if t (sxmml-pmd-ir-prepare (slot-ref t 'ir) env (cadr spec)) '()))
+         specs tracks))
   (define (output i spec track commands)
     (emit i (car spec) (cadr spec) track commands))
   (define (task track ir)
