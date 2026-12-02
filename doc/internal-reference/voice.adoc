@@ -23,7 +23,7 @@ OPN・OPM 音色では、未使用の定義も含めて登録時に全パラメ�
 * `DT`: −3～7（負数 −1・−2・−3 は登録時に 5・6・7 へ正規化し、0～7 はそのまま保持します）
 * `DT2`: 0～3
 * `SEG`: 0～15
-* `AMS`: 0～1
+* `AM`: 0～1
 
 == 共通の音色表操作
 
@@ -45,12 +45,12 @@ OPN・OPM 音色では、未使用の定義も含めて登録時に全パラメ�
 
 == OPN 音色と演算子変換
 
-OPN の演算子パラメータは 9～12 要素のいずれかで指定できます。省略された項目は `0` で補い、12 要素 `(ar dr sr rr sl tl ks ml dt dt2 seg ams)` へ揃えます。
+OPN の演算子パラメータは 9～12 要素のいずれかで指定できます。省略された項目は `0` で補い、12 要素 `(ar dr sr rr sl tl ks ml dt dt2 seg am)` へ揃えます。
 
-* 9 要素: `ar dr sr rr sl tl ks ml dt`（`dt2 = 0`, `seg = 0`, `ams = 0`）
-* 10 要素: `ar dr sr rr sl tl ks ml dt ams`（`dt2 = 0`, `seg = 0`）
-* 11 要素: `ar dr sr rr sl tl ks ml dt seg ams`（`dt2 = 0`）
-* 12 要素: `ar dr sr rr sl tl ks ml dt dt2 seg ams`
+* 9 要素: `ar dr sr rr sl tl ks ml dt`（`dt2 = 0`, `seg = 0`, `am = 0`）
+* 10 要素: `ar dr sr rr sl tl ks ml dt am`（`dt2 = 0`, `seg = 0`）
+* 11 要素: `ar dr sr rr sl tl ks ml dt seg am`（`dt2 = 0`）
+* 12 要素: `ar dr sr rr sl tl ks ml dt dt2 seg am`
 
 `<sxmml-opmn-voice>` は OPN・OPM に共通する内部表現を持ちます。PMD 向け音色行では OPN のパラメータではない `DT2` と PMD 音色パラメータにない `SEG` を出力しません。詳細は xref:pmd-source.adoc#ref-pmd-source-internal-pmd-source-voice-output[PMD 音色出力]を参照してください。
 
@@ -121,10 +121,10 @@ PCM 音色を登録する公開マクロです。`id` を `sxmml-form-name\->sym
 == 非公開手続き
 
 [[ref-voice-sxmml-opm-list-to-register]]`(sxmml-opm-list\->register form)`::
-12 要素の演算子値列 `(ar dr sr rr sl tl ks ml dt dt2 seg ams)` をレジスタ用の 6 値リスト `(dt/ml tl ks/ar ams/dr dt2/sr sl/rr)` へビット演算で変換します。5 番目の値では `dt2` を D7～D6、`sr` を D4～D0 に配置し、D5 は 0 とします。12 要素に一致しない場合は `match` で失敗します。現行のバックエンド出力からは呼び出されません。
+12 要素の演算子値列 `(ar dr sr rr sl tl ks ml dt dt2 seg am)` をレジスタ用の 6 値リスト `(dt/ml tl ks/ar am/dr dt2/sr sl/rr)` へビット演算で変換します。5 番目の値では `dt2` を D7～D6、`sr` を D4～D0 に配置し、D5 は 0 とします。12 要素に一致しない場合は `match` で失敗します。現行のバックエンド出力からは呼び出されません。
 
 [[ref-voice-internal-4op-voice-shape]]`(%4op-voice-shape form id openum)`::
-演算子 `openum` の値列 `form`（9～12 要素）で省略された `dt2`・`seg`・`ams` を `0` で補い、12 要素リストを返します。9～12 要素以外は `<sxmml-value-error>`（`invalid voice @<id> operator(<openum>): <form> (expected a list of 9 to 12 values)`）を送出します。
+演算子 `openum` の値列 `form`（9～12 要素）で省略された `dt2`・`seg`・`am` を `0` で補い、12 要素リストを返します。9～12 要素以外は `<sxmml-value-error>`（`invalid voice @<id> operator(<openum>): <form> (expected a list of 9 to 12 values)`）を送出します。
 
 [[ref-voice-internal-voice-values-check]]`(%voice-values-check values ranges id place)`::
 `(項目名 下限 上限)` の規則列 `ranges` に沿って `values` の各要素が正確な整数かつ範囲内であるかを検査し、正規化した新しいリストを返します。非整数または範囲外の場合は `<sxmml-value-error>`（`invalid voice @<id>[ <place>] <項目名>: <値> (expected an integer from <下限> to <上限>)`）を送出します。`DT` の負数のみ `4 + abs(DT)` に変換し、他の値と入力リストは変更しません。`place` は `AL`/`FB` では `#f`、演算子では `"operator(n)"` を渡します。

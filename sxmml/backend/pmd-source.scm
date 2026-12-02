@@ -333,12 +333,12 @@
         (for-each
          (^[operator]
            (match operator
-             [(ar dr sr rr sl tl ks ml dt dt2 seg ams)
+             [(ar dr sr rr sl tl ks ml dt dt2 seg am)
               (format #t " ~3,'0d ~3,'0d ~3,'0d ~3,'0d ~3,'0d ~3,'0d ~3,'0d ~3,'0d ~3,'0d ~3,'0d\r\n"
                       (check "AR" ar 31) (check "DR" dr 31) (check "SR" sr 31)
                       (check "RR" rr 15) (check "SL" sl 15) (check "TL" tl 127)
                       (check "KS" ks 3) (check "ML" ml 15) (check "DT" dt 7)
-                      (check "AMS" ams 1))]))
+                      (check "AM" am 1))]))
          (cdr value))))
     voices)
   (display "\r\n"))

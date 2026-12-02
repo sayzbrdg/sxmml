@@ -51,22 +51,22 @@
 
 (define (sxmml-opm-list->register form)
   (match form
-    [(ar dr sr rr sl tl ks ml dt dt2 seg ams)
+    [(ar dr sr rr sl tl ks ml dt dt2 seg am)
      (list (logior (ash dt 4) ml)
            tl
            (logior (ash ks 6) ar)
-           (logior (ash ams 7) dr)
+           (logior (ash am 7) dr)
            (logior (ash dt2 6) sr)
            (logior (ash sl 4) rr))]))
 
 (define (%4op-voice-shape form id openum)
   (match form
-    [(ar dr sr rr sl tl ks ml dt dt2 seg ams)
+    [(ar dr sr rr sl tl ks ml dt dt2 seg am)
      form]
-    [(ar dr sr rr sl tl ks ml dt seg ams)
-     (%4op-voice-shape (list ar dr sr rr sl tl ks ml dt 0 seg ams) id openum)]
-    [(ar dr sr rr sl tl ks ml dt ams)
-     (%4op-voice-shape (list ar dr sr rr sl tl ks ml dt 0 0 ams) id openum)]
+    [(ar dr sr rr sl tl ks ml dt seg am)
+     (%4op-voice-shape (list ar dr sr rr sl tl ks ml dt 0 seg am) id openum)]
+    [(ar dr sr rr sl tl ks ml dt am)
+     (%4op-voice-shape (list ar dr sr rr sl tl ks ml dt 0 0 am) id openum)]
     [(ar dr sr rr sl tl ks ml dt)
      (%4op-voice-shape (list ar dr sr rr sl tl ks ml dt 0 0 0) id openum)]
     [else
@@ -75,7 +75,7 @@
 (define %voice-alfb-ranges '((AL 0 7) (FB 0 7)))
 (define %voice-operator-ranges
   '((AR 0 31) (DR 0 31) (SR 0 31) (RR 0 15) (SL 0 15) (TL 0 127)
-    (KS 0 3) (ML 0 15) (DT -3 7) (DT2 0 3) (SEG 0 15) (AMS 0 1)))
+    (KS 0 3) (ML 0 15) (DT -3 7) (DT2 0 3) (SEG 0 15) (AM 0 1)))
 
 ;; 音色を検査して登録する。演算子は12値に補完し、範囲検査後に負のDTを正規化する。
 ;; 同じ id の音色は置き換える。番号はバックエンドが決めるので、ここでは持たない

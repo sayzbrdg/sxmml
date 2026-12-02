@@ -70,7 +70,7 @@
   (let ([upper '(31 31 31 15 15 127 3 15 7 3 15 1)]
         [ranges '((AL 0 7) (FB 1 7) (AR 0 31) (DR 1 31) (SR 2 31)
                   (RR 3 15) (SL 4 15) (TL 5 127) (KS 6 3) (ML 7 15)
-                  (DT 8 7) (DT2 9 3) (SEG 10 15) (AMS 11 1))])
+                  (DT 8 7) (DT2 9 3) (SEG 10 15) (AM 11 1))])
     (define (registered alfb op)
       (with-new-environment
        (^[] (apply sxmml-opn-voice-set! 'v alfb (make-list 4 op))
@@ -264,6 +264,12 @@
       (dolist [invalid (list (cdr (op 0)) (cons 32 (cdr (op 0))))]
         (test* "不正なOPM音色は同名定義を置換しない" original
                (guard (e [(is-a? e <sxmml-value-error>) (lookup 'opm 'tone)])
-                 (sxmml-opm-voice-set! 'tone '(0 0) invalid (op 0) (op 0) (op 0))))))))
+                 (sxmml-opm-voice-set! 'tone '(0 0) invalid (op 0) (op 0) (op 0)))))
+      (test* "OPM音色AMの上限超過を登録時に拒否する"
+             (test-error <sxmml-value-error>
+                         "invalid voice @tone operator(1) AM: 2 (expected an integer from 0 to 1)")
+             (sxmml-opm-voice-set! 'tone '(0 0)
+                                   '(31 31 31 15 15 127 3 15 0 3 2)
+                                   (op 0) (op 0) (op 0))))))
 
 (test-end :exit-on-failure #t)

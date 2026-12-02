@@ -56,7 +56,7 @@ PMD4／PMD3 共通の生成処理です。出力先が `#f` なら `<sxmml-value
 `title`・`composer`・`arranger`・`pcmfile`・`ppzfile`・`ppsfile`、曲単位設定（`#Detune`・`#EnvelopeSpeed`・`#LFOSpeed` の `Normal`／`Extend`）、`memo` の順にメタデータを出力します。値の検査は `sxmml-pmd-metadata-value` と `sxmml-pmd-extended-settings` を使います。`pmd3?` が真のときは各行頭に ``; `` を付けます。
 
 [[ref-pmd-source-internal-pmd-source-voice-output]]`(%pmd-source-voice-output voices)`::
-`sxmml-pmd-for-each-fm-voice` を使い、使用された FM 音色だけを番号順に `@000 AL FB` と 4 オペレータ分（AR・DR・SR・RR・SL・TL・KS・ML・DT・AMS の 10 項目）の書式で出力します。各項目を許容範囲の正確な整数か検査し、DT2・SEG は出力しません。
+`sxmml-pmd-for-each-fm-voice` を使い、使用された FM 音色だけを番号順に `@000 AL FB` と 4 オペレータ分（AR・DR・SR・RR・SL・TL・KS・ML・DT・AM の 10 項目）の書式で出力します。各項目を許容範囲の正確な整数か検査し、DT2・SEG は出力しません。
 
 == トラックと IR の走査
 
