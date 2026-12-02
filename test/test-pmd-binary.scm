@@ -920,6 +920,47 @@
                                  '((define-lfo o5 opna-osc '(1 5))
                                    (mml G "H{o5}o4c%12"))
                                  0))
+        (dolist [case '(("PCM で H" ((define-lfo o5 opna-osc '(1 5)) (mml J "H{o5}@0o4c%12")))
+                        ("PPZ8 で M{hardware}" ((define-lfo vib hardware '(3 2)) (define-track p1 :sound-source 'ppz8) (mml p1 "M{vib hardware}@0o4c%12"))))]
+          (test* #"pmd-binary は FM 以外を拒否する: ~(car case)"
+                 (test-error <sxmml-value-error>)
+                 (make-binary-data #"hwlfo-nonfm-~(car case)" 'pmd-binary (cadr case) 0)))
+        (test* "pmd-binary は未定義の H{missing} を参照エラーにする"
+               (test-error <sxmml-reference-error>)
+               (make-binary-data "hwlfo-undef-osc" 'pmd-binary '((mml A "H{missing}o4c%12")) 0))
+        (dolist [direct `(("hardware-osc" ,(make <sxmml-mml-hardware-lfo> :value 'o5))
+                          ("hardware-lfo" ,(make <sxmml-pmd-hardware-lfo> :value '(3 . 2)))
+                          ("hardware-lfo-delay" ,(make <sxmml-pmd-hardware-lfo-delay> :value 10 :id 'd10)))]
+          (test* #"pmd-binary はリズムトラックへの直接ハードウェア LFO IR 混入を拒否する: ~(car direct)"
+                 (test-error <sxmml-value-error>)
+                 (parameterize ([sxmml-environment (make <sxmml-environment>)])
+                   (sxmml-mode-select! 'pmd-binary)
+                   (define-lfo o5 opna-osc '(1 5))
+                   (sxmml-ir-register! (list (cadr direct)) 'L)
+                   (sxmml-pmd-binary-output
+                    (make-sxmml-output-environment (sxmml-environment)
+                      :output (work-file #"hwlfo-rhythm-~(car direct).m") :optimize 0)))))
+        (dolist [bad `(("PMS 上限超過" ,(make <sxmml-pmd-hardware-lfo> :value '(8 . 0)))
+                       ("AMS 上限超過" ,(make <sxmml-pmd-hardware-lfo> :value '(0 . 4)))
+                       ("非 pair 値" ,(make <sxmml-pmd-hardware-lfo> :value 3))
+                       ("delay 負数" ,(make <sxmml-pmd-hardware-lfo-delay> :value -1))
+                       ("delay 上限超過" ,(make <sxmml-pmd-hardware-lfo-delay> :value 256)))]
+          (test* #"pmd-binary は直接ハードウェア LFO IR の不正値を拒否する: ~(car bad)"
+                 (test-error <sxmml-value-error>)
+                 (parameterize ([sxmml-environment (make <sxmml-environment>)])
+                   (sxmml-mode-select! 'pmd-binary)
+                   (sxmml-ir-register! (list (cadr bad)) 'A)
+                   (sxmml-pmd-binary-output
+                    (make-sxmml-output-environment (sxmml-environment)
+                      :output (work-file #"hwlfo-bad-~(car bad).m") :optimize 0)))))
+        (test* "pmd3-binary は id=#f の直接 <sxmml-pmd-hardware-lfo-delay> も拒否する"
+               (test-error <sxmml-value-error>)
+               (parameterize ([sxmml-environment (make <sxmml-environment>)])
+                 (sxmml-mode-select! 'pmd3-binary)
+                 (sxmml-ir-register! (list (make <sxmml-pmd-hardware-lfo-delay> :value 10)) 'A)
+                 (sxmml-pmd3-binary-output
+                  (make-sxmml-output-environment (sxmml-environment)
+                    :output (work-file "hwlfo-pmd3-direct-delay.m") :optimize 0))))
         (test* "pmd-binary でソフトウェア LFO とハードウェア LFO を併用できる"
                "e0 0d e1 23 f2 01 02 03 04 30 0c e0 0d 32 0c 80"
                (section-hex

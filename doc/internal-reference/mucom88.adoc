@@ -89,7 +89,7 @@ MUCOM88 最適化の Pass 1・Pass 2 対象フィルタです。`<sxmml-mml-hard
 [[ref-mucom88-sxmml-mucom88-hardware-lfo-values]]
 === `(sxmml-mucom88-hardware-lfo-values lfo)`
 
-`<sxmml-lfo>` の種類（`hardware`）と 2 値（`pms`: 0～7、`ams`: 0～3）を検査してリストを返します。種類違い・要素数不正（将来の 3 値目 `delay` を含む）・範囲外は `<sxmml-value-error>` です。
+`<sxmml-lfo>` の種類（`hardware`）と 2 値（`pms`: 0～7、`ams`: 0～3）を検査してリストを返します。種類違い・要素数不正（PMD4 向けの 3 値目 `delay` を含む定義）・範囲外は `<sxmml-value-error>` です。
 
 [[ref-mucom88-sxmml-mucom88-default-osc-speed]]
 === `(sxmml-mucom88-default-osc-speed env tracks)`

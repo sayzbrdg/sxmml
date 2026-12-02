@@ -67,13 +67,13 @@ PMD の `#D` コマンド（ハードウェア LFO のパート別ディレイ�
 
 PMD 向けの IR 前処理を行います。`source` が `#f` 以外で `'opn` 以外のトラックにハードウェア LFO 関連 IR（`<sxmml-mml-hardware-lfo>` または `channel` が `'hardware` の LFO コマンド）が含まれる場合は `<sxmml-value-error>` を送出します。
 
-次に、`<sxmml-mml-lfo>` で `env` の `lfo` 表に種類 `evolution` として登録されている要素を `<sxmml-pmd-lfo-evolution>` へ置き換え、さらに `channel` が `'hardware` の LFO コマンドが含まれる場合は `%pmd-resolve-hardware-lfo` で `<sxmml-pmd-hardware-lfo>`・`<sxmml-pmd-hardware-lfo-delay>` へ解決した列を返します。未定義の通常 LFO ID やその他の種類の LFO はそのまま残します。対象がなければ `ir` をそのまま返し、入力を変更しません。
+次に、`channel` が `'hardware` の LFO コマンドが含まれる場合は `%pmd-resolve-hardware-lfo` で `<sxmml-pmd-hardware-lfo>`・`<sxmml-pmd-hardware-lfo-delay>` へ解決し、続いて残る `<sxmml-mml-lfo>` で `env` の `lfo` 表に種類 `evolution` として登録されている要素を `<sxmml-pmd-lfo-evolution>` へ置き換えた列を返します。未定義の通常 LFO ID やその他の種類の LFO はそのまま残します。対象がなければ `ir` をそのまま返し、入力を変更しません。
 
 [[ref-pmd-internal-pmd-hardware-part-command-p]]`(%pmd-hardware-part-command? obj)`::
 `obj` が `<sxmml-mml-lfo-command>` かつ `channel` スロットが `'hardware` のとき真を返します。
 
 [[ref-pmd-internal-pmd-hardware-lfo-command-p]]`(%pmd-hardware-lfo-command? obj)`::
-`obj` が `<sxmml-mml-hardware-lfo>` または `%pmd-hardware-part-command?` を満たすとき真を返します。
+`obj` が `<sxmml-mml-hardware-lfo>`・`<sxmml-pmd-hardware-lfo>`・`<sxmml-pmd-hardware-lfo-delay>` のいずれか、または `%pmd-hardware-part-command?` を満たすとき真を返します。
 
 [[ref-pmd-internal-pmd-resolve-hardware-lfo]]`(%pmd-resolve-hardware-lfo ir lfos)`::
 `channel` が `'hardware` の `<sxmml-mml-lfo>`・`<sxmml-mml-lfo-switch>` を、反復（`[`・`:`・`]`）とループ（`L`）を跨ぐ不動点到達状態解析（初期状態は有効 `#t`・定義未選択 `#f`）によって `<sxmml-pmd-hardware-lfo>`・`<sxmml-pmd-hardware-lfo-delay>` へ解決します。直後のスイッチと対になる設定は統合し、`Mf{hardware}` 中の単独 `M` は定義の選択のみ更新して出力を抑止します。未定義 ID は `<sxmml-reference-error>`、未設定での単独 `Mt{hardware}` や反復・`L` を跨いで有効／無効または復帰先定義が曖昧になる場合は `<sxmml-value-error>` を送出します。

@@ -253,6 +253,8 @@
 
 (define (%pmd-hardware-lfo-command? obj)
   (or (is-a? obj <sxmml-mml-hardware-lfo>)
+      (is-a? obj <sxmml-pmd-hardware-lfo>)
+      (is-a? obj <sxmml-pmd-hardware-lfo-delay>)
       (%pmd-hardware-part-command? obj)))
 
 ;; channel = 'hardware の LFO 設定・スイッチを反復・L 跨ぎの到達状態解析で
@@ -310,7 +312,7 @@
                  [b-out (transfer-seq back f-out)]
                  [next (state-join entry b-out)])
             (if (equal? next f-in)
-              (values f-in f-out (if escape f-out b-out))
+              (values f-in f-out (if escape (transfer-seq front b-out) b-out))
               (loop next)))))))
   (define (transfer-seq nodes state)
     (let loop ([rest nodes] [st state])

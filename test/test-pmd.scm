@@ -954,6 +954,31 @@
                                          (define-lfo vib2 hardware '(5 1))
                                          (mml A "M{vib1 hardware} [Mt{hardware} o4c8 : Mf{hardware} d8]2 M{vib2 hardware} e8"))
                                        :optimize 0) 'A))
+        (test* "3回以上の脱出節付き反復で最終回出口が偽曖昧にならない"
+               "A l%12H3,2[o4c:H0,0d]3eH5,1f"
+               (track-line (render-pmd "hw-repeat-break-3"
+                                       '((define-lfo vib1 hardware '(3 2))
+                                         (define-lfo vib2 hardware '(5 1))
+                                         (mml A "M{vib1 hardware} [o4c8 : Mf{hardware} d8]3 M{vib2 hardware} e8 Mt{hardware} f8"))
+                                       :optimize 0) 'A))
+        (test* "1回反復（通常・脱出節付き）と入れ子反復のハードウェア LFO 到達状態"
+               '("A l%12H3,2[H0,0o4c]1dH5,1e"
+                 "A l%12H3,2[o4c:H0,0d]1H5,1e"
+                 "A l%12H0,0[[H3,2o4cH0,0d]2e]2")
+               (list (track-line (render-pmd "hw-repeat-1"
+                                             '((define-lfo vib1 hardware '(3 2))
+                                               (define-lfo vib2 hardware '(5 1))
+                                               (mml A "M{vib1 hardware} [Mf{hardware} o4c8]1 M{vib2 hardware} d8 Mt{hardware} e8"))
+                                             :optimize 0) 'A)
+                     (track-line (render-pmd "hw-repeat-1-break"
+                                             '((define-lfo vib1 hardware '(3 2))
+                                               (define-lfo vib2 hardware '(5 1))
+                                               (mml A "M{vib1 hardware} [o4c8 : Mf{hardware} d8]1 M{vib2 hardware} e8"))
+                                             :optimize 0) 'A)
+                     (track-line (render-pmd "hw-repeat-nested"
+                                             '((define-lfo vib1 hardware '(3 2))
+                                               (mml A "M{vib1 hardware} Mf{hardware} [[Mt{hardware} o4c8 Mf{hardware} d8]2 e8]2"))
+                                             :optimize 0) 'A)))
         (test* "確定ループ L でハードウェア LFO を出力する"
                "A l%12H3,2o4cLH3,2dH0,0e"
                (track-line (render-pmd "hw-loop-ok"
@@ -1008,13 +1033,53 @@
                      (and (string? line)
                           (>= (length (string-split line "#1,5")) 3))))))
 
-        ;; -O 3 反復圧縮で展開済み M{a} c Mf d M{a} c Mf d が曖昧エラーにならない
-        (test* "-O 3 でも展開記述のハードウェア LFO が誤って曖昧化しない"
-               "A l%12H3,2o4cH0,0dcd"
+        ;; -O 3 反復圧縮で展開済みハードウェア LFO 列が実際に反復へ圧縮され、曖昧エラーにならない
+        (test* "-O 3 反復圧縮で展開記述のハードウェア LFO を圧縮できる"
+               "A l%12[H3,2o4cH0,0d]3"
                (track-line (render-pmd "hw-opt-repeat-safe"
                                        '((define-lfo a hardware '(3 2))
-                                         (mml A "M{a hardware} o4c8 Mf{hardware} d8 M{a hardware} c8 Mf{hardware} d8"))
+                                         (mml A "M{a hardware} o4c8 Mf{hardware} d8 Mt{hardware} c8 Mf{hardware} d8 Mt{hardware} c8 Mf{hardware} d8"))
                                        :optimize 3) 'A))
+
+        ;; sxmml-pmd-ir-prepare 単体（source 省略・evolution との解決順・不正反復区切り）と直接 IR 境界検査
+        (parameterize ([sxmml-environment (make <sxmml-environment>)])
+          (sxmml-mode-select! 'pmd-source)
+          (define-lfo vib hardware '(3 2 10))
+          (define-lfo ev evolution '(1 2))
+          (let1 out-env (make-sxmml-output-environment (sxmml-environment)
+                          :output (build-path dir "hw-prepare.mml") :optimize 0)
+            (test* "sxmml-pmd-ir-prepare は source 省略時にもハードウェア LFO を解決する"
+                   '((3 . 2) 10)
+                   (map (cut slot-ref <> 'value)
+                        (sxmml-pmd-ir-prepare (list (make <sxmml-mml-lfo> :value 'vib :channel 'hardware)) out-env)))
+            (test* "M{ev hardware} は evolution 置換より先に hardware 型違反で拒否される"
+                   (test-error <sxmml-value-error>)
+                   (sxmml-pmd-ir-prepare (list (make <sxmml-mml-lfo> :value 'ev :channel 'hardware)) out-env 'opn))
+            (test* "直接 IR の閉じ反復欠落を拒否する"
+                   (test-error <sxmml-value-error>)
+                   (sxmml-pmd-ir-prepare
+                    (list (make <sxmml-mml-repeat-start>)
+                          (make <sxmml-mml-lfo> :value 'vib :channel 'hardware))
+                    out-env 'opn))
+            (test* "直接 IR の余分な反復終端を拒否する"
+                   (test-error <sxmml-value-error>)
+                   (sxmml-pmd-ir-prepare
+                    (list (make <sxmml-mml-lfo> :value 'vib :channel 'hardware)
+                          (make <sxmml-mml-repeat-end> :value 2))
+                    out-env 'opn))))
+        (dolist [bad `(("PMS 上限超過" ,(make <sxmml-pmd-hardware-lfo> :value '(8 . 0)))
+                       ("AMS 上限超過" ,(make <sxmml-pmd-hardware-lfo> :value '(0 . 4)))
+                       ("非 pair 値" ,(make <sxmml-pmd-hardware-lfo> :value 3))
+                       ("delay 負数" ,(make <sxmml-pmd-hardware-lfo-delay> :value -1))
+                       ("delay 上限超過" ,(make <sxmml-pmd-hardware-lfo-delay> :value 256)))]
+          (test* #"直接ハードウェア LFO IR の不正値を拒否する: ~(car bad)"
+                 (test-error <sxmml-value-error>)
+                 (parameterize ([sxmml-environment (make <sxmml-environment>)])
+                   (sxmml-mode-select! 'pmd-source)
+                   (sxmml-ir-register! (list (cadr bad)) 'A)
+                   (sxmml-pmd-source-output
+                    (make-sxmml-output-environment (sxmml-environment)
+                      :output (build-path dir #"hw-bad-~(car bad).mml") :optimize 0)))))
 
         ;; 5. FM 以外トラックの拒否（SSG / PCM / PPZ8 / リズム）
         (dolist [case '(("SSG で H" ((define-lfo osc opna-osc '(1 5)) (mml G "H{osc} o4c8")))

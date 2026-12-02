@@ -302,6 +302,10 @@
            (values (%pmd-rhythm-volume-change-set! u8vec offset obj) repeat-stack)]
           [(is-a? obj <sxmml-rhythm-pan>)
            (values (%pmd-rhythm-pan-set! u8vec offset obj) repeat-stack)]
+          [(or (is-a? obj <sxmml-mml-hardware-lfo>)
+               (is-a? obj <sxmml-pmd-hardware-lfo>)
+               (is-a? obj <sxmml-pmd-hardware-lfo-delay>))
+           (%pmd-check-fm-source 'rhythm)]
           [else (values offset repeat-stack)]))
   (define (finish! offset)
     ;; パターンの終わりの ff の次（パターンがなければ先頭）から、PMD4 の末尾の 12 バイトを書く
