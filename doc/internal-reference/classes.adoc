@@ -3,7 +3,7 @@
 
 環境・出力準備・MML オブジェクト・リズムオブジェクト・設定定義・エラーおよび文脈のコンディション型を定義するモジュールです。
 
-実装は link:../../sxmml/classes.scm[classes.scm] にあります。このモジュールは通常クラス 49 件とコンディション型 8 件（計 57 クラス）、およびコンディション用の述語 8 件・アクセサ 2 件（計 10 手続き）の合計 67 定義を持ち、`export-all` ですべて公開します。
+実装は link:../../sxmml/classes.scm[classes.scm] にあります。このモジュールは通常クラス 50 件とコンディション型 8 件（計 58 クラス）、およびコンディション用の述語 8 件・アクセサ 2 件（計 10 手続き）の合計 68 定義を持ち、`export-all` ですべて公開します。
 
 スロットの初期化は Gauche 0.9.15 の `define-class`、`:init-keyword`、`:init-value`、`:init-form` に従います。MML 文字列の記法は xref:../sxmml-mml-manual.adoc[MML コマンドマニュアル]を参照してください。
 
@@ -188,6 +188,9 @@
 
 [[ref-classes-class-sxmml-mml-noise-frequency]]`<sxmml-mml-noise-frequency>`::
 親は `<sxmml-mml-shared-setting>` です。ノイズ周波数指定を表します。
+
+[[ref-classes-class-sxmml-mml-hardware-lfo]]`<sxmml-mml-hardware-lfo>`::
+親は `<sxmml-mml-shared-setting>` です。ハードウェア LFO の音源共有発振器設定（`H数値` / `H{名前}`）を表します。`value` に定義 ID のシンボルを保持します。
 
 == リズムオブジェクトのクラス
 

@@ -64,6 +64,8 @@
                (render 'pulse "t128" (^[] (sxmml-resolution 48))))
         (test* "設定命令" #t (has (render 'pulse "K2K*-1D8v8v*2v*-1L@2") "_2 __-1 D8 v8 )2 (1 L @2"))
         (test* "未対応音量" (test-error <sxmml-value-error>) (render 'triangle "v1"))
+        (test* "NSD.LibでハードウェアLFO(H)を拒否" (test-error <sxmml-value-error>)
+               (render 'pulse "H{osc1}c8" (^[] (define-lfo osc1 opna-osc '(1 5)))))
         (test* "ポルタメント" #t (has (render 'pulse "/{c g}8") "TR1 l%12 o4{cg}%12"))
         (test* "ポルタメントの長さ上限" (test-error <sxmml-value-error>) (render 'pulse "/{c g}%256"))
         (test* "波形の初出と再参照" #t

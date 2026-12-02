@@ -222,6 +222,8 @@
 (hash-table-set! *note-command* #\@ $voice)
 (define-inline $envelope (%make-mml-value-parser $parameter <sxmml-mml-envelope> rope->symbol))
 (hash-table-set! *note-command* #\E $envelope)
+(define-inline $hardware-lfo (%make-mml-value-parser $parameter <sxmml-mml-hardware-lfo> rope->symbol))
+(hash-table-set! *note-command* #\H $hardware-lfo)
 (define $lfo-set
   ($or ($let ([($. #\{)] [$space]
               [id ($many1 ($. #[^\s{}]))] [$space]

@@ -221,6 +221,8 @@
   ([channel :init-keyword :channel :init-value #f]))
 
 (define (sxmml-pmd-ir-prepare ir env)
+  (when (any (cut is-a? <> <sxmml-mml-hardware-lfo>) ir)
+    (error <sxmml-value-error> "hardware LFO is unsupported in PMD backend"))
   (let1 lfos (slot-ref env 'lfo)
     (define (evolution? obj)
       (and (is-a? obj <sxmml-mml-lfo>)

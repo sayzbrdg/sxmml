@@ -837,4 +837,36 @@
     (test* "PPZ8のファイル名を指定順に解決する" 128 (number 'named)))
   (test* "ファイル内の128番は範囲外" (test-error <sxmml-value-error>) (number 'invalid)))
 
+;; PMD ではハードウェア LFO を未対応エラーで拒否する (#223)
+(let1 dir (sys-mkdtemp (build-path (temporary-directory) "sxmml-pmd-hwlfo"))
+  (unwind-protect
+      (begin
+        (for-each
+         (^[mode]
+           (test* #"PMDモード ~mode でHコマンドを拒否する"
+                  (test-error <sxmml-value-error>)
+                  (parameterize ([sxmml-environment (make <sxmml-environment>)])
+                    (sxmml-mode-select! mode)
+                    (define-lfo osc1 opna-osc '(1 5))
+                    (mml A "H{osc1} c8")
+                    ((slot-ref (sxmml-mode-get) 'backend)
+                     (make-sxmml-output-environment (sxmml-environment)
+                       :output (build-path dir #"hw-~|mode|.mml") :optimize 0)))))
+         '(pmd3-source pmd4-source pmd-source))
+        (test* "PMDのsxmml-pmd-ir-prepareが<sxmml-mml-hardware-lfo>を拒否する"
+               (test-error <sxmml-value-error>)
+               (parameterize ([sxmml-environment (make <sxmml-environment>)])
+                 (sxmml-pmd-ir-prepare (list (make <sxmml-mml-hardware-lfo> :value 'osc1))
+                                       (make-sxmml-output-environment (sxmml-environment)))))
+        (test* "PMDでM{id hardware}も拒否する"
+               (test-error <sxmml-value-error>)
+               (parameterize ([sxmml-environment (make <sxmml-environment>)])
+                 (sxmml-mode-select! 'pmd-source)
+                 (define-lfo vib hardware '(3 2))
+                 (mml A "M{vib hardware} c8")
+                 (sxmml-pmd-source-output
+                  (make-sxmml-output-environment (sxmml-environment)
+                    :output (build-path dir "hw-part.mml") :optimize 0)))))
+    (remove-directory* dir)))
+
 (test-end :exit-on-failure #t)

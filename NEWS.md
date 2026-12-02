@@ -2,6 +2,8 @@
 
 ## 未リリース
 
+- ハードウェア LFO に対応した（MUCOM88 バックエンド先行、PMD バックエンド対応は #229）。音源共有の発振器設定コマンド `H数値` / `H{名前}`（新 IR `<sxmml-mml-hardware-lfo>`、定義種別 `opna-osc`）とパート別感度適用 `M{名前 hardware}` / `Mt{hardware}` / `Mf{hardware}`（定義種別 `hardware`）の 2 層モデルを導入し、MUCOM88 の FM トラックで `y$22,$<08|speed>`・`y$22,$00` および統合 `H<speed>,<pms>,<ams>` の出力、他トラックからの単一 `speed` 自動補完、ソフトウェア LFO との併用に対応する。PMD・FMP7・NSD.Lib では現時点で `<sxmml-mml-hardware-lfo>` を値エラーで拒否する（#223）。
+
 - OPN・OPM の FM 音色パラメータ（オペレータごとの振幅変調有効ビット、0～1）の項目名表記を、エラーメッセージ・ドキュメントともに `AMS` から `AM` へ統一した（#224）。
 
 - 内部 IR クラスの継承階層を整理し、時間消費・制御・パート局所設定・音源共有設定・LFO の抽象基底クラス（`<sxmml-mml-timed>`・`<sxmml-mml-control>`・`<sxmml-mml-setting>`・`<sxmml-mml-track-setting>`・`<sxmml-mml-shared-setting>`・`<sxmml-mml-lfo-command>`）およびリズム停止用の `<sxmml-rhythm-dump>` を導入するとともに、未使用の旧 4 クラスを削除した。また `sxmml.optimizer` の Pass 1・Pass 2 を 1 引数ジェネリック関数（`sxmml-ir-setting-key`・`sxmml-ir-relative-setting?`・`sxmml-ir-state-key`）ベースへ移行し、共有設定を構造上 Pass 2 対象外としたうえで対象フィルタ引数を追加した（#226）。

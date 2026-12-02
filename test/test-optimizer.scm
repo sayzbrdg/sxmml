@@ -822,4 +822,24 @@
          (test-error <sxmml-value-error>)
          (sxmml-ir-optimize-full-repeat (list v1 n) #f 32 #f 'bad)))
 
+;; <sxmml-mml-hardware-lfo> の最適化キーと Pass 1 / Pass 2 動作 (#223)
+(let ([n (make <sxmml-mml-note> :value 48 :ticks 12)]
+      [h1 (make <sxmml-mml-hardware-lfo> :value 'osc1)]
+      [h2 (make <sxmml-mml-hardware-lfo> :value 'osc2)])
+  (test* "<sxmml-mml-hardware-lfo>はPass 1のキーを持ちPass 2の対象外である"
+         '(hardware-lfo #f #f)
+         (list (sxmml-ir-setting-key h1)
+               (sxmml-ir-relative-setting? h1)
+               (sxmml-ir-state-key h1)))
+  (test* "フィルタなしのPass 1で連続する<sxmml-mml-hardware-lfo>は最後を残す"
+         '(osc2)
+         (map (cut slot-ref <> 'value)
+              (filter (cut is-a? <> <sxmml-mml-hardware-lfo>)
+                      (sxmml-ir-optimize-local (list h1 h2 n)))))
+  (test* "Pass 2で<sxmml-mml-hardware-lfo>は共有設定として除去されない"
+         '(osc2 osc2)
+         (map (cut slot-ref <> 'value)
+              (filter (cut is-a? <> <sxmml-mml-hardware-lfo>)
+                      (sxmml-ir-optimize (list h1 h2 n h2 n))))))
+
 (test-end :exit-on-failure #t)

@@ -102,6 +102,8 @@
                     "@0,0@1,1@1,2@2,1@2,2@2,3@2,4@2,5@2,6@2,7@2,8@2,9@3,1@3,2"))
         (test* "SSGに未定義の数値プリセット" (test-error <sxmml-reference-error>) (render 'ssg "@0"))
         (test* "FMでエンベロープを拒否" (test-error <sxmml-value-error>) (render 'opm "E0"))
+        (test* "FMP7でハードウェアLFO(H)を拒否" (test-error <sxmml-value-error>)
+               (render 'opn "H{osc1}c8" (^[] (define-lfo osc1 opna-osc '(1 5)))))
         (test* "O2で逐次クリッピング前の音量命令を保つ" #t
                (has (render 'opn "v120v*20v*-20c8" (^[] #f) 2) "v120)20(20o4c#12"))
         (for-each (^[phrase fragment]
