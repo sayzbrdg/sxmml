@@ -137,20 +137,32 @@
                 [r-bin  (run-sxlc source "-m" "pmd-binary" "-o" out-bin)]
                 [r-bin3 (run-sxlc source "-m" "pmd3-binary" "-o" out-bin3)]
                 [r-muc  (run-sxlc source "-m" "mucom88" "-o" out-muc)])
-            (test* "PMD・MUCOM88 両対応ハードウェア LFO ソースを全 5 モードで変換できる"
-                   '(0 0 0 0 0 #t #t #t #t #t)
-                   (list (car r-pmd)
-                         (car r-pmd3)
-                         (car r-bin)
-                         (car r-bin3)
-                         (car r-muc)
-                         (boolean (#/#1,5H3,2o4cH0,0dH3,2e#0f/ (file->string out-pmd)))
-                         (boolean (#/#1,5H3,2o4cH0,0dH3,2e#0f/ (file->string out-pmd3)))
-                         (> (u8vector-length (file->bytevector out-bin)) 0)
-                         (> (u8vector-length (file->bytevector out-bin3)) 0)
-                         (let ([muc (file->string out-muc)])
-                           (and (boolean (#/H5,3,2o4cH5,0,0dH5,3,2ey\$22,\$00 f/ muc))
-                                (boolean (#/B .*H5,3,2o4cH5,0,0d/ muc))))))))
+            (define (track-bytes data index)
+              (let ([start (+ 1 (u8vector-ref data (+ 1 (* index 2)))
+                              (ash (u8vector-ref data (+ 2 (* index 2))) 8))]
+                    [end (+ 1 (u8vector-ref data (+ 3 (* index 2)))
+                            (ash (u8vector-ref data (+ 4 (* index 2))) 8))])
+                (u8vector->list data start end)))
+            (let ([expected-a '(#xe0 #x0d #xe1 #x23 #x30 #x0c #xe1 #x00 #x32 #x0c #xe1 #x23 #x34 #x0c #xe0 #x00 #x35 #x0c #x80)]
+                  [expected-b '(#xe1 #x23 #x30 #x0c #xe1 #x00 #x32 #x0c #x80)]
+                  [bin-data (file->bytevector out-bin)]
+                  [bin3-data (file->bytevector out-bin3)])
+              (test* "PMD・MUCOM88 両対応ハードウェア LFO ソースを全 5 モードで変換できる"
+                     (list 0 0 0 0 0 #t #t expected-a expected-b expected-a expected-b #t)
+                     (list (car r-pmd)
+                           (car r-pmd3)
+                           (car r-bin)
+                           (car r-bin3)
+                           (car r-muc)
+                           (boolean (#/#1,5H3,2o4cH0,0dH3,2e#0f/ (file->string out-pmd)))
+                           (boolean (#/#1,5H3,2o4cH0,0dH3,2e#0f/ (file->string out-pmd3)))
+                           (track-bytes bin-data 0)
+                           (track-bytes bin-data 1)
+                           (track-bytes bin3-data 0)
+                           (track-bytes bin3-data 1)
+                           (let ([muc (file->string out-muc)])
+                             (and (boolean (#/H5,3,2o4cH5,0,0dH5,3,2ey\$22,\$00 f/ muc))
+                                  (boolean (#/B .*H5,3,2o4cH5,0,0d/ muc)))))))))
       )
     (remove-directory* workdir)))
 

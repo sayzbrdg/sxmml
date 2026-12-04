@@ -277,10 +277,8 @@
   (define (join-val a b)
     (cond [(equal? a b) a] [else 'ambiguous]))
   (define (state-join s1 s2)
-    (cond [(not s1) s2]
-          [(not s2) s1]
-          [else (cons (join-val (car s1) (car s2))
-                      (join-val (cdr s1) (cdr s2)))]))
+    (cons (join-val (car s1) (car s2))
+          (join-val (cdr s1) (cdr s2))))
   (define (parse-seq xs)
     (let loop ([rest xs] [acc '()])
       (cond [(null? rest) (values (reverse! acc) rest)]
@@ -304,9 +302,8 @@
         (let* ([f1 (transfer-seq front entry)]
                [b1 (transfer-seq back f1)]
                [f-in (state-join entry b1)]
-               [f2 (transfer-seq front b1)]
-               [exit (if escape f2 (transfer-seq back f2))])
-          (values f-in f1 exit))
+               [f2 (transfer-seq front b1)])
+          (values f-in f1 f2))
         (let loop ([f-in entry])
           (let* ([f-out (transfer-seq front f-in)]
                  [b-out (transfer-seq back f-out)]

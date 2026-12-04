@@ -257,7 +257,7 @@
   ;; 移調の反復展開と L 非定常エラー
   (let1 nodes (prepare-track fm-setup 'A 'opn "@{al0}v100 [c8 K*2]3")
     (test* "移調が変化する有限反復は展開して音高へ反映" '(48 50 52)
-           (filter-map (^[n] (and (is-a? n <sxmml-mml-note>) (not (is-a? n <sxmml-mml-rest>)) (slot-ref n 'value)))
+           (filter-map (^[n] (and (is-a? n <sxmml-mml-note>) (slot-ref n 'value)))
                        nodes)))
   (test* "L跨ぎの非定常な相対移調はエラー" (test-error <sxmml-value-error>)
          (prepare-track fm-setup 'A 'opn "@{al0}v100 L K*1 c8"))
@@ -302,7 +302,6 @@
             [opt (sxmml-mucom88-ir-optimize raw 2)])
        (test* "O2でM0とM{1 A}の混在から末尾M0を誤削除しない" '(|0| |1| |0|)
               (filter-map (^[o] (and (is-a? o <sxmml-mml-lfo>)
-                                     (not (is-a? o <sxmml-mml-lfo-switch>))
                                      (slot-ref o 'value)))
                           opt)))))
 
@@ -605,6 +604,26 @@
        ("rhythm H(直接IR)" L rhythm ,(list (make <sxmml-mml-hardware-lfo> :value 'osc5)))
        ("rhythm M{hardware}(直接IR)" L rhythm ,(list (make <sxmml-mml-lfo> :value 'vib :channel 'hardware))))))
 
+  (with-mucom-env
+   (^[]
+     (define-lfo osc5 opna-osc '(1 5))
+     (let* ([out (make-sxmml-output-environment (sxmml-environment) :output #f :optimize 0)]
+            [track (hash-table-get (slot-ref out 'track) 'G)])
+       (test* "track-prepareは反復構造エラーを不正LFOチャンネルより先に検出する"
+              (test-error <sxmml-value-error> #/missing MUCOM88 repeat end/)
+              (sxmml-mucom88-track-prepare
+               out track 'ssg
+               (list (make <sxmml-mml-repeat-start>)
+                     (make <sxmml-mml-lfo> :value 'osc5 :channel 'B))
+               5))
+       (test* "track-prepareは不正LFOチャンネルを非FMハードウェアLFOより先に検出する"
+              (test-error <sxmml-value-error> #/invalid MUCOM88 LFO channel/)
+              (sxmml-mucom88-track-prepare
+               out track 'ssg
+               (list (make <sxmml-mml-hardware-lfo> :value 'osc5)
+                     (make <sxmml-mml-lfo> :value 'osc5 :channel 'B))
+               5)))))
+
   ;; 9-5. opn トラックの状態解決（sxmml-mucom88-track-prepare）
   (let ()
     (define (op tl) (list 31 10 0 7 1 tl 0 1 0))
@@ -697,13 +716,13 @@
            (let1 nodes (prepare "H{osc5} M{vib1 hardware} [M{vib2 hardware} c8 : M{vib1 hardware} d8]2 Mt{hardware} e8")
              (list (boolean (any (^[n] (and (pair? n) (eq? (car n) 'repeat))) nodes))
                    (last (hw-nodes nodes)))))
-    (test* "L前未設定でL先頭にH{osc5} M{vib1 hardware}があれば3巡検査を通過する"
+    (test* "L前未設定でL先頭にH{osc5} M{vib1 hardware}があれば2巡一致検査を通過する"
            '((hw-lfo 5 3 2))
            (hw-nodes (prepare "L H{osc5} M{vib1 hardware} c8")))
-    (test* "L跨ぎでspeedが変わる非定常ループは3巡検査でエラー"
+    (test* "L跨ぎでspeedが変わる非定常ループは2巡一致検査でエラー"
            (test-error <sxmml-value-error>)
            (prepare "H{osc5} c8 L M{vib1 hardware} d8 H{osc3} e8"))
-    (test* "L跨ぎでhw-enabled?が変わる非定常ループは3巡検査でエラー"
+    (test* "L跨ぎでhw-enabled?が変わる非定常ループは2巡一致検査でエラー"
            (test-error <sxmml-value-error>)
            (prepare "H{osc5} M{vib1 hardware} c8 L M{vib2 hardware} d8 Mf{hardware} e8"))
     (test* "同時刻の@・v(yTL)・p・Hのフラッシュ順が固定されている"

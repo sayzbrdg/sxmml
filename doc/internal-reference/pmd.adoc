@@ -65,7 +65,7 @@ PMD の `#D` コマンド（ハードウェア LFO のパート別ディレイ�
 [[ref-pmd-sxmml-pmd-ir-prepare]]
 === `(sxmml-pmd-ir-prepare ir env :optional (source #f))`
 
-PMD 向けの IR 前処理を行います。`source` が `#f` 以外で `'opn` 以外のトラックにハードウェア LFO 関連 IR（`<sxmml-mml-hardware-lfo>` または `channel` が `'hardware` の LFO コマンド）が含まれる場合は `<sxmml-value-error>` を送出します。
+PMD 向けの IR 前処理を行います。`source` が `#f` 以外で `'opn` 以外のトラックにハードウェア LFO 関連 IR（`%pmd-hardware-lfo-command?` が真となる `<sxmml-mml-hardware-lfo>`・`<sxmml-pmd-hardware-lfo>`・`<sxmml-pmd-hardware-lfo-delay>` および `channel` が `'hardware` の LFO コマンド）が含まれる場合は `<sxmml-value-error>` を送出します。
 
 次に、`channel` が `'hardware` の LFO コマンドが含まれる場合は `%pmd-resolve-hardware-lfo` で `<sxmml-pmd-hardware-lfo>`・`<sxmml-pmd-hardware-lfo-delay>` へ解決し、続いて残る `<sxmml-mml-lfo>` で `env` の `lfo` 表に種類 `evolution` として登録されている要素を `<sxmml-pmd-lfo-evolution>` へ置き換えた列を返します。未定義の通常 LFO ID やその他の種類の LFO はそのまま残します。対象がなければ `ir` をそのまま返し、入力を変更しません。
 

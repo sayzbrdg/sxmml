@@ -1028,10 +1028,11 @@
                 [par (render-pmd "hw-opt-3-par" forms :optimize 3 :jobs 2)])
             (test* "並列 -O 3 -j 2 と逐次 -O 3 -j 1 が一致する" seq par))
           (dolist [lvl '(3 4 9)]
-            (test* #"最適化 -O ~lvl でエラーなく出力し H{osc} の再指定を保持する" #t
-                   (let1 line (track-line (render-pmd #"hw-opt-~lvl" forms :optimize lvl) 'A)
-                     (and (string? line)
-                          (>= (length (string-split line "#1,5")) 3))))))
+            (test* #"最適化 -O ~lvl でエラーなく出力し H{osc}・H・#D の出力内容を保持する"
+                   '("A l%12#1,5H3,2,10o4c#1,5#D20dH0,0eH3,2f"
+                     "D l%12#D10H5,1o4cd")
+                   (let1 text (render-pmd #"hw-opt-~lvl" forms :optimize lvl)
+                     (list (track-line text 'A) (track-line text 'D))))))
 
         ;; -O 3 反復圧縮で展開済みハードウェア LFO 列が実際に反復へ圧縮され、曖昧エラーにならない
         (test* "-O 3 反復圧縮で展開記述のハードウェア LFO を圧縮できる"

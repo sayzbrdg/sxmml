@@ -39,6 +39,9 @@ PMD モードと同一の 11 トラック構成（`A`～`F`: `opn`・`volume-del
 
 採用トラック列 `tracks` の各 IR へ `sxmml-mucom88-ir-prepare` と最適化（並列経路の `sxmml-ir-optimize` を含む全経路へ `%mucom88-optimize-target?` を適用）を行い、`(emit part source track ir)` を順に呼びます。`optimize` が `9` または `3` 以上かつ `jobs > 1` で非空トラックが 2 本以上の場合は `sxmml-run-compression-jobs` で並列に反復圧縮し、いずれの経路でもエラーにトラック文脈を付加します。
 
+[[ref-mucom88-internal-ir-optimize-prepared]]`(%ir-optimize-prepared normalized level track-name)`::
+`sxmml-mucom88-ir-prepare` 済みの IR 列 `normalized` へ最適化レベル `level` に応じた最適化を行います。`sxmml-mucom88-ir-optimize` と `sxmml-mucom88-for-each-track-ir` の双方から呼び出され、後者での重複準備を防ぎます。
+
 [[ref-mucom88-internal-hardware-lfo-command-p]]`(%hardware-lfo-command? obj)`::
 `obj` が `<sxmml-mml-lfo-command>` かつ `channel` が `'hardware` であれば真を返します。
 
@@ -117,10 +120,7 @@ MUCOM88 最適化の Pass 1・Pass 2 対象フィルタです。`<sxmml-mml-hard
 [[ref-mucom88-sxmml-mucom88-track-prepare]]
 === `(sxmml-mucom88-track-prepare env track source ir :optional (default-osc-speed #f))`
 
-1 トラック分の最適化済み IR 列を `sxmml-mucom88-ir-prepare` で検査・正規化し、非 FM トラック（`source` が `'opn` 以外）にハードウェア LFO 命令が含まれていれば `<sxmml-value-error>` を送出します。続いて `%repeat-sequence` で木にし、`%state-resolve`（`default-osc-speed` を引き渡す）で状態解決・ハードウェア LFO 解決・変動有限反復の展開を行ったうえで、ソフトウェア LFO（`channel != 'hardware`）が存在する場合のみ `%lfo-annotate` を適用した注釈付きノード列を返します。
-
-[[ref-mucom88-internal-lfo-check-channel]]`(%lfo-check-channel obj)`::
-LFO チャンネルが `#f` または `'A` であることを検査します。
+1 トラック分の IR 列を `%repeat-sequence` で検査しつつ木を構築し、LFO 命令が含まれる場合は木内の `<sxmml-mml-lfo-command>` を `%canonical-lfo` で検査・正規化します。続いて非 FM トラック（`source` が `'opn` 以外）にハードウェア LFO 命令が含まれていれば `<sxmml-value-error>` を送出します。そのうえで `%state-resolve`（`default-osc-speed` を引き渡す）により状態解決・ハードウェア LFO 解決・変動有限反復の展開を行い、ソフトウェア LFO（`channel != 'hardware`）が存在する場合のみ `%lfo-annotate` を適用した注釈付きノード列を返します。
 
 [[ref-mucom88-internal-lfo-after]]`(%lfo-after effect state)`::
 LFO 区間効果（0:変化なし、1:無効、2:有効）を状態へ適用します。
@@ -150,4 +150,4 @@ OPN アルゴリズム `al`（0～7）に対応するキャリアオペレータ
 リズム 7 値ベクタ（全体・BD・SD・CY・HH・TM・RY）のコピーへ音量命令を適用し、範囲検査（全体 0～63、各楽器 0～31）して返します。
 
 [[ref-mucom88-internal-state-resolve]]`(%state-resolve env source nodes default-osc-speed)`::
-FM（音色・音量 `yTL`・移調・`yTL` 保留フラグ・ハードウェア LFO 発振器状態／選択感度／有効フラグ／保留発振器設定）、SSG/ADPCM（移調）、リズム（7 値音量・初期値 0）を追跡して出力ノードへ解決します。FM の保留中ハードウェア LFO 発振器設定（`(hw-osc enable speed)`）と `yTL` は、音符・休符・ポルタメント・タイ・反復境界・`L` 境界・シーケンス末尾の直前で `hw-osc` → `yTL` の順に出力します。同一時刻で `H{osc}`（`enable=1`）に続いてパート適用（`M{id hardware}` / `Mt{hardware}` / `Mf{hardware}`）がある場合は `(hw-lfo speed pms ams)` 1 命令に統合して保留発振器設定を消費し、直後の `Mt`/`Mf{hardware}` はペア統合します。有限反復は 1 周前後で状態が不変な場合、または 1 周目と 2 周目の出力と終了状態が不動点に収束する場合（脱出節付きの 2 回反復では未到達の 2 回目 `back` を評価せず `front` 出力一致のみで判定し、2 周目 `front` 終了状態を出口とする）に反復構造を維持し、収束しない反復のみ展開します。`L` は 3 巡出力と状態の収束を検査して非定常変化を `<sxmml-value-error>` にします。
+FM（音色・音量 `yTL`・移調・`yTL` 保留フラグ・ハードウェア LFO 発振器状態／選択感度／有効フラグ／保留発振器設定）、SSG/ADPCM（移調）、リズム（7 値音量・初期値 0）を追跡して出力ノードへ解決します。FM の保留中ハードウェア LFO 発振器設定（`(hw-osc enable speed)`）と `yTL` は、音符・休符・ポルタメント・タイ・反復境界・`L` 境界・シーケンス末尾の直前で `hw-osc` → `yTL` の順に出力します。同一時刻で `H{osc}`（`enable=1`）に続いてパート適用（`M{id hardware}` / `Mt{hardware}` / `Mf{hardware}`）がある場合は `(hw-lfo speed pms ams)` 1 命令に統合して保留発振器設定を消費し、直後の `Mt`/`Mf{hardware}` はペア統合します。有限反復は 1 周前後で状態が不変な場合、または 1 周目と 2 周目の出力と終了状態が不動点に収束する場合（脱出節付きの 2 回反復では未到達の 2 回目 `back` を評価せず `front` 出力一致のみで判定し、2 周目 `front` 終了状態を出口とする）に反復構造を維持し、収束しない反復のみ展開します。`L` は 1 巡目と 2 巡目の出力と状態の収束（2 巡一致検査）で非定常変化を `<sxmml-value-error>` にします。
