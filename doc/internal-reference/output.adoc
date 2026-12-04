@@ -10,7 +10,7 @@
 [[ref-output-sxmml-ir-flatten]]
 === `(sxmml-ir-flatten ir-tree)`
 
-登録時に cons 木として蓄積された `ir-tree` を、出現順序を保った平坦な IR リストへ変換して返します。変換時に空リストの枝と `<sxmml-mml-nop>` インスタンスを除きます。反復命令は展開せずそのまま残し、最適化は行いません。入力の `ir-tree` は変更しません。
+登録時に cons 木として蓄積された `ir-tree` を、出現順序を保った平坦な IR リストへ変換して返します。変換時に空リストの枝を除きます。反復命令は展開せずそのまま残し、最適化は行いません。入力の `ir-tree` は変更しません。
 
 [[ref-output-make-sxmml-output-environment]]
 === `(make-sxmml-output-environment registered-environment :key (output (undefined)) (optimize (undefined)) (source #f) (jobs 1))`

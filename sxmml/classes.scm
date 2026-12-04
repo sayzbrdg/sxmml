@@ -116,7 +116,6 @@
 
 (define-class <sxmml-mml> ()
   ([value :init-keyword :value]))
-(define-class <sxmml-mml-nop> (<sxmml-mml>) ())
 
 ;; 役割・スコープ別の抽象基底クラス
 (define-class <sxmml-mml-timed> (<sxmml-mml>)

@@ -3,7 +3,7 @@
 
 環境・出力準備・MML オブジェクト・リズムオブジェクト・設定定義・エラーおよび文脈のコンディション型を定義するモジュールです。
 
-実装は link:../../sxmml/classes.scm[classes.scm] にあります。このモジュールは通常クラス 50 件とコンディション型 8 件（計 58 クラス）、およびコンディション用の述語 8 件・アクセサ 2 件（計 10 手続き）の合計 68 定義を持ち、`export-all` ですべて公開します。
+実装は link:../../sxmml/classes.scm[classes.scm] にあります。このモジュールは通常クラス 49 件とコンディション型 8 件（計 57 クラス）、およびコンディション用の述語 8 件・アクセサ 2 件（計 10 手続き）の合計 67 定義を持ち、`export-all` ですべて公開します。
 
 スロットの初期化は Gauche 0.9.15 の `define-class`、`:init-keyword`、`:init-value`、`:init-form` に従います。MML 文字列の記法は xref:../sxmml-mml-manual.adoc[MML コマンドマニュアル]を参照してください。
 
@@ -98,9 +98,6 @@
 
 [[ref-classes-class-sxmml-mml]]`<sxmml-mml>`::
 親なし。MML オブジェクトの基底クラスです。固有スロットは `value`（`:value`, 初期値未指定）です。
-
-[[ref-classes-class-sxmml-mml-nop]]`<sxmml-mml-nop>`::
-親は `<sxmml-mml>` です。解析状態だけを変えた位置の占位オブジェクトを表します。
 
 [[ref-classes-class-sxmml-mml-timed]]`<sxmml-mml-timed>`::
 親は `<sxmml-mml>` です。時間を消費するイベントの抽象基底クラスです。固有スロットは `ticks`（`:ticks`, 初期値 `#f`）です。

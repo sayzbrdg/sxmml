@@ -3,7 +3,7 @@
 
 この索引は、sxmml を保守・改修する際に内部定義を名前から探すためのものです。動作環境は Gauche 0.9.15 です。内部の名前は MML 記述者向け API を示しません。公開機能の使い方は xref:../sxmml-reference-manual.adoc[MML 記述者向けリファレンス]、MML 文字列の記法は xref:../sxmml-mml-manual.adoc[MML コマンドマニュアル]を参照してください。
 
-モジュール直下の手続き 438 件、クラス 73 件、マクロ 16 件、合計 527 件を掲載します。 `sxmml.backend.pmd-binary` は公開名 4 件だけを掲載し、内部定義は xref:pmd-binary.adoc[本文]に概要だけを記します。`sxmml.scm` は各モジュールを継承し、独自の直下定義はありません。`sxmml.backend.pmd-binary` の `initialize`、`sxmml.form` の `report-additional-condition`、`sxmml.backend.pmd` の `sxmml-ir-setting-key`・`sxmml-ir-state-key` のメソッドは、手続き件数へ重複計上しません。局所関数と `sxlc` の直下定義は範囲外です。呼び出せない表（ハッシュ表やリスト）は対象外です。
+モジュール直下の手続き 435 件、クラス 72 件、マクロ 16 件、合計 523 件を掲載します。 `sxmml.backend.pmd-binary` は公開名 4 件だけを掲載し、内部定義は xref:pmd-binary.adoc[本文]に概要だけを記します。`sxmml.scm` は各モジュールを継承し、独自の直下定義はありません。`sxmml.backend.pmd-binary` の `initialize`、`sxmml.form` の `report-additional-condition`、`sxmml.backend.pmd` の `sxmml-ir-setting-key`・`sxmml-ir-state-key` のメソッドは、手続き件数へ重複計上しません。局所関数と `sxlc` の直下定義は範囲外です。呼び出せない表（ハッシュ表やリスト）は対象外です。
 
 識別子の命名と改名の判断は xref:naming-conventions.adoc[命名規約]を参照してください。
 
@@ -12,9 +12,9 @@
 [cols="2,3,1",options="header"]
 |===
 |モジュール |内容 |項目数
-|xref:classes.adoc[`sxmml.classes`] |環境・MML オブジェクト・音色のクラスとエラーの種類 |68
+|xref:classes.adoc[`sxmml.classes`] |環境・MML オブジェクト・音色のクラスとエラーの種類 |67
 |xref:command.adoc[`sxmml.command`] |文脈更新・計算・IR生成の共通処理 |18
-|xref:mml.adoc[`sxmml.mml`] |通常・リズム MML の PEG パーサー |78
+|xref:mml.adoc[`sxmml.mml`] |通常・リズム MML の PEG パーサー |76
 |xref:environment.adoc[`sxmml.environment`] |環境と登録表 |40
 |xref:compiler.adoc[`sxmml.compiler`] |文字列の解析と登録マクロ |8
 |xref:processor.adoc[`sxmml.processor`] |反復・エコー・ディレイ |11
@@ -22,7 +22,7 @@
 |xref:optimizer.adoc[`sxmml.optimizer`] |オブジェクト列の最適化 |71
 |xref:native.adoc[`sxmml.native`] |必須C拡張との接続 |3
 |xref:repeat-tree.adoc[`sxmml.repeat-tree`] |局所反復木による列の圧縮 |31
-|xref:voice.adoc[`sxmml.voice`] |音色定義 |16
+|xref:voice.adoc[`sxmml.voice`] |音色定義 |15
 |xref:util.adoc[`sxmml.util`] |BPM の補助計算 |1
 |xref:form.adoc[`sxmml.form`] |エラー文脈・フォーム位置・定義名 |9
 |xref:fmp7.adoc[`sxmml.backend.fmp7`] |パートとIRの準備 |15
@@ -63,7 +63,6 @@
 |`$lfo-set` |`sxmml.mml` |手続き・非公開 |xref:mml.adoc#ref-mml-parser-lfo-set[項目へ]
 |`$lfo-switch` |`sxmml.mml` |手続き・非公開 |xref:mml.adoc#ref-mml-parser-lfo-switch[項目へ]
 |`$loop` |`sxmml.mml` |手続き・非公開 |xref:mml.adoc#ref-mml-parser-loop[項目へ]
-|`$multiple-parameters` |`sxmml.mml` |手続き・非公開 |xref:mml.adoc#ref-mml-parser-multiple-parameters[項目へ]
 |`$noise-frequency` |`sxmml.mml` |手続き・非公開 |xref:mml.adoc#ref-mml-parser-noise-frequency[項目へ]
 |`$note` |`sxmml.mml` |手続き・非公開 |xref:mml.adoc#ref-mml-parser-note[項目へ]
 |`$note-commands` |`sxmml.mml` |手続き・非公開 |xref:mml.adoc#ref-mml-parser-note-commands[項目へ]
@@ -155,7 +154,6 @@
 |`%make-line-writer` |`sxmml.backend.mucom88-source` |手続き・非公開 |xref:mucom88-source.adoc#ref-mucom88-source-internal-make-line-writer[項目へ]
 |`%make-mml-command-parser` |`sxmml.mml` |手続き・非公開 |xref:mml.adoc#ref-mml-internal-make-mml-command-parser[項目へ]
 |`%make-mml-context-value-parser` |`sxmml.mml` |手続き・非公開 |xref:mml.adoc#ref-mml-internal-make-mml-context-value-parser[項目へ]
-|`%make-mml-slots-parser` |`sxmml.mml` |手続き・非公開 |xref:mml.adoc#ref-mml-internal-make-mml-slots-parser[項目へ]
 |`%make-mml-value-parser` |`sxmml.mml` |手続き・非公開 |xref:mml.adoc#ref-mml-internal-make-mml-value-parser[項目へ]
 |`%make-note-length-parser` |`sxmml.mml` |手続き・非公開 |xref:mml.adoc#ref-mml-internal-make-note-length-parser[項目へ]
 |`%make-parser-with-context` |`sxmml.mml` |手続き・非公開 |xref:mml.adoc#ref-mml-internal-make-parser-with-context[項目へ]
@@ -331,7 +329,6 @@
 |`<sxmml-mml-lfo>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-mml-lfo[項目へ]
 |`<sxmml-mml-loop>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-mml-loop[項目へ]
 |`<sxmml-mml-noise-frequency>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-mml-noise-frequency[項目へ]
-|`<sxmml-mml-nop>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-mml-nop[項目へ]
 |`<sxmml-mml-note>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-mml-note[項目へ]
 |`<sxmml-mml-output-switch>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-mml-output-switch[項目へ]
 |`<sxmml-mml-pan>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-mml-pan[項目へ]
@@ -523,7 +520,6 @@
 |`sxmml-nsdlib-sequence-prepare` |`sxmml.backend.nsdlib` |手続き・公開 |xref:nsdlib-source.adoc#ref-nsd-seq[項目へ]
 |`sxmml-nsdlib-source-output` |`sxmml.backend.nsdlib-source` |手続き・公開 |xref:nsdlib-source.adoc#ref-nsd-output[項目へ]
 |`sxmml-nsdlib-tracks-prepare` |`sxmml.backend.nsdlib` |手続き・公開 |xref:nsdlib-source.adoc#ref-nsd-tracks[項目へ]
-|`sxmml-opm-list\->register` |`sxmml.voice` |手続き・非公開 |xref:voice.adoc#ref-voice-sxmml-opm-list-to-register[項目へ]
 |`sxmml-opm-voice-set!` |`sxmml.voice` |手続き・公開 |xref:voice.adoc#ref-voice-sxmml-opm-voice-set-bang[項目へ]
 |`sxmml-opmn-operator-zip` |`sxmml.voice` |手続き・公開 |xref:voice.adoc#ref-voice-sxmml-opmn-operator-zip[項目へ]
 |`sxmml-opn-voice-set!` |`sxmml.voice` |手続き・公開 |xref:voice.adoc#ref-voice-sxmml-opn-voice-set-bang[項目へ]

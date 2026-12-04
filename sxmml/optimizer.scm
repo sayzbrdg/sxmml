@@ -157,7 +157,7 @@
          [result (%ir-copy-except origin '(value bass snare tom cymbal hihat rimshot))]
          [remaining
           (let loop ([rest effects])
-            (cond [(and (pair? rest) (%rhythm-setting? (%setting-effect-origin (car rest)))
+            (cond [(and (pair? rest)
                         (%ir-same-class? origin (%setting-effect-origin (car rest))))
                    (slot-set! result (cdr (%setting-effect-key (car rest))) (%setting-effect-value (car rest)))
                    (loop (cdr rest))]
@@ -184,8 +184,6 @@
     table)
   (let loop ([rest (reverse ir)] [position 0] [table (make-hash-table equal-comparator)] [result ()])
     (cond [(null? rest) (%setting-effects->ir table result)]
-          [(is-a? (car rest) <sxmml-mml-nop>)
-           (loop (cdr rest) (- position 1) table result)]
           [else
            (let1 obj (car rest)
              (receive (recognized? table) (%ir-setting-effects-fold compose! table obj position pred)
@@ -603,7 +601,7 @@
           [(barrier? (car rest))
            (loop (cdr rest) () 0 (cons* (cdr (atom (car rest))) (segment atoms count) result))]
           [(and (is-a? (car rest) <sxmml-mml-tie>) (pair? atoms)
-                (not (%repeat-block? (caar atoms))) (not (barrier? (caar atoms))))
+                (not (%repeat-block? (caar atoms))))
            (let1 group (cons (car rest) (if (pair? (caar atoms)) (caar atoms) (list (caar atoms))))
              (loop (cdr rest) (cons (cons group group) (cdr atoms)) count result))]
           [else (loop (cdr rest) (cons (atom (car rest)) atoms) (+ count 1) result)])))

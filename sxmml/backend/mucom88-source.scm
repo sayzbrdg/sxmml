@@ -237,7 +237,6 @@
              (put! (format #f "v~a" (%csv vals)))]
             [('lfo-set setting enabled paired)
              (emit-lfo setting enabled paired)])]
-         [(is-a? node <sxmml-mml-nop>) #f]
          [(is-a? node <sxmml-mml-loop>)
           (put! "L")
           (reset-local-state!)]

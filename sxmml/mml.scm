@@ -70,15 +70,6 @@
 (define (%make-mml-command-parser class)
   (%$return
    (make class)))
-(define (%make-mml-slots-parser param class proc slots)
-  ($let ([data param]
-         [$space])
-        (let ([vals (fold (^[s d r]
-                            (cons* s (proc d) r))
-                          ()
-                          slots
-                          data)])
-          ($return (apply make class vals)))))
 (define (%make-mml-context-value-parser param command proc)
   ($let ([data param]
          [$space])
@@ -109,7 +100,6 @@
   ($or $number ($braced-parameter $number)))
 (define-inline $integer-parameter
   ($or $integer ($braced-parameter $integer)))
-(define-inline $multiple-parameters ($between ($seq ($. #\{)) ($many1 ($seq $space ($many1 ($. #[^\s{}])))) ($seq $space ($. #\}))))
 
 
 ;; note & rest
@@ -315,10 +305,6 @@
 (hash-table-set! *rhythm-command* #\V $rhythm-volume)
 (define-inline $rhythm-instrument-volume (%make-rhythm-command-parser $number <sxmml-rhythm-volume> rope->number))
 (hash-table-set! *rhythm-command* #\v $rhythm-instrument-volume)
-;; (define-inline $RHYTHM-INST-VOLUME-CHANGE
-;;   ($or (%make-rhythm-command-parser ($. #\)) $integer <sxmml-rhythm-volume-change> rope->number)
-;;        (%make-rhythm-command-parser ($. #\() $integer <sxmml-rhythm-volume-change> ($ change-sign $ rope->number $))
-;;        (%make-rhythm-command-parser ($. "v*") $integer <sxmml-rhythm-volume-change> rope->number)))
 (define-inline $rhythm-instrument-volume-up
   (%make-rhythm-command-parser $integer <sxmml-rhythm-volume-change> rope->number))
 (hash-table-set! *rhythm-command* #\) $rhythm-instrument-volume-up)

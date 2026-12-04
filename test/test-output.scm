@@ -22,9 +22,9 @@
   (test* "O01 順序を保ち、入力のペアとIRを変更しない"
          (list (list a b c) #t #t 24)
          (list result (eq? (cadr tree) branch) (eq? (car tree) a) (slot-ref b 'ticks)))
-  (test* "O02 NOPと空の枝を除く"
+  (test* "O02 空の枝を除く"
          (list a b)
-         (sxmml-ir-flatten (list () a (list (make <sxmml-mml-nop>) () b))))
+         (sxmml-ir-flatten (list () a (list () () b))))
   (let1 repeat-ir (list (make <sxmml-mml-repeat-start>) a
                        (make <sxmml-mml-repeat-break>) b
                        (make <sxmml-mml-repeat-end> :value 3))
