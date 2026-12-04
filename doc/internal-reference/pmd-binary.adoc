@@ -71,7 +71,7 @@
 +
 `%pmd-lfo-set!` は `<sxmml-mml-lfo>` と `<sxmml-pmd-lfo-evolution>` を受け付けます。`evolution` はチャンネル `#f`・`A` で `0xd6`、チャンネル `B` で `0xbd` に続けて値 1 と値 2（符号付き 1 バイト）を書き（1 値定義は値 2 を `0`）、3 値のときはさらに `0xb7` と値 3（チャンネル `B` は bit7 を立てた `0x80 | 値 3`）を書きます。値 1 が `0` の 3 値および PMD3 での 3 値は `<sxmml-value-error>` になります。
 +
-ハードウェア LFO 命令は `%pmd-check-fm-source` で FM（`opn`）トラックを検査したうえで書き込みます。`%pmd-hardware-osc-set!`（`<sxmml-mml-hardware-lfo>`）は `0xe0` に続けて `enable=1` なら `0x08 | speed`、`enable=0` なら `0x00` を書きます。`%pmd-hardware-lfo-set!`（`<sxmml-pmd-hardware-lfo>`）は `0xe1` に続けて `(ams << 4) | pms` を書きます。`%pmd-hardware-lfo-delay-set!`（`<sxmml-pmd-hardware-lfo-delay>`）は PMD4 で `0xe4` とディレイ値（0～255）を書き、PMD3（`fc88`）では `unsupported hardware LFO values in PMD3` の `<sxmml-value-error>` にします。リズムトラックへのハードウェア LFO 関連 IR の混入も `<sxmml-value-error>` です。
+ハードウェア LFO 命令（非 FM トラックの拒否は上流の `sxmml-pmd-ir-prepare` で実施済み）は、`%pmd-hardware-osc-set!`（`<sxmml-mml-hardware-lfo>`）が `0xe0` に続けて `enable=1` なら `0x08 | speed`、`enable=0` なら `0x00` を書き、`%pmd-hardware-lfo-set!`（`<sxmml-pmd-hardware-lfo>`）が `0xe1` に続けて `(ams << 4) | pms` を書き、`%pmd-hardware-lfo-delay-set!`（`<sxmml-pmd-hardware-lfo-delay>`）が PMD4 で `0xe4` とディレイ値（0～255）を書きます。PMD3（`fc88`）での `<sxmml-pmd-hardware-lfo-delay>` は `unsupported hardware LFO values in PMD3` の `<sxmml-value-error>` です。
 
 リズム::
 L トラックの IR を K トラック（`%pmd-rhythm-deploy-track-u8vector-set!`）と R トラック（`%pmd-rhythm-definition-track-u8vector-set!`）へ出力します。R トラックでは局所手続きが 1 命令ずつ書き込み、`L` によるパターン区切りと重複 `L` 検査、末尾の終端 `0xff` と PMD4 向け 12 バイト領域を確定します。

@@ -11,7 +11,7 @@ PMD 向けの MML ソース（`.mml`）を生成するバックエンドです�
 
 数値・定義形式の違反は `<sxmml-value-error>`、未定義の音色・LFO・エンベロープは `<sxmml-reference-error>`、同一トラック内の重複 `L` は `<sxmml-mml-syntax-error>`、FM 音色の 257 種類目参照は `<sxmml-error>` になります。出力値の許容範囲の一覧は xref:../behavior-spec.adoc#pmd-source-の出力値の検査[外部動作仕様]を参照してください。
 
-実装は link:../../sxmml/backend/pmd-source.scm[pmd-source.scm] にあります。このモジュールは 56 手続きと 1 クラスを定義し、3 手続きを公開します。
+実装は link:../../sxmml/backend/pmd-source.scm[pmd-source.scm] にあります。このモジュールは 55 手続きと 1 クラスを定義し、3 手続きを公開します。
 
 == 公開出力手続き
 
@@ -39,7 +39,6 @@ PMD 向けの MML ソース（`.mml`）を生成するバックエンドです�
 
 * `octave`（`:octave`、初期値 `255`）: 直前に出力した音符・ポルタメントのオクターブ。出力中に更新します。
 * `mode`（`:mode`、初期値 `0`）: トラックの既定音長（tick 数）。一致する音長は出力時に省略します。
-* `source`（`:source`、初期値 `#f`）: 対象トラックの音源種別（`opn`・`ssg`・`pcm`・`ppz8` 等）。ハードウェア LFO の FM 専用検査に使用します。
 * `voice-output`・`volume-output`・`volume-change-output`・`tempo-output`・`lfo-output`・`hardware-osc-output`・`envelope-output`（同名キーワード、初期値 `#f`）: 通常トラック用の出力手続き。生成後は変更しません。リズム出力では使用しません。
 
 == 出力全体とヘッダー・メタデータ・音色
@@ -61,17 +60,17 @@ PMD4／PMD3 共通の生成処理です。出力先が `#f` なら `<sxmml-value
 
 == トラックと IR の走査
 
-[[ref-pmd-source-internal-track-output]]`(%track-output env track lis part source length-output voice-proc! vol-set-proc! vol-change-proc!)`::
-最適化済みの通常トラック列 `lis` を出力します。`lis` が空なら何も出力しません。最頻音長を取得して `source` と出力手続きを持つ `<sxmml-pmd-track-environment>` を作り、`part` と既定音長（最頻音長がある場合）を書いた後、`%pmd-track-output!` で IR 列を出力します。
+[[ref-pmd-source-internal-track-output]]`(%track-output env track lis part length-output voice-proc! vol-set-proc! vol-change-proc!)`::
+最適化済みの通常トラック列 `lis` を出力します。`lis` が空なら何も出力しません。最頻音長を取得して出力手続きを持つ `<sxmml-pmd-track-environment>` を作り、`part` と既定音長（最頻音長がある場合）を書いた後、`%pmd-track-output!` で IR 列を出力します。
 
 [[ref-pmd-source-internal-fm-track-output]]`(%fm-track-output env track lis part length-output voice-proc)`::
-FM パート用の出力手続きです。`source` に `'opn`、`voice-proc` と FM 用音量手続きを渡して `%track-output` を呼びます。
+FM パート用の出力手続きです。`voice-proc` と FM 用音量手続きを渡して `%track-output` を呼びます。
 
 [[ref-pmd-source-internal-ssg-track-output]]`(%ssg-track-output env track lis part length-output)`::
-SSG パート用の出力手続きです。`source` に `'ssg`、SSG 用音色・音量手続きを渡して `%track-output` を呼びます。
+SSG パート用の出力手続きです。SSG 用音色・音量手続きを渡して `%track-output` を呼びます。
 
 [[ref-pmd-source-internal-pcm-track-output]]`(%pcm-track-output env track lis part length-output source)`::
-PCM（`pcm`）および PPZ8（`ppz8`）パート用の出力手続きです。`source` と対応する PCM 音色解決クロージャ・PCM 用音量手続きを渡して `%track-output` を呼びます。
+PCM（`pcm`）および PPZ8（`ppz8`）パート用の出力手続きです。`source` に対応する PCM 音色解決クロージャと PCM 用音量手続きを渡して `%track-output` を呼びます。
 
 [[ref-pmd-source-internal-pmd-track-output-bang]]`(%pmd-track-output! state lis)`::
 平坦な IR 列 `lis` を先頭から順に走査し、ループ出現状態 `loop-seen?` と反復深さ `depth` を引き継ぎながら出力します。`<sxmml-pmd-hardware-lfo>` の直後に `<sxmml-pmd-hardware-lfo-delay>` が続く場合は 2 要素をまとめて `%pmd-hardware-lfo-output` へ渡し、`H<pms>,<ams>,<delay>` として出力します。それ以外は `%pmd-ir-output!` へ渡します。音符・ポルタメント出力により `state` の `octave` が更新されます。
@@ -80,13 +79,13 @@ PCM（`pcm`）および PPZ8（`ppz8`）パート用の出力手続きです。`
 IR 1 個のクラスに応じて対応する出力手続きを呼び、更新後の `loop-seen?` と `depth` を二値で返します。`<sxmml-mml-hardware-lfo>` は `hardware-osc-output`、`<sxmml-pmd-hardware-lfo>` は `%pmd-hardware-lfo-output`（ディレイ `#f`）、`<sxmml-pmd-hardware-lfo-delay>` は `%pmd-hardware-lfo-delay-output` へ渡します。反復開始では深さ 1～32 を検査し、2 個目の `L` は `<sxmml-mml-syntax-error>` を送出します。未対応の IR は何も出力せず状態をそのまま返します。
 
 [[ref-pmd-source-internal-pmd-rhythm-track-output]]`(%pmd-rhythm-track-output track lis length-output)`::
-リズムトラック `L` の出力手続きです。`L` 命令の有無を調べ、局所状態を作って `%pmd-rhythm-definition-track-output` と `%pmd-rhythm-deploy-track-output!` を順に呼びます。
+リズムトラック `L` の出力手続きです。`L` 命令の有無を調べ、局所状態を作って `%pmd-rhythm-definition-track-output` と `%pmd-rhythm-deploy-track-output` を順に呼びます。
 
 [[ref-pmd-source-internal-pmd-rhythm-definition-track-output]]`(%pmd-rhythm-definition-track-output state has-loop? lis)`::
-リズム定義トラック `R0`（ループがある場合は `L` の後ろを `R1`）を出力します。`lis` が空なら何も出力しません。反復深さ（1～32）と重複 `L`（`<sxmml-mml-syntax-error>`）を検査し、ハードウェア LFO 関連 IR（`<sxmml-mml-hardware-lfo>`・`<sxmml-pmd-hardware-lfo>`・`<sxmml-pmd-hardware-lfo-delay>`）が混入した場合は `<sxmml-value-error>` を送出します。`R1` は反復深さ 0・`loop-seen? #t` で開始します。
+リズム定義トラック `R0`（ループがある場合は `L` の後ろを `R1`）を出力します。`lis` が空なら何も出力しません。反復深さ（1～32）と重複 `L`（`<sxmml-mml-syntax-error>`）を検査し、`R1` は反復深さ 0・`loop-seen? #t` で開始します（非 FM トラックへのハードウェア LFO 混入は上流の `sxmml-pmd-ir-prepare` で拒否されます）。
 
-[[ref-pmd-source-internal-pmd-rhythm-deploy-track-output]]`(%pmd-rhythm-deploy-track-output! state track has-loop? lis length-output)`::
-リズム展開トラック `K` を出力します。`lis` が空なら何も出力しません。最頻音長があれば `state` の `mode` へ設定して `length-output` で書き、`R0`（`has-loop?` が真なら続けて `` L R1``）を出力します。
+[[ref-pmd-source-internal-pmd-rhythm-deploy-track-output]]`(%pmd-rhythm-deploy-track-output track has-loop? lis length-output)`::
+リズム展開トラック `K` を出力します。`lis` が空なら何も出力しません。最頻音長があれば `length-output` で書き、`R0`（`has-loop?` が真なら続けて `` L R1``）を出力します。
 
 == 値検査と通常命令の出力
 
@@ -156,17 +155,14 @@ Timer-B 絶対値を `TN`（0～255）で出力します。
 [[ref-pmd-source-internal-pmd-lfo-switch-output]]`(%pmd-lfo-switch-output obj)`::
 LFO スイッチを `*1`／`*0`（チャンネル `B` は `*B1`／`*B0`）で出力します。チャンネルが `#f`・`A`・`B` 以外は `<sxmml-value-error>` です。
 
-[[ref-pmd-source-internal-pmd-check-fm-source]]`(%pmd-check-fm-source source)`::
-`source` が `'opn` でなければ `<sxmml-value-error>`（`hardware LFO is only supported on FM (opn) tracks (got <source>)`）を送出します。
+[[ref-pmd-source-internal-pmd-hardware-osc-output]]`(%pmd-hardware-osc-output env obj)`::
+`env` の `lfo` 表から定義を引き、`sxmml-pmd-hardware-osc-values` で検査して `enable=1` なら `#1,<speed>`、`enable=0` なら `#0` を出力します。未定義は `<sxmml-reference-error>` です（非 FM トラックの拒否は上流の `sxmml-pmd-ir-prepare` で行います）。
 
-[[ref-pmd-source-internal-pmd-hardware-osc-output]]`(%pmd-hardware-osc-output env source obj)`::
-`%pmd-check-fm-source` で FM トラックを検査した後、`env` の `lfo` 表から定義を引き、`sxmml-pmd-hardware-osc-values` で検査して `enable=1` なら `#1,<speed>`、`enable=0` なら `#0` を出力します。未定義は `<sxmml-reference-error>` です。
+[[ref-pmd-source-internal-pmd-hardware-lfo-output]]`(%pmd-hardware-lfo-output obj delay-obj)`::
+`<sxmml-pmd-hardware-lfo>` の `(pms . ams)` を検査し、`delay-obj` が真ならディレイ値も検査して `H<pms>,<ams>,<delay>`、`delay-obj` が `#f` なら `H<pms>,<ams>` を出力します。
 
-[[ref-pmd-source-internal-pmd-hardware-lfo-output]]`(%pmd-hardware-lfo-output state obj delay-obj)`::
-`%pmd-check-fm-source` で FM トラックを検査した後、`<sxmml-pmd-hardware-lfo>` の `(pms . ams)` を検査し、`delay-obj` が真ならディレイ値も検査して `H<pms>,<ams>,<delay>`、`delay-obj` が `#f` なら `H<pms>,<ams>` を出力します。
-
-[[ref-pmd-source-internal-pmd-hardware-lfo-delay-output]]`(%pmd-hardware-lfo-delay-output state obj)`::
-`%pmd-check-fm-source` で FM トラックを検査した後、単独の `<sxmml-pmd-hardware-lfo-delay>` を `#D<delay>`（0～255）で出力します。
+[[ref-pmd-source-internal-pmd-hardware-lfo-delay-output]]`(%pmd-hardware-lfo-delay-output obj)`::
+単独の `<sxmml-pmd-hardware-lfo-delay>` を `#D<delay>`（0～255）で出力します。
 
 [[ref-pmd-source-internal-pmd-envelope-output]]`(%pmd-envelope-output env obj)`::
 `env` の `envelope` 表から定義を引き、`sxmml-pmd-envelope-values` で検査して `E` とカンマ区切りの 4・5・6 値を出力します。未定義は `<sxmml-reference-error>` です。

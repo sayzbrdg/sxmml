@@ -47,7 +47,6 @@
 (define-class <sxmml-pmd-track-environment> ()
   ([octave :init-keyword :octave :init-value 255]
    [mode :init-keyword :mode :init-value 0]
-   [source :init-keyword :source :init-value #f]
    [voice-output :init-keyword :voice-output :init-value #f]
    [volume-output :init-keyword :volume-output :init-value #f]
    [volume-change-output :init-keyword :volume-change-output :init-value #f]
@@ -68,15 +67,15 @@
 (define (sxmml-pmd-source-output env)
   (%pmd-source-output env #f))
 
-(define (%track-output env track lis part source length-output voice-proc! vol-set-proc! vol-change-proc!)
+(define (%track-output env track lis part length-output voice-proc! vol-set-proc! vol-change-proc!)
   (let1 mode (sxmml-output-track-most-frequent-ticks track)
     (unless (null? lis)
-      (let1 state (make <sxmml-pmd-track-environment> :mode (or mode 0) :source source
+      (let1 state (make <sxmml-pmd-track-environment> :mode (or mode 0)
                        :voice-output voice-proc! :volume-output vol-set-proc!
                        :volume-change-output vol-change-proc!
                        :tempo-output (cut %pmd-tempo-output env <>)
                        :lfo-output (cut %pmd-lfo-output env <>)
-                       :hardware-osc-output (cut %pmd-hardware-osc-output env source <>)
+                       :hardware-osc-output (cut %pmd-hardware-osc-output env <>)
                        :envelope-output (cut %pmd-envelope-output env <>))
         (format #t "~a " part)
         (when mode (length-output mode))
@@ -84,13 +83,13 @@
         (display "\r\n\r\n")))))
 
 (define (%fm-track-output env track lis part length-output voice-proc)
-  (%track-output env track lis part 'opn length-output voice-proc %pmd-fm-volume-output %pmd-fm-volume-change-output))
+  (%track-output env track lis part length-output voice-proc %pmd-fm-volume-output %pmd-fm-volume-change-output))
 
 (define (%ssg-track-output env track lis part length-output)
-  (%track-output env track lis part 'ssg length-output %pmd-ssg-voice-output %pmd-ssg-volume-output %pmd-ssg-volume-change-output))
+  (%track-output env track lis part length-output %pmd-ssg-voice-output %pmd-ssg-volume-output %pmd-ssg-volume-change-output))
 
 (define (%pcm-track-output env track lis part length-output source)
-  (%track-output env track lis part source length-output (cut %pmd-pcm-voice-output env <> source) %pmd-pcm-volume-output %pmd-pcm-volume-change-output))
+  (%track-output env track lis part length-output (cut %pmd-pcm-voice-output env <> source) %pmd-pcm-volume-output %pmd-pcm-volume-change-output))
 
 (define (%pmd-track-output! state lis)
   (let loop ([rest lis] [loop-seen? #f] [depth 0])
@@ -99,7 +98,7 @@
                (pair? (cdr rest))
                (is-a? (cadr rest) <sxmml-pmd-hardware-lfo-delay>))
         (begin
-          (%pmd-hardware-lfo-output state (car rest) (cadr rest))
+          (%pmd-hardware-lfo-output (car rest) (cadr rest))
           (loop (cddr rest) loop-seen? depth))
         (receive (next-loop-seen? next-depth)
             (%pmd-ir-output! state (car rest) loop-seen? depth)
@@ -158,10 +157,10 @@
          ((slot-ref state 'hardware-osc-output) obj)
          (values loop-seen? depth)]
         [(is-a? obj <sxmml-pmd-hardware-lfo>)
-         (%pmd-hardware-lfo-output state obj #f)
+         (%pmd-hardware-lfo-output obj #f)
          (values loop-seen? depth)]
         [(is-a? obj <sxmml-pmd-hardware-lfo-delay>)
-         (%pmd-hardware-lfo-delay-output state obj)
+         (%pmd-hardware-lfo-delay-output obj)
          (values loop-seen? depth)]
         [(is-a? obj <sxmml-mml-lfo-switch>)
          (%pmd-lfo-switch-output obj)
@@ -194,7 +193,7 @@
   (let ([has-loop? (boolean (find (^o (is-a? o <sxmml-mml-loop>)) lis))]
         [state (make <sxmml-pmd-track-environment>)])
     (%pmd-rhythm-definition-track-output state has-loop? lis)
-    (%pmd-rhythm-deploy-track-output! state track has-loop? lis length-output)))
+    (%pmd-rhythm-deploy-track-output track has-loop? lis length-output)))
 
 (define (%pmd-rhythm-definition-track-output state has-loop? lis)
   (define (output-ir obj depth)
@@ -223,10 +222,6 @@
           [(is-a? obj <sxmml-rhythm-pan>)
            (%pmd-rhythm-pan-output obj)
            depth]
-          [(or (is-a? obj <sxmml-mml-hardware-lfo>)
-               (is-a? obj <sxmml-pmd-hardware-lfo>)
-               (is-a? obj <sxmml-pmd-hardware-lfo-delay>))
-           (error <sxmml-value-error> "hardware LFO is only supported on FM (opn) tracks (got rhythm)")]
           [else depth]))
   (define (loop rest loop-seen? depth)
     (cond [(null? rest)
@@ -247,11 +242,10 @@
         (loop rest #t 0)))
     (display "\r\n")))
 
-(define (%pmd-rhythm-deploy-track-output! state track has-loop? lis length-output)
+(define (%pmd-rhythm-deploy-track-output track has-loop? lis length-output)
   (unless (null? lis)
     (display "K ")
     (and-let1 mode (sxmml-output-track-most-frequent-ticks track)
-              (slot-set! state 'mode mode)
               (length-output mode)
               (display " "))
     (display "R0")
@@ -336,11 +330,6 @@
               (format #t "#~10a  ~a\r\n" "memo" m))
             (sxmml-pmd-metadata-value (slot-ref env 'metadata) 'memo))
   (display "\r\n"))
-
-;; PMD が使うメタデータの値を検査して返す。title などは文字列か、定義がなければ #f を
-;; 返す。memo は文字列 1 つか文字列のリストで、文字列のリスト (定義がなければ ()) を返す。
-;; -m pmd と pmd-binary が使う
-
 
 (define (%pmd-source-voice-output voices)
   (define (check kind value high)
@@ -487,12 +476,7 @@
         (display "B"))
     (format #t "~d" (if switch 1 0))))
 
-(define (%pmd-check-fm-source source)
-  (unless (eq? source 'opn)
-    (errorf <sxmml-value-error> "hardware LFO is only supported on FM (opn) tracks (got ~a)" source)))
-
-(define (%pmd-hardware-osc-output env source obj)
-  (%pmd-check-fm-source source)
+(define (%pmd-hardware-osc-output env obj)
   (let1 lfo (hash-table-get (slot-ref env 'lfo) (slot-ref obj 'value) #f)
     (unless lfo
       (errorf <sxmml-reference-error> "undefined LFO: ~a" (slot-ref obj 'value)))
@@ -501,8 +485,7 @@
         (format #t "#1,~d" speed)
         (display "#0")))))
 
-(define (%pmd-hardware-lfo-output state obj delay-obj)
-  (%pmd-check-fm-source (slot-ref state 'source))
+(define (%pmd-hardware-lfo-output obj delay-obj)
   (match (slot-ref obj 'value)
     [(pms . ams)
      (let ([p (%pmd-value-check "hardware LFO PMS" pms 0 7)]
@@ -512,8 +495,7 @@
          (format #t "H~d,~d" p a)))]
     [other (errorf <sxmml-value-error> "invalid hardware LFO value: ~s" other)]))
 
-(define (%pmd-hardware-lfo-delay-output state obj)
-  (%pmd-check-fm-source (slot-ref state 'source))
+(define (%pmd-hardware-lfo-delay-output obj)
   (format #t "#D~d" (%pmd-value-check "hardware LFO delay" (slot-ref obj 'value) 0 255)))
 
 (define (%pmd-envelope-output env obj)
@@ -524,19 +506,6 @@
       ;; 書式は値の数で決まるので、5 値 (6 値の書式の 6 つ目を省いた形) も値をそのまま書く
       (format #t "E~d,~d,~d,~d" (car value) (cadr value) (caddr value) (cadddr value))
       (for-each (^v (format #t ",~d" v)) (cddddr value)))))
-
-;; PMD の LFO・エンベロープの規則。種類 (波形の種類) の一覧と、値の数ごとの範囲。
-;; LFO の triangle は default と同じ意味である。-m pmd と pmd-binary が使う
-
-;; LFO の定義を検査し、値のリストを返す
-
-
-;; エンベロープの定義を検査し、値のリストを返す
-
-
-;; 定義 obj の種類、値の数、各値 (正確な整数で範囲の中) を順に検査する。
-;; ranges は値の数から範囲の並びへの連想リスト、expected は値の数の説明である
-
 
 (define (%pmd-pan-output obj)
   (format #t "p~d" (%pmd-value-check "pan" (slot-ref obj 'value) 0 3)))
@@ -687,13 +656,6 @@
                    [(10) "b-"]
                    [(11) "b"])
                        )))
-
-;; 環境の output slot の出力先を返す。未設定の場合は入力名の拡張子を .mml に
-;; 替えたもの (入力名がなければ ./a.mml) を既定値として slot に設定して返す
-
-
-;; 出力先の指定に使われていた filename メタデータは無視し、警告を表示する
-
 
 (sxmml-mode-register!
  (make <sxmml-mode> :name 'pmd-source :aliases '(pmd pmd4-source)

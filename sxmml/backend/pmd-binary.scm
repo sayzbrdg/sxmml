@@ -59,7 +59,6 @@
   ([work :init-keyword :work]
    [buffer :init-keyword :buffer]
    [base-offset :init-keyword :base-offset]
-   [source :init-keyword :source :init-value #f]
    [voice-set! :init-keyword :voice-set!]
    [volume-set! :init-keyword :volume-set!]
    [volume-change-set! :init-keyword :volume-change-set!]))
@@ -71,11 +70,6 @@
 
 ;; 大きさの上限を超えたときに、エラーに表示する生成中の場所
 (define %pmd-section (make-parameter #f))
-
-;;;
-;;; mode
-;;;
-
 
 ;;;
 ;;; translate procedure
@@ -157,29 +151,29 @@
 
 
 (define (%fm-track-u8vector-set! work index hoffset lis start)
-  (%pmd-track-u8vector-set! work index hoffset lis 'opn
+  (%pmd-track-u8vector-set! work index hoffset lis
                             (cut %pmd-fm-voice-set! work <> <> <>)
                             %pmd-fm-volume-set!
                             %pmd-fm-volume-change-set! start))
 
 (define (%ssg-track-u8vector-set! work index hoffset lis start)
-  (%pmd-track-u8vector-set! work index hoffset lis 'ssg
+  (%pmd-track-u8vector-set! work index hoffset lis
                             %pmd-ssg-voice-set!
                             %pmd-ssg-volume-set!
                             %pmd-ssg-volume-change-set! start))
 
 (define (%pcm-track-u8vector-set! work index hoffset lis source start)
-  (%pmd-track-u8vector-set! work index hoffset lis source
+  (%pmd-track-u8vector-set! work index hoffset lis
                             (cut %pmd-pcm-voice-set! (slot-ref work 'environment) <> <> <> source)
                             %pmd-pcm-volume-set!
                             %pmd-pcm-volume-change-set! start))
 
-(define (%pmd-track-u8vector-set! work index hoffset lis source voiceproc volproc volcproc start)
+(define (%pmd-track-u8vector-set! work index hoffset lis voiceproc volproc volcproc start)
   (define u8vec (vector-ref (slot-ref work 'track) index))
   (define overall-offset (slot-ref work 'offset))
   (define context
     (make <sxmml-pmd-binary-track-environment>
-      :work work :buffer u8vec :base-offset overall-offset :source source
+      :work work :buffer u8vec :base-offset overall-offset
       :voice-set! voiceproc :volume-set! volproc :volume-change-set! volcproc))
   (let loop ([rest lis] [track-offset start] [loop-seen? #f] [repeat-stack ()])
     (%size-check (+ overall-offset track-offset))
@@ -234,11 +228,11 @@
           [(is-a? obj <sxmml-mml-transpose>)
            (values (%pmd-transpose-set! u8vec track-offset obj) loop-seen? repeat-stack)]
           [(is-a? obj <sxmml-mml-hardware-lfo>)
-           (values (%pmd-hardware-osc-set! work (slot-ref context 'source) u8vec track-offset obj) loop-seen? repeat-stack)]
+           (values (%pmd-hardware-osc-set! work u8vec track-offset obj) loop-seen? repeat-stack)]
           [(is-a? obj <sxmml-pmd-hardware-lfo>)
-           (values (%pmd-hardware-lfo-set! (slot-ref context 'source) u8vec track-offset obj) loop-seen? repeat-stack)]
+           (values (%pmd-hardware-lfo-set! u8vec track-offset obj) loop-seen? repeat-stack)]
           [(is-a? obj <sxmml-pmd-hardware-lfo-delay>)
-           (values (%pmd-hardware-lfo-delay-set! work (slot-ref context 'source) u8vec track-offset obj) loop-seen? repeat-stack)]
+           (values (%pmd-hardware-lfo-delay-set! work u8vec track-offset obj) loop-seen? repeat-stack)]
           [(is-a? obj <sxmml-mml-lfo-switch>)
            (values (%pmd-lfo-switch-set! work u8vec track-offset obj) loop-seen? repeat-stack)]
           [(or (is-a? obj <sxmml-mml-lfo>) (is-a? obj <sxmml-pmd-lfo-evolution>))
@@ -302,10 +296,6 @@
            (values (%pmd-rhythm-volume-change-set! u8vec offset obj) repeat-stack)]
           [(is-a? obj <sxmml-rhythm-pan>)
            (values (%pmd-rhythm-pan-set! u8vec offset obj) repeat-stack)]
-          [(or (is-a? obj <sxmml-mml-hardware-lfo>)
-               (is-a? obj <sxmml-pmd-hardware-lfo>)
-               (is-a? obj <sxmml-pmd-hardware-lfo-delay>))
-           (%pmd-check-fm-source 'rhythm)]
           [else (values offset repeat-stack)]))
   (define (finish! offset)
     ;; パターンの終わりの ff の次（パターンがなければ先頭）から、PMD4 の末尾の 12 バイトを書く
@@ -501,12 +491,6 @@
               "invalid calculated Timer-B: ~s (from BPM ~s; expected an integer from 0 to 250)"
               timerb bpm))
     (%pmd-1byte-set! u8vec offset #xfc timerb 250 0 "Timer-B")))
-  ;; (when (or (> value 255) (< value 18))
-  ;;   (errorf "value exceeds the range: ~a (~a - ~a): ~a" value 18 255 obj))
-  ;; (u8vector-set! u8vec offset #xfc)
-  ;; (u8vector-set! u8vec (+ offset 1) #xff)
-  ;; (u8vector-set! u8vec (+ offset 2) value)
-  ;; (+ offset 3))
 
 (define (%pmd-tie-set! u8vec offset obj)
   (%pmd-single-set! u8vec offset #xfb))
@@ -595,12 +579,7 @@
     (u8vector-set! u8vec (+ offset 1) (if switch 1 0))
     (+ offset 2)))
 
-(define (%pmd-check-fm-source source)
-  (unless (eq? source 'opn)
-    (errorf <sxmml-value-error> "hardware LFO is only supported on FM (opn) tracks (got ~a)" source)))
-
-(define (%pmd-hardware-osc-set! work source u8vec offset obj)
-  (%pmd-check-fm-source source)
+(define (%pmd-hardware-osc-set! work u8vec offset obj)
   (let1 lfo (hash-table-get (slot-ref (slot-ref work 'environment) 'lfo) (slot-ref obj 'value) #f)
     (unless lfo
       (errorf <sxmml-reference-error> "undefined LFO: ~a" (slot-ref obj 'value)))
@@ -609,8 +588,7 @@
       (u8vector-set! u8vec (+ offset 1) (if (= enable 1) (logior #x08 speed) 0))
       (+ offset 2))))
 
-(define (%pmd-hardware-lfo-set! source u8vec offset obj)
-  (%pmd-check-fm-source source)
+(define (%pmd-hardware-lfo-set! u8vec offset obj)
   (match (slot-ref obj 'value)
     [(pms . ams)
      (unless (and (exact-integer? pms) (<= 0 pms 7))
@@ -622,8 +600,7 @@
      (+ offset 2)]
     [other (errorf <sxmml-value-error> "invalid hardware LFO value: ~s" other)]))
 
-(define (%pmd-hardware-lfo-delay-set! work source u8vec offset obj)
-  (%pmd-check-fm-source source)
+(define (%pmd-hardware-lfo-delay-set! work u8vec offset obj)
   (when (eq? (slot-ref work 'mode) 'fc88)
     (errorf <sxmml-value-error>
             "unsupported hardware LFO values in PMD3: ~a has 3 values (expected 2)"
@@ -680,9 +657,13 @@
           [(= value -4)
            (%pmd-single-set! u8vec offset #xf3)]
           [(>= value 0)
-           (%pmd-1byte-set! u8vec offset #xe3 (slot-ref obj 'value) 127 0 "FM volume increase")]
+           (u8vector-set! u8vec offset #xe3)
+           (u8vector-set! u8vec (+ offset 1) value)
+           (+ offset 2)]
           [else
-           (%pmd-1byte-set! u8vec offset #xe2 (* (slot-ref obj 'value) -1) 127 0 "FM volume decrease")])))
+           (u8vector-set! u8vec offset #xe2)
+           (u8vector-set! u8vec (+ offset 1) (- value))
+           (+ offset 2)])))
 
 (define (%pmd-ssg-volume-change-set! u8vec offset obj)
   (let1 value (%pmd-volume-change-value obj 15 "SSG")
@@ -691,9 +672,13 @@
           [(= value -1)
            (%pmd-single-set! u8vec offset #xf3)]
           [(>= value 0)
-           (%pmd-1byte-set! u8vec offset #xe3 (slot-ref obj 'value) 15 0 "SSG volume increase")]
+           (u8vector-set! u8vec offset #xe3)
+           (u8vector-set! u8vec (+ offset 1) value)
+           (+ offset 2)]
           [else
-           (%pmd-1byte-set! u8vec offset #xe2 (* (slot-ref obj 'value) -1) 15 0 "SSG volume decrease")])))
+           (u8vector-set! u8vec offset #xe2)
+           (u8vector-set! u8vec (+ offset 1) (- value))
+           (+ offset 2)])))
 
 (define (%pmd-pcm-volume-change-set! u8vec offset obj)
   (let1 value (%pmd-volume-change-value obj 255 "PCM")
@@ -702,9 +687,13 @@
           [(= value -16)
            (%pmd-single-set! u8vec offset #xf3)]
           [(>= value 0)
-           (%pmd-1byte-set! u8vec offset #xe3 (slot-ref obj 'value) 255 0 "PCM volume increase")]
+           (u8vector-set! u8vec offset #xe3)
+           (u8vector-set! u8vec (+ offset 1) value)
+           (+ offset 2)]
           [else
-           (%pmd-1byte-set! u8vec offset #xe2 (* (slot-ref obj 'value) -1) 255 0 "PCM volume decrease")])))
+           (u8vector-set! u8vec offset #xe2)
+           (u8vector-set! u8vec (+ offset 1) (- value))
+           (+ offset 2)])))
 
 ;; ポルタメントの音長は 1 バイトなので、音符のように分割できない。255 tick までとする
 (define (%pmd-portamento-set! u8vec offset obj)
@@ -857,7 +846,7 @@
   (receive (octave notenum) (floor/ note 12)
     (+ (ash (- octave 1) 4) notenum)))
 
-;; エラーの表示用に、音高を sxmml.backend.pmd と同じ MML の表記にする
+;; エラーの表示用に、音高を sxmml.backend.pmd-source と同じ MML の表記にする
 (define (%note-number->name note)
   (receive (octave notenum) (floor/ note 12)
     (format "o~a~a" octave (case notenum

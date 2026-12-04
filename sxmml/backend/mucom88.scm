@@ -193,27 +193,29 @@
                      e (make-condition <sxmml-track-context> 'track-name (slot-ref track 'name))))])
     (thunk)))
 
-(define (sxmml-mucom88-ir-optimize ir level :optional (track-name #f))
+(define (%ir-optimize-prepared normalized level track-name)
   (define (warn count)
     (format (current-error-port)
             "warning: ~afull-width repeat search over ~a elements may take a long time. Press Ctrl-C to interrupt. If there is no response, press Ctrl-C again.\n"
             (if track-name (format #f "track ~a: " track-name) "") count))
-  (let1 normalized (sxmml-mucom88-ir-prepare ir)
-    (cond [(<= level 0) normalized]
-          [(= level 9) (sxmml-ir-optimize-full-repeat normalized warn %mucom88-repeat-depth-max
-                                                      %mucom88-optimize-target? %mucom88-optimize-target?)]
-          [(= level 1) (sxmml-ir-optimize-local normalized :target? %mucom88-optimize-target?)]
-          [(= level 2) (sxmml-ir-optimize normalized
-                                          :local-target? %mucom88-optimize-target?
-                                          :state-target? %mucom88-optimize-target?)]
-          [(= level 3) (sxmml-ir-optimize-with-repeats normalized
+  (cond [(<= level 0) normalized]
+        [(= level 9) (sxmml-ir-optimize-full-repeat normalized warn %mucom88-repeat-depth-max
+                                                    %mucom88-optimize-target? %mucom88-optimize-target?)]
+        [(= level 1) (sxmml-ir-optimize-local normalized :target? %mucom88-optimize-target?)]
+        [(= level 2) (sxmml-ir-optimize normalized
+                                        :local-target? %mucom88-optimize-target?
+                                        :state-target? %mucom88-optimize-target?)]
+        [(= level 3) (sxmml-ir-optimize-with-repeats normalized
+                                                     :max-depth %mucom88-repeat-depth-max
+                                                     :local-target? %mucom88-optimize-target?
+                                                     :state-target? %mucom88-optimize-target?)]
+        [else (sxmml-ir-optimize-with-repeat-expansion normalized
                                                        :max-depth %mucom88-repeat-depth-max
                                                        :local-target? %mucom88-optimize-target?
-                                                       :state-target? %mucom88-optimize-target?)]
-          [else (sxmml-ir-optimize-with-repeat-expansion normalized
-                                                         :max-depth %mucom88-repeat-depth-max
-                                                         :local-target? %mucom88-optimize-target?
-                                                         :state-target? %mucom88-optimize-target?)])))
+                                                       :state-target? %mucom88-optimize-target?)]))
+
+(define (sxmml-mucom88-ir-optimize ir level :optional (track-name #f))
+  (%ir-optimize-prepared (sxmml-mucom88-ir-prepare ir) level track-name))
 
 (define (sxmml-mucom88-for-each-track-ir emit tracks env)
   (define level (slot-ref env 'optimize))
@@ -230,7 +232,7 @@
     (and (pair? ir)
          (let1 track (car row)
            (cut %with-track-context track
-                (cut sxmml-mucom88-ir-optimize ir level (slot-ref track 'name))))))
+                (cut %ir-optimize-prepared ir level (slot-ref track 'name))))))
   (cond [(= level 9)
          (for-each (^[row ir]
                      (match-let1 (track part source) row
@@ -266,7 +268,7 @@
                      (match-let1 (track part source) row
                        (emit part source track
                              (if (pair? ir)
-                               (%with-track-context track (cut sxmml-mucom88-ir-optimize ir level (slot-ref track 'name)))
+                               (%with-track-context track (cut %ir-optimize-prepared ir level (slot-ref track 'name)))
                                '()))))
                    tracks prepared)]))
 
@@ -416,14 +418,9 @@
     (reverse! entries)))
 
 ;;
-;; ソフトウェア LFO 到達状態解析（1系統: #f / A、初期状態は有効 = 2）
+;; ソフトウェア LFO 到達状態解析（1系統: A へ正規化済み、初期状態は有効 = 2）
 ;; 効果: 0=変化なし, 1=無効, 2=有効。到達状態: 3=有効/無効が混在, #f=到達しない。
 ;;
-(define (%lfo-check-channel obj)
-  (let1 ch (slot-ref obj 'channel)
-    (unless (memq ch '(#f A))
-      (errorf <sxmml-value-error> "invalid MUCOM88 LFO channel: ~s (expected #f or A)" ch))))
-
 (define (%lfo-after effect state)
   (and state (if (zero? effect) state effect)))
 
@@ -451,11 +448,8 @@
                                     [else (%lfo-after (car f) front-in)])])
                 (list 'repeat start ((cdr f) front-in) escape ((cdr b) back-in) end))))))
   (define (switch-effect obj)
-    (%lfo-check-channel obj)
     (if (slot-ref obj 'value) 2 1))
   (define (setting obj switch)
-    (%lfo-check-channel obj)
-    (when switch (%lfo-check-channel switch))
     (cons (if switch (switch-effect switch) 0)
           (^[s]
             (when (and (eqv? s 3) (not switch))
@@ -609,11 +603,6 @@
       (receive (pre st1) (flush-pending state)
         (receive (out st2) (resolve-repeat node st1)
           (values (if (null? pre) out (append! pre out)) st2)))]
-     [(and (not (eq? source 'opn))
-           (or (is-a? node <sxmml-mml-hardware-lfo>)
-               (%hardware-lfo-command? node)))
-      (errorf <sxmml-value-error>
-              "hardware LFO is only supported on FM (opn) tracks (got ~s)" source)]
      [(eq? source 'opn)
       (match-let1 (voice vol tr dirty? hw-osc hw-lfo hw-en? hw-pend) state
         (cond [(is-a? node <sxmml-mml-voice>)
@@ -762,7 +751,7 @@
                       (keep mid-state2)
                       (expand))))])))))))
 
-  ;; 出力ノード同士の等価性比較（Lの3巡一致検査・有限反復の不動点比較用）
+  ;; 出力ノード同士の等価性比較（Lの2巡一致検査・有限反復の不動点比較用）
   (define (node-equal? a b)
     (cond [(and (pair? a) (pair? b))
            (and (eq? (car a) (car b))
@@ -793,31 +782,38 @@
             (if (equal? entry-state st1)
               (append! head-out (cons (car tail) pass1))
               (receive (pass2 st2) (resolve-seq/flush loop-body st1)
-                (receive (pass3 st3) (resolve-seq/flush loop-body st2)
-                  (unless (and (nodes-equal? pass1 pass2)
-                               (nodes-equal? pass2 pass3)
-                               (equal? st1 st2)
-                               (equal? st2 st3))
-                    (error <sxmml-value-error>
-                           "MUCOM88 loop L changes tracked state across iterations"))
-                  (append! head-out (cons (car tail) pass1)))))))))))
+                (unless (and (nodes-equal? pass1 pass2)
+                             (equal? st1 st2))
+                  (error <sxmml-value-error>
+                         "MUCOM88 loop L changes tracked state across iterations"))
+                (append! head-out (cons (car tail) pass1))))))))))
 
 ;; 1トラック分のIR列を、出力可能な注釈付き木へ変換する。
 (define (sxmml-mucom88-track-prepare env track source ir :optional (default-osc-speed #f))
+  (define (normalize-tree nodes)
+    (map (^[node]
+           (match node
+             [('repeat start front escape back end)
+              (list 'repeat start (normalize-tree front) escape (normalize-tree back) end)]
+             [obj (if (is-a? obj <sxmml-mml-lfo-command>) (%canonical-lfo obj) obj)]))
+         nodes))
   (%with-track-context
    track
    (^[]
-     (let1 normalized (sxmml-mucom88-ir-prepare ir)
+     (let* ([tree (%repeat-sequence ir)]
+            [has-lfo? (any (cut is-a? <> <sxmml-mml-lfo-command>) ir)]
+            [normalized-tree (if has-lfo? (normalize-tree tree) tree)])
        (when (and (not (eq? source 'opn))
                   (any (^[obj] (or (is-a? obj <sxmml-mml-hardware-lfo>)
                                    (%hardware-lfo-command? obj)))
-                       normalized))
+                       ir))
          (errorf <sxmml-value-error>
                  "hardware LFO is only supported on FM (opn) tracks (got ~s)" source))
-       (let1 resolved (%state-resolve env source (%repeat-sequence normalized) default-osc-speed)
-         (if (and (memq source '(opn ssg pcm))
+       (let1 resolved (%state-resolve env source normalized-tree default-osc-speed)
+         (if (and has-lfo?
+                  (memq source '(opn ssg pcm))
                   (any (^[obj] (and (is-a? obj <sxmml-mml-lfo-command>)
                                     (not (%hardware-lfo-command? obj))))
-                       normalized))
+                       ir))
            (%lfo-annotate resolved)
            resolved))))))
