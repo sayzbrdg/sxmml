@@ -644,7 +644,7 @@
 
 (define (%pmd-volume-change-value obj max kind)
   (let1 value (slot-ref obj 'value)
-    (when (or (> value max) (< value (- max)))
+    (unless (and (exact-integer? value) (<= (- max) value max))
       (errorf <sxmml-value-error>
               "invalid ~a relative volume: ~s (expected an integer from ~a to ~a)"
               kind value (- max) max))

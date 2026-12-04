@@ -971,6 +971,17 @@
                                     (mml A "H{o5}M{vib hardware}M{sw A}o4c%12 H{o5}M{vib hardware}d%12"))
                                   2)
                 'A))
+        (dolist [case '((A "FM" "1.5" 1.5) (A "FM" "m1.5" -1.5) (A "FM" "1.0" 1.0)
+                        (G "SSG" "3div2" 3/2) (J "PCM" "m1.5" -1.5))]
+          (match-let1 (tr label tag val) case
+            (test* #"pmd-binary は非整数の相対音量を拒否する: ~label ~val"
+                   (test-error <sxmml-value-error>)
+                   (parameterize ([sxmml-environment (make <sxmml-environment>)])
+                     (sxmml-mode-select! 'pmd-binary)
+                     (sxmml-ir-register! (list (make <sxmml-mml-volume-change> :value val)) tr)
+                     (sxmml-pmd-binary-output
+                      (make-sxmml-output-environment (sxmml-environment)
+                        :output (work-file #"relvol-nonint-~|label|-~|tag|.m") :optimize 0))))))
       )
     (remove-directory* workdir)))
 
