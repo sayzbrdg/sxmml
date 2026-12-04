@@ -31,10 +31,10 @@
 |`test/test-classes.scm` |`sxmml.classes` |エラーコンディション階層、独立した位置・トラック文脈、廃止済み公開名が残らないこと
 |`test/test-form.scm` |`sxmml.form` |既知エラーと位置文脈の分離・合成、入れ子、未知例外の通過、警告表示、標準報告メソッド
 |`test/test-environment.scm` |`sxmml.environment` |解像度・モード選択・利用者設定・既定出力先・メタデータ・LFO・エンベロープ（新旧書式）・トラック登録／再定義／名前変更／複数形式と診断
-|`test/test-voice.scm` |`sxmml.voice` |OPN・OPM・PCM・波形メモリの登録、演算子補完・範囲検査・DT 正規化、名前正規化と直接登録の互換性、`sxmml-opm-list\->register`
+|`test/test-voice.scm` |`sxmml.voice` |OPN・OPM・PCM・波形メモリの登録、演算子補完・範囲検査・DT 正規化、名前正規化と直接登録の互換性
 |`test/test-command.scm` |`sxmml.command` |明示的な文脈での設定・音高・音長計算、音符・休符・ポルタメント・リズム発音の IR 生成と集計、反復・`L` の使用規則
 |`test/test-mml.scm` |`sxmml.mml` |通常・リズムの反復回数・脱出・反復内 `L`・重複 `L`、未登録コマンド、音長境界（分母 0・付点・tick 0）
-|`test/test-compiler.scm` |`sxmml.compiler` |`$raise` へのトラック文脈付加、PEG 失敗・非文字列・未定義トラック診断、`#f`・NOP 非収集、複数トラックでの本文共有評価と指定順
+|`test/test-compiler.scm` |`sxmml.compiler` |`$raise` へのトラック文脈付加、PEG 失敗・非文字列・未定義トラック診断、`#f` 非収集、複数トラックでの本文共有評価と指定順
 |`test/test-processor.scm` |`sxmml.processor` |`mml-repeat`・`mml-echo`・`mml-delay` の加工結果、回数式・引数の 1 回評価と衛生性、名前検査・未登録トラック診断
 |`test/test-output.scm` |`sxmml.output` |cons 木平坦化、全トラック準備と集計確定、登録環境の非変更、パート検索、必須キーワード・`:jobs` 検査
 |`test/test-ir-meaning.scm` |`test.ir-meaning` |独立した参照解釈器の自己検証と、`match`・`mismatch`・`undecided` 判定の網羅確認
@@ -114,7 +114,7 @@
 
 `test/test-optimizer.scm` は PMD の選択を通した IR 列や生成物も確認する。`test/test-sxlc.scm` では `-O 2`・`-O 3`・`-O 4`・`-O 8`・`-O 9`・`-O 10` について、CLI 表示と生成物への反映を確認する。`-O 9` の検査では休符の展開順で出力 IR 数が変わる入力、同数時の選択、展開を保留する反復、警告の境界、複数トラックの逐次・並列出力の一致を扱う。
 
-同一入力を要求値ごとに独立した Gauche プロセスで評価し、平坦化と `sxmml-pmd-ir-optimize` の結果の要素数を `length` で数える。要求値 0 では NOP を除く平坦化だけを行い、最適化前の比較基準とする。
+同一入力を要求値ごとに独立した Gauche プロセスで評価し、平坦化と `sxmml-pmd-ir-optimize` の結果の要素数を `length` で数える。要求値 0 では平坦化だけを行い、最適化前の比較基準とする。
 
 README の導入手順でインストールしたモジュールが読み込めるシェルで次を実行する。
 

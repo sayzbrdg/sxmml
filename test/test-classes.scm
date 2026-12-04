@@ -31,7 +31,7 @@
 (test* "未使用の旧クラスは公開名に残さない"
        '()
        (filter (cut memq <> (module-exports (find-module 'sxmml.classes)))
-               '(<sxmml-mml-length> <sxmml-mml-octave>
+               '(<sxmml-mml-nop> <sxmml-mml-length> <sxmml-mml-octave>
                  <sxmml-optimize-environment> <sxmml-optimize-2nd-pass-context>)))
 
 (test* "時間消費イベントと単音音符の継承関係"

@@ -23,8 +23,7 @@
       (with-output-to-file source (^[] (display text)))))
   (define (delay-state track)
     (let* ([ir (sxmml-ir-flatten (slot-ref (sxmml-track-get track) 'compiled-data))]
-           [notes (filter (^o (and (is-a? o <sxmml-mml-note>)
-                                   (not (is-a? o <sxmml-mml-rest>)))) ir)])
+           [notes (filter (cut is-a? <> <sxmml-mml-note>) ir)])
       (list (map (cut slot-ref <> 'value) notes)
             (map (cut slot-ref <> 'ticks) notes)
             (slot-ref (sxmml-track-get track) 'current-ticks))))

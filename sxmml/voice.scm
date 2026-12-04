@@ -49,16 +49,6 @@
                  (cons* v4 v3 v2 v1 r))
                () op1 op3 op2 op4))))
 
-(define (sxmml-opm-list->register form)
-  (match form
-    [(ar dr sr rr sl tl ks ml dt dt2 seg am)
-     (list (logior (ash dt 4) ml)
-           tl
-           (logior (ash ks 6) ar)
-           (logior (ash am 7) dr)
-           (logior (ash dt2 6) sr)
-           (logior (ash sl 4) rr))]))
-
 (define (%4op-voice-shape form id openum)
   (match form
     [(ar dr sr rr sl tl ks ml dt dt2 seg am)

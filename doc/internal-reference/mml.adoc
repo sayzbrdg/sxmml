@@ -3,7 +3,7 @@
 
 通常 MML とリズム MML の文字列を解析し、sxmml IR オブジェクト列へ変換する PEG パーサー群を定義するモジュールです。
 
-実装は link:../../sxmml/mml.scm[mml.scm] にあります。このモジュールは 78 定義（手続き 77 件・マクロ 1 件）を持ち、`make-sxmml-mml-parser` と `make-sxmml-rhythm-parser` の 2 手続きを公開します。命令表のハッシュ表（`+*note-command*+`・`+*rhythm-command*+`）は呼び出せないため索引の掲載対象外です。
+実装は link:../../sxmml/mml.scm[mml.scm] にあります。このモジュールは 76 定義（手続き 75 件・マクロ 1 件）を持ち、`make-sxmml-mml-parser` と `make-sxmml-rhythm-parser` の 2 手続きを公開します。命令表のハッシュ表（`+*note-command*+`・`+*rhythm-command*+`）は呼び出せないため索引の掲載対象外です。
 
 `define-inline`、パラメータ、`parser.peg` の動作は Gauche 0.9.15 に従います。MML 文字列の記法は xref:../sxmml-mml-manual.adoc[MML コマンドマニュアル]を参照してください。
 
@@ -61,9 +61,6 @@ PEG の rope を文字列経由でシンボルへ変換して返します。
 [[ref-mml-internal-make-mml-command-parser]]`(%make-mml-command-parser class)`::
 引数を取らずに `class` のインスタンスを返すパーサーを作ります。
 
-[[ref-mml-internal-make-mml-slots-parser]]`(%make-mml-slots-parser param class proc slots)`::
-複数値を読み、各値へ `proc` を適用して `slots` の順に初期化引数へ並べて `class` のインスタンスを作るパーサーを返します。モジュール内に呼び出し元はありません。
-
 [[ref-mml-internal-make-mml-context-value-parser]]`(%make-mml-context-value-parser param command proc)`::
 `param` と直後の空白を読み、`(command (sxmml-mml-context) (proc data))` を実行してその戻り値を返すパーサーを作ります。
 
@@ -109,9 +106,6 @@ PEG の rope を文字列経由でシンボルへ変換して返します。
 
 [[ref-mml-parser-integer-parameter]]`$integer-parameter`::
 裸または波括弧内の符号付き整数を読みます。
-
-[[ref-mml-parser-multiple-parameters]]`$multiple-parameters`::
-波括弧内の 1 個以上の非空白・非波括弧トークンを読みます。通常・リズムの命令表には登録されていません。
 
 [[ref-mml-parser-note-name]]`$note-name`::
 `a`～`g` と変化記号から `%proc-note-number` で確定した音高、`r` の場合は `#f` を返します。IR はまだ生成しません。

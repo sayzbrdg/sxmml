@@ -3,7 +3,7 @@
 
 OPN・OPM の FM 音色、PCM 音色、波形メモリの登録手続き・マクロと、種類別音色表の操作手続きを提供します。
 
-実装は link:../../sxmml/voice.scm[voice.scm] にあります。このモジュールは 16 定義（手続き 12 件・マクロ 4 件）と非公開の範囲規則表 2 件（`%voice-alfb-ranges`・`%voice-operator-ranges`）を持ち、そのうち 11 定義（手続き 7 件・マクロ 4 件）を公開します。呼び出せない範囲規則表は索引の掲載対象外です。
+実装は link:../../sxmml/voice.scm[voice.scm] にあります。このモジュールは 15 定義（手続き 11 件・マクロ 4 件）と非公開の範囲規則表 2 件（`%voice-alfb-ranges`・`%voice-operator-ranges`）を持ち、そのうち 11 定義（手続き 7 件・マクロ 4 件）を公開します。呼び出せない範囲規則表は索引の掲載対象外です。
 
 音色の基底クラスは xref:classes.adoc#ref-classes-class-sxmml-voice[`<sxmml-voice>`] を参照してください。`util.match`、マクロ展開、ハッシュ表の動作は Gauche 0.9.15 に従います。
 
@@ -119,9 +119,6 @@ PCM 音色を登録する公開マクロです。`id` を `sxmml-form-name\->sym
 波形メモリを登録する公開マクロです。`id` を `sxmml-form-name\->symbol` で正規化し、`value` 式を一度評価して `sxmml-waveform-set!` へ渡す呼び出しを `sxmml-form-wrap` で包みます。引数個数が一致しない場合は `invalid define-waveform form: expected id and value` の `<sxmml-form-syntax-error>` です。
 
 == 非公開手続き
-
-[[ref-voice-sxmml-opm-list-to-register]]`(sxmml-opm-list\->register form)`::
-12 要素の演算子値列 `(ar dr sr rr sl tl ks ml dt dt2 seg am)` をレジスタ用の 6 値リスト `(dt/ml tl ks/ar am/dr dt2/sr sl/rr)` へビット演算で変換します。5 番目の値では `dt2` を D7～D6、`sr` を D4～D0 に配置し、D5 は 0 とします。12 要素に一致しない場合は `match` で失敗します。現行のバックエンド出力からは呼び出されません。
 
 [[ref-voice-internal-4op-voice-shape]]`(%4op-voice-shape form id openum)`::
 演算子 `openum` の値列 `form`（9～12 要素）で省略された `dt2`・`seg`・`am` を `0` で補い、12 要素リストを返します。9～12 要素以外は `<sxmml-value-error>`（`invalid voice @<id> operator(<openum>): <form> (expected a list of 9 to 12 values)`）を送出します。

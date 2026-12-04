@@ -69,7 +69,7 @@ flowchart LR
 . `sxlc` の `main` は引数から入力パス・モード・最適化水準・並列数・利用者設定を取得する。利用者設定（`-D`）は局所リストへ収集し、引数検査後・モード選択前に楽曲環境へ登録する。共有表からモード名を解決して選択・初期設定を行った後にソースを `load` する。`-m` 指定時は `sxmml-mode-fixed` を真にしてソース内の `sxmml-mode` マクロを無視する（明示的な `sxmml-mode-select!` による切り替えは可能）。
 . 各バックエンドは読み込み時に `<sxmml-mode>` を共有表 `%sxmml-modes` へ登録する。モード情報は正式名・別名・初期設定・出力手続き・既定拡張子を持つ。`sxmml-mode-select!` は楽曲環境の `mode` を更新してから `setup` を実行する（PMD の初期設定は既定トラックを登録する）。
 . `compiler.scm` の `mml`・`rhythm` は Scheme 式の結果を `write-tree` で文字列化し、`mml.scm` のパーサーが `command.scm` の共通手続きで文脈更新・IR 生成・tick 集計を行う。IR を生成しない命令は `#f` を返し、`compiler.scm` が収集時に除く。結果はトラックの `compiled-data` に cons 木として登録する。`processor.scm` の `mml-repeat` は反復 IR を共通手続きで直接構築し、`mml-echo`・`mml-delay` はコンパイル結果を加工して登録する。
-. `sxlc` は `-o`、登録環境の `default-output-path`、入力名とモード拡張子による既定値の順に出力先を決める（相対パスはカレントディレクトリ基準）。決定済みの出力先・最適化水準・並列数を `make-sxmml-output-environment` へ渡し、`output.scm` が全登録トラックの cons 木を平坦化（NOP 除去）し、`current-ticks` から `total-ticks`・`loop-ticks` を確定する。この段階では最適化しない。
+. `sxlc` は `-o`、登録環境の `default-output-path`、入力名とモード拡張子による既定値の順に出力先を決める（相対パスはカレントディレクトリ基準）。決定済みの出力先・最適化水準・並列数を `make-sxmml-output-environment` へ渡し、`output.scm` が全登録トラックの cons 木を平坦化し、`current-ticks` から `total-ticks`・`loop-ticks` を確定する。この段階では最適化しない。
 . 最終的な選択モードの `backend` 手続きが出力環境を受け取り、採用トラックの選択・最適化・生成物の出力を行う。
    - **PMD（`pmd-source`・`pmd-binary`）**: 共通の `sxmml-pmd-ir-optimize` が整数要求を解釈し、局所整理・不要再指定の除去・休符結合・反復圧縮（`-O 9` は 2 候補の全幅圧縮）を組み合わせる。反復圧縮の前処理・費用設定・IR 復元は Scheme、固定 IR 比較は CiSE、圧縮探索は Gauche 非依存の C コアが担当する。`pmd-source` は文字列ポートへ本文を生成して使用音色を集め CP932 で書き出し、`pmd-binary` はバイト列バッファを構築して書き出す。
    - **FMP7（`fmp7`）**: `sxmml.backend.fmp7` が対応音源トラックをパート順に並べ、反復構造の検査・最適化（`-O 3` 以上で反復圧縮）と LFO 到達状態解析を行う。`sxmml.backend.fmp7-source` が文字列ポートへ書きながら定義番号を採番し、使用定義と本文を CP932・CRLF の `.mwi` として出力する。

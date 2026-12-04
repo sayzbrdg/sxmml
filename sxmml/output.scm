@@ -39,7 +39,7 @@
    (let recur ([rest ir-tree] [result ()])
      (cond [(null? rest) result]
            [(pair? (car rest)) (recur (cdr rest) (recur (car rest) result))]
-           [(or (null? (car rest)) (is-a? (car rest) <sxmml-mml-nop>))
+           [(null? (car rest))
             (recur (cdr rest) result)]
            [else (recur (cdr rest) (cons (car rest) result))]))))
 

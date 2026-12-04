@@ -135,15 +135,14 @@
     (cond
      [(pair? obj)
       (match obj
-        [('repeat 1 front _ _) (sequence front)]
         [('repeat n front escape? back)
          (display "[") (sequence front)
          (when escape? (display " :") (sequence back))
          (format #t " ]~d" n)]
         [('lfo setting action)
          (when setting (number 'lfo setting sound))
-         (cond [(eq? action #t) #f] [(not action) (display "Em*")]
-               [else (format #t "Em~d" (number 'lfo action sound))])])]
+         (if (not action) (display "Em*")
+             (format #t "Em~d" (number 'lfo action sound)))])]
      [(is-a? obj <sxmml-mml-loop>) (display "L")]
      [(is-a? obj <sxmml-mml-tie>) (display "&")]
      [else
@@ -195,7 +194,6 @@
        (match node
          [('repeat 1 front _ _) (sequence front)]
          [('lfo setting #t) (when setting (number 'lfo setting sound))]
-         [(? (cut is-a? <> <sxmml-mml-nop>)) #f]
          [_ (write-char #\space) (emit node)])) nodes))
   (guard (e [(sxmml-error? e)
              (raise (make-compound-condition e (make-condition <sxmml-track-context> 'track-name (slot-ref track 'name))))])

@@ -425,7 +425,6 @@
   (define (status-and-message result pattern)
     (list (car result) (boolean (any pattern (cadr result)))))
   ;; forms を最適化の水準 level で PMD 向けに変換し、トラック A の行を返す。
-  ;; 最適化はオブジェクトを書き換えるので、水準ごとに読み込み直す
   (define (optimized-line name level forms)
     (let1 source (work-file #"optimize-~|name|.sxl")
       (with-output-to-file source (^[] (for-each write forms)))
