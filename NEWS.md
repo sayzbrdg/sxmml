@@ -2,6 +2,8 @@
 
 ## 未リリース
 
+- Emacs 用の `sxmml-mode` で、sxmml のマクロ・手続き・キーワード引数に対する構文強調（font-lock）の拡張、`scheme-indent-function` によるインデント設定、および ElDoc 対応（ミニバッファでの書式・要約表示と `*eldoc*` バッファでの詳細表示）を追加した。
+
 - 生成元が存在しない `<sxmml-mml-nop>` クラスを廃止・削除し、コア層（`sxmml.mml`・`sxmml.voice`・`sxmml.optimizer`）および NSD.Lib バックエンド（`sxmml.backend.nsdlib-source`）の未使用内部定義・冗長条件・到達不能分岐を整理した（#236）。
 
 - PMD・MUCOM88 バックエンドの到達不能経路・重複検査・過剰ガードを整理した。PMD 下流（`pmd-source`・`pmd-binary`）の到達不能な非 FM ハードウェア LFO ガードと `source` スロット・リズム `mode` 無意味代入・相対音量の二重レンジ検証・孤立コメントを削除し、MUCOM88 では `%state-resolve` の到達不能分岐・`%lfo-check-channel`・無限ループ `L` の無意味な 3 巡目検査および準備処理の重複実行を削減した（#235）。

@@ -84,7 +84,7 @@ MUCOM88（Open MUCOM88 v1.7 準拠）用のソースは `sxlc -m mucom88 song.sx
 
 ## Emacs で編集・変換・再生する
 
-配布物の `emacs/` を読み込みパスに追加します。次は FMP7 を通常使い、PMD バイナリも確認する設定例です。ディレクトリとプログラム名は使用環境に合わせてください。
+配布物の `emacs/` を読み込みパスに追加します。`sxmml-mode` は `scheme-mode` を継承しており、sxmml のマクロ・手続き・キーワード引数に対する構文強調（font-lock）、`scheme-indent-function` によるインデント設定、および ElDoc によるミニバッファでの書式・要約表示（`M-x eldoc-doc-buffer` で詳細表示）を備えています。次は FMP7 を通常使い、PMD バイナリも確認する設定例です。ディレクトリとプログラム名は使用環境に合わせてください。
 
 ```elisp
 (add-to-list 'load-path "/path/to/sxmml/emacs")
