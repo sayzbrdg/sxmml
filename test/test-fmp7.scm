@@ -133,6 +133,28 @@
                      (cons <sxmml-mml-note> 48)))
          (list (length o4) (length o9) (ir-summary o9))))
 
+;; フィルタ無しだと Pass 1 で M0 M1 が畳まれ、Pass 2 で重複 M0 / Mf が除去される列で
+;; O3 / O4 / O9 のすべてで LFO 5 命令が保護されることを確認する
+(let* ([ir (compile-ir "[v80 @0 p128 M0 M1 c8 M0 d8 Mf e8 Mf f8]2")])
+  (for-each (^[level]
+              (let* ([opt (sxmml-fmp7-ir-optimize ir level 'lead)]
+                     [lfo-count (count (cut is-a? <> <sxmml-mml-lfo-command>) opt)])
+                (test* #"O~level で反復を含むLFO命令がフィルタにより保護される"
+                       5 lfo-count)))
+            '(3 4 9)))
+
+;; O9 の第 2 候補（展開→基本整理→圧縮）が選ばれるケースで、
+;; 重複非 LFO 設定（v80 @0 p128）のみ除去され、展開後の重複 M0（2 個）は保護される
+(let* ([ir (compile-ir "[v80 @0 p128 M0 c8 : d8]2")]
+       [o9 (sxmml-fmp7-ir-optimize ir 9 'lead)])
+  (test* "O9の展開後基本整理でも重複非LFOのみ除去しLFO 2個を保つ"
+         '(8 1 1 1 2)
+         (list (length o9)
+               (count (cut is-a? <> <sxmml-mml-volume>) o9)
+               (count (cut is-a? <> <sxmml-mml-voice>) o9)
+               (count (cut is-a? <> <sxmml-mml-pan>) o9)
+               (count (cut is-a? <> <sxmml-mml-lfo>) o9))))
+
 (define (lfo-settings phrase :optional (level 0))
   (define (settings nodes)
     (append-map (match-lambda

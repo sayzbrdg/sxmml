@@ -48,8 +48,6 @@ IR 列 `ir` に対して `%repeat-sequence` で反復構造と `L` の位置を�
 
 `sxmml-fmp7-tracks-prepare` が返したトラック列 `tracks` の各 IR へ `sxmml-fmp7-ir-prepare` と最適化（並列経路の `sxmml-ir-optimize` を含む全経路へ `%fmp7-optimize-target?` を適用）を行い、`(emit track part kind ir)` を順に呼びます。`optimize` が `9`、または `3` 以上かつ `jobs > 1` で非空トラックが 2 本以上の場合は `sxmml-run-compression-jobs` で並列に反復圧縮し、いずれの経路でもエラーに `<sxmml-track-context>` を付加します。
 
-//
-
 [[ref-fmp7-internal-fmp7-optimize-target-p]]`(%fmp7-optimize-target? obj)`::
 `obj` が `<sxmml-mml-lfo-command>` でないときに真を返す最適化対象フィルタです。FMP7 の LFO 定義命令に暗黙のスイッチ有効化があるため、LFO 関連命令を Pass 1・Pass 2 の対象から除外します。
 

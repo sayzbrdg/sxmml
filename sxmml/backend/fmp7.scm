@@ -132,9 +132,11 @@
                                         :local-target? %fmp7-optimize-target?
                                         :state-target? %fmp7-optimize-target?)]
         [(= level 3) (sxmml-ir-optimize-with-repeats normalized
+                                                     :max-depth %fmp7-repeat-depth-max
                                                      :local-target? %fmp7-optimize-target?
                                                      :state-target? %fmp7-optimize-target?)]
         [else (sxmml-ir-optimize-with-repeat-expansion normalized
+                                                       :max-depth %fmp7-repeat-depth-max
                                                        :local-target? %fmp7-optimize-target?
                                                        :state-target? %fmp7-optimize-target?)]))
 
@@ -178,7 +180,9 @@
                   (map (^[row ir]
                          (and (pair? ir)
                               (cut %with-track-context (car row)
-                                   (cut sxmml-ir-compress-repeats ir :expand-small (> level 3)))))
+                                   (cut sxmml-ir-compress-repeats ir
+                                        :expand-small (> level 3)
+                                        :max-depth %fmp7-repeat-depth-max))))
                        tracks optimized)
                   jobs)])
            (for-each (^[row ir]

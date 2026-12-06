@@ -66,15 +66,21 @@
           (define-track (a b) :sound-source 'pcm)
           (define-pcm-voice kick '("drums" 1))
           (define-pcm-voice snare '("drums" 2))
-          (mml a "@{snare}v80[cc]3v80r8r8")
-          (mml b "@{kick}v90ddv90r8r8")
+          (lfo-setup)
+          (mml a "@{snare}v80[cc]3v80M0c8M0d8r8r8")
+          (mml b "@{kick}v90ddv90Mfe8Mff8r8r8")
           (for-each (^[level]
                       (test* #"O~level で音色の初出順を含めて並列・逐次の生成物が一致" #t
                              (equal? (render-jobs level 1) (render-jobs level 2))))
                     '(3 4 9))
           (let1 text (begin (render-jobs 3 2) (file->string path :encoding "cp932"))
-            (test* "並列経路でもO2の基本整理と休符結合が効く" #t
-                   (and (has text "r#24") (not (string-contains text "r#12r#12")))))
+            (test* "並列経路でもO2の重複音量除去・休符結合とLFO保護が効く" #t
+                   (and (has text "r#24"
+                             "MPV8,2,1,24,0,1,0o4c#12MPV8,2,1,24,0,1,0o4d#12"
+                             "SP0o4e#12SP0o4f#12")
+                        (not (string-contains text "r#12r#12"))
+                        (not (string-contains text "]3v80"))
+                        (not (string-contains text "o4d#12v90")))))
           (sxmml-ir-register! (list (make <sxmml-mml-lfo> :channel 'X :value 'bad)) 'b)
           (test* "前処理のエラーにトラック名が付く" '("invalid LFO channel: X (expected A, B, C or D)" b)
                  (guard (e [(sxmml-value-error? e)
@@ -115,9 +121,9 @@
                     (has (render 'opn "v120v*20v*-20c8" (^[] #f) 1) "v120o4c#12")
                     (has (render 'opn "v80p128c8v80p128d8r8r8" (^[] #f) 2) "v80P128o4c#12o4d#12r#24")))
         (for-each (^[level]
-                    (test* #"O~level でLFOと非LFO設定が混在してもLFOの意味を保つ" #t
-                           (has (render 'opn "v80Mf M0 c8 v80 Mt d8 r8 r8" lfo-setup level)
-                                "v80SP0MPV8,2,1,24,0,1,0SP0o4c#12SP1o4d#12r#24")))
+                    (test* #"O~level でLFOと非LFO設定が混在してもLFOの意味と重複保持を守る" #t
+                           (has (render 'opn "v80Mf M0 M1 c8 v80 M1 Mt d8 Mf e8 Mf f8 r8 r8" lfo-setup level)
+                                "v80SP0MPV8,2,1,24,0,1,0SP0MPV0,1,2,3,0,1,0SP0o4c#12MPV0,1,2,3,0,1,0SP1o4d#12SP0o4e#12SP0o4f#12r#24")))
                   '(2 3 4 9))
         (for-each (^[phrase fragment]
                     (test* phrase #t (has (render 'opn phrase lfo-setup) fragment)))
