@@ -3,7 +3,8 @@
   (use util.match)
   (use sxmml.classes)
   (use sxmml.optimizer)
-  (export sxmml-fmp7-ir-prepare sxmml-fmp7-tracks-prepare sxmml-fmp7-ir-optimize sxmml-fmp7-lfo-output-prepare
+  (export sxmml-fmp7-ir-prepare sxmml-fmp7-tracks-prepare sxmml-fmp7-ir-optimize
+          sxmml-fmp7-for-each-track-ir sxmml-fmp7-lfo-output-prepare
           sxmml-fmp7-lfo-values sxmml-fmp7-envelope-values sxmml-fmp7-pcm-reference-resolve))
 (select-module sxmml.backend.fmp7)
 
@@ -105,10 +106,94 @@
     (map (^[obj] (if (is-a? obj <sxmml-mml-lfo-command>) (%canonical-lfo obj) obj)) ir)
     ir))
 
-(define (sxmml-fmp7-ir-optimize ir level)
-  (let1 normalized (sxmml-fmp7-ir-prepare ir)
-    (if (< level 3) normalized
-        (sxmml-ir-compress-repeats normalized :expand-small (> level 3)))))
+(define %fmp7-repeat-depth-max 32)
+
+;; FMP7 では LFO 定義コマンド (M) に暗黙のスイッチ有効化があるため、
+;; LFO 関連命令を Pass 1（局所整理）および Pass 2（冗長除去）の対象外とする。
+(define (%fmp7-optimize-target? obj)
+  (not (is-a? obj <sxmml-mml-lfo-command>)))
+
+(define (%with-track-context track thunk)
+  (guard (e [(and (sxmml-error? e) (not (sxmml-track-context? e)))
+             (raise (make-compound-condition
+                     e (make-condition <sxmml-track-context> 'track-name (slot-ref track 'name))))])
+    (thunk)))
+
+(define (%ir-optimize-prepared normalized level track-name)
+  (define (warn count)
+    (format (current-error-port)
+            "warning: ~afull-width repeat search over ~a elements may take a long time. Press Ctrl-C to interrupt. If there is no response, press Ctrl-C again.\n"
+            (if track-name (format #f "track ~a: " track-name) "") count))
+  (cond [(<= level 0) normalized]
+        [(= level 9) (sxmml-ir-optimize-full-repeat normalized warn %fmp7-repeat-depth-max
+                                                    %fmp7-optimize-target? %fmp7-optimize-target?)]
+        [(= level 1) (sxmml-ir-optimize-local normalized :target? %fmp7-optimize-target?)]
+        [(= level 2) (sxmml-ir-optimize normalized
+                                        :local-target? %fmp7-optimize-target?
+                                        :state-target? %fmp7-optimize-target?)]
+        [(= level 3) (sxmml-ir-optimize-with-repeats normalized
+                                                     :local-target? %fmp7-optimize-target?
+                                                     :state-target? %fmp7-optimize-target?)]
+        [else (sxmml-ir-optimize-with-repeat-expansion normalized
+                                                       :local-target? %fmp7-optimize-target?
+                                                       :state-target? %fmp7-optimize-target?)]))
+
+(define (sxmml-fmp7-ir-optimize ir level :optional (track-name #f))
+  (%ir-optimize-prepared (sxmml-fmp7-ir-prepare ir) level track-name))
+
+(define (sxmml-fmp7-for-each-track-ir emit tracks env)
+  (define level (slot-ref env 'optimize))
+  (define jobs (slot-ref env 'jobs))
+  (define prepared
+    (map (match-lambda
+           [(track _ _)
+            (let1 ir (slot-ref track 'ir)
+              (if (pair? ir)
+                (%with-track-context track (cut sxmml-fmp7-ir-prepare ir))
+                '()))])
+         tracks))
+  (define (task row ir)
+    (and (pair? ir)
+         (let1 track (car row)
+           (cut %with-track-context track
+                (cut %ir-optimize-prepared ir level (slot-ref track 'name))))))
+  (cond [(= level 9)
+         (for-each (^[row ir]
+                     (match-let1 (track part kind) row
+                       (emit track part kind ir)))
+                   tracks
+                   (sxmml-run-compression-jobs (map task tracks prepared) jobs))]
+        [(and (>= level 3) (> jobs 1) (> (count pair? prepared) 1))
+         (let* ([optimized
+                 (map (^[row ir]
+                        (if (pair? ir)
+                          (%with-track-context (car row)
+                                               (cut sxmml-ir-optimize ir
+                                                    :local-target? %fmp7-optimize-target?
+                                                    :state-target? %fmp7-optimize-target?))
+                          '()))
+                      tracks prepared)]
+                [compressed
+                 (sxmml-run-compression-jobs
+                  (map (^[row ir]
+                         (and (pair? ir)
+                              (cut %with-track-context (car row)
+                                   (cut sxmml-ir-compress-repeats ir :expand-small (> level 3)))))
+                       tracks optimized)
+                  jobs)])
+           (for-each (^[row ir]
+                       (match-let1 (track part kind) row
+                         (emit track part kind ir)))
+                     tracks compressed))]
+        [else
+         (for-each (^[row ir]
+                     (match-let1 (track part kind) row
+                       (emit track part kind
+                             (if (pair? ir)
+                               (%with-track-context track
+                                                    (cut %ir-optimize-prepared ir level (slot-ref track 'name)))
+                               '()))))
+                   tracks prepared)]))
 
 ;; 効果は各チャネルの最後のスイッチ値。0は変更なし、1は無効、2は有効。
 ;; 到達状態では両方の可能性を3で表し、到達しない区間を#fとする。

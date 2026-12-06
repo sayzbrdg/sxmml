@@ -59,21 +59,27 @@
                  (parameterize ([current-error-port (open-output-string)])
                    (length (slot-ref (output) 'track-names)))))
         (parameterize ([sxmml-environment (make <sxmml-environment>)])
-          (define (render-jobs jobs)
+          (define (render-jobs level jobs)
             (sxmml-fmp7-source-output
-             (make-sxmml-output-environment (sxmml-environment) :output path :optimize 4 :jobs jobs))
+             (make-sxmml-output-environment (sxmml-environment) :output path :optimize level :jobs jobs))
             (file->bytevector path))
           (define-track (a b) :sound-source 'pcm)
           (define-pcm-voice kick '("drums" 1))
           (define-pcm-voice snare '("drums" 2))
-          (mml a "@{snare}[cc]3")
-          (mml b "@{kick}dd")
-          (test* "音色の初出順を含めて生成物が一致" #t (equal? (render-jobs 1) (render-jobs 2)))
+          (mml a "@{snare}v80[cc]3v80r8r8")
+          (mml b "@{kick}v90ddv90r8r8")
+          (for-each (^[level]
+                      (test* #"O~level で音色の初出順を含めて並列・逐次の生成物が一致" #t
+                             (equal? (render-jobs level 1) (render-jobs level 2))))
+                    '(3 4 9))
+          (let1 text (begin (render-jobs 3 2) (file->string path :encoding "cp932"))
+            (test* "並列経路でもO2の基本整理と休符結合が効く" #t
+                   (and (has text "r#24") (not (string-contains text "r#12r#12")))))
           (sxmml-ir-register! (list (make <sxmml-mml-lfo> :channel 'X :value 'bad)) 'b)
           (test* "前処理のエラーにトラック名が付く" '("invalid LFO channel: X (expected A, B, C or D)" b)
                  (guard (e [(sxmml-value-error? e)
                             (list (condition-message e) (sxmml-track-context-track e))])
-                   (render-jobs 2))))
+                   (render-jobs 4 2))))
         (test* "分解能とパート属性" #t (has (render 'opn "") "ClockCount=96" "VolumeExtend=1" "PartOPNA=A0"))
         (test* "音符・休符・相対音量" #t (has (render 'ssg "v8c8r8v*2v*-1v*0") "v8o4c#12r#12)2(1"))
         (test* "テンポ・パン・ゲート・デチューン・移調" #t
@@ -104,8 +110,15 @@
         (test* "FMでエンベロープを拒否" (test-error <sxmml-value-error>) (render 'opm "E0"))
         (test* "FMP7でハードウェアLFO(H)を拒否" (test-error <sxmml-value-error>)
                (render 'opn "H{osc1}c8" (^[] (define-lfo osc1 opna-osc '(1 5)))))
-        (test* "O2で逐次クリッピング前の音量命令を保つ" #t
-               (has (render 'opn "v120v*20v*-20c8" (^[] #f) 2) "v120)20(20o4c#12"))
+        (test* "O0は連続音量命令を保ちO1・O2で整理する" #t
+               (and (has (render 'opn "v120v*20v*-20c8" (^[] #f) 0) "v120)20(20o4c#12")
+                    (has (render 'opn "v120v*20v*-20c8" (^[] #f) 1) "v120o4c#12")
+                    (has (render 'opn "v80p128c8v80p128d8r8r8" (^[] #f) 2) "v80P128o4c#12o4d#12r#24")))
+        (for-each (^[level]
+                    (test* #"O~level でLFOと非LFO設定が混在してもLFOの意味を保つ" #t
+                           (has (render 'opn "v80Mf M0 c8 v80 Mt d8 r8 r8" lfo-setup level)
+                                "v80SP0MPV8,2,1,24,0,1,0SP0o4c#12SP1o4d#12r#24")))
+                  '(2 3 4 9))
         (for-each (^[phrase fragment]
                     (test* phrase #t (has (render 'opn phrase lfo-setup) fragment)))
                   '("Mf M0 c8 Mt" "Mf[c8 M0Mtd8]2" "M0Mt[c8 d8 M1]2" "M0Mf[c8 Mtd8]2"

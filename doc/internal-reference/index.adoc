@@ -3,7 +3,7 @@
 
 この索引は、sxmml を保守・改修する際に内部定義を名前から探すためのものです。動作環境は Gauche 0.9.15 です。内部の名前は MML 記述者向け API を示しません。公開機能の使い方は xref:../sxmml-reference-manual.adoc[MML 記述者向けリファレンス]、MML 文字列の記法は xref:../sxmml-mml-manual.adoc[MML コマンドマニュアル]を参照してください。
 
-モジュール直下の手続き 435 件、クラス 72 件、マクロ 16 件、合計 523 件を掲載します。 `sxmml.backend.pmd-binary` は公開名 4 件だけを掲載し、内部定義は xref:pmd-binary.adoc[本文]に概要だけを記します。`sxmml.scm` は各モジュールを継承し、独自の直下定義はありません。`sxmml.backend.pmd-binary` の `initialize`、`sxmml.form` の `report-additional-condition`、`sxmml.backend.pmd` の `sxmml-ir-setting-key`・`sxmml-ir-state-key` のメソッドは、手続き件数へ重複計上しません。局所関数と `sxlc` の直下定義は範囲外です。呼び出せない表（ハッシュ表やリスト）は対象外です。
+モジュール直下の手続き 439 件、クラス 72 件、マクロ 16 件、合計 527 件を掲載します。 `sxmml.backend.pmd-binary` は公開名 4 件だけを掲載し、内部定義は xref:pmd-binary.adoc[本文]に概要だけを記します。`sxmml.scm` は各モジュールを継承し、独自の直下定義はありません。`sxmml.backend.pmd-binary` の `initialize`、`sxmml.form` の `report-additional-condition`、`sxmml.backend.pmd` の `sxmml-ir-setting-key`・`sxmml-ir-state-key` のメソッドは、手続き件数へ重複計上しません。局所関数と `sxlc` の直下定義は範囲外です。呼び出せない表（ハッシュ表やリスト）は対象外です。
 
 識別子の命名と改名の判断は xref:naming-conventions.adoc[命名規約]を参照してください。
 
@@ -25,7 +25,7 @@
 |xref:voice.adoc[`sxmml.voice`] |音色定義 |15
 |xref:util.adoc[`sxmml.util`] |BPM の補助計算 |1
 |xref:form.adoc[`sxmml.form`] |エラー文脈・フォーム位置・定義名 |9
-|xref:fmp7.adoc[`sxmml.backend.fmp7`] |パートとIRの準備 |15
+|xref:fmp7.adoc[`sxmml.backend.fmp7`] |パートとIRの準備 |19
 |xref:fmp7-source.adoc[`sxmml.backend.fmp7-source`] |FMP7のMML生成 |10
 |xref:mucom88.adoc[`sxmml.backend.mucom88`] |MUCOM88共通規則と状態解析 |35
 |xref:mucom88-source.adoc[`sxmml.backend.mucom88-source`] |MUCOM88のMML生成 |12
@@ -131,11 +131,13 @@
 |`%fm-track-output` |`sxmml.backend.pmd-source` |手続き・非公開 |xref:pmd-source.adoc#ref-pmd-source-internal-fm-track-output[項目へ]
 |`%fm-voice-carriers` |`sxmml.backend.mucom88` |手続き・非公開 |xref:mucom88.adoc#ref-mucom88-internal-fm-voice-carriers[項目へ]
 |`%fm-voice-output` |`sxmml.backend.mucom88-source` |手続き・非公開 |xref:mucom88-source.adoc#ref-mucom88-source-internal-fm-voice-output[項目へ]
+|`%fmp7-optimize-target?` |`sxmml.backend.fmp7` |手続き・非公開 |xref:fmp7.adoc#ref-fmp7-internal-fmp7-optimize-target-p[項目へ]
 |`%hardware-lfo-command?` |`sxmml.backend.mucom88` |手続き・非公開 |xref:mucom88.adoc#ref-mucom88-internal-hardware-lfo-command-p[項目へ]
 |`%integer` |`sxmml.backend.fmp7-source` |手続き・非公開 |xref:fmp7-source.adoc#ref-fmp7-source-internal-integer[項目へ]
 |`%integer` |`sxmml.backend.mucom88-source` |手続き・非公開 |xref:mucom88-source.adoc#ref-mucom88-source-internal-integer[項目へ]
 |`%integer` |`sxmml.backend.nsdlib-source` |手続き・非公開 |xref:nsdlib-source.adoc#ref-nsd-int[項目へ]
 |`%ir-copy-except` |`sxmml.optimizer` |手続き・非公開 |xref:optimizer.adoc#ref-optimizer-internal-ir-copy-except[項目へ]
+|`%ir-optimize-prepared` |`sxmml.backend.fmp7` |手続き・非公開 |xref:fmp7.adoc#ref-fmp7-internal-ir-optimize-prepared[項目へ]
 |`%ir-optimize-prepared` |`sxmml.backend.mucom88` |手続き・非公開 |xref:mucom88.adoc#ref-mucom88-internal-ir-optimize-prepared[項目へ]
 |`%ir-same-class?` |`sxmml.optimizer` |手続き・非公開 |xref:optimizer.adoc#ref-optimizer-internal-ir-same-class-p[項目へ]
 |`%ir-setting-effects-fold` |`sxmml.optimizer` |手続き・非公開 |xref:optimizer.adoc#ref-optimizer-internal-ir-setting-effects-fold[項目へ]
@@ -302,6 +304,7 @@
 |`%voice-alfb-form?` |`sxmml.voice` |手続き・非公開 |xref:voice.adoc#ref-voice-internal-voice-alfb-form-p[項目へ]
 |`%voice-operator-form?` |`sxmml.voice` |手続き・非公開 |xref:voice.adoc#ref-voice-internal-voice-operator-form-p[項目へ]
 |`%voice-values-check` |`sxmml.voice` |手続き・非公開 |xref:voice.adoc#ref-voice-internal-voice-values-check[項目へ]
+|`%with-track-context` |`sxmml.backend.fmp7` |手続き・非公開 |xref:fmp7.adoc#ref-fmp7-internal-with-track-context[項目へ]
 |`%with-track-context` |`sxmml.backend.fmp7-source` |手続き・非公開 |xref:fmp7-source.adoc#ref-fmp7-source-internal-with-track-context[項目へ]
 |`%with-track-context` |`sxmml.backend.mucom88` |手続き・非公開 |xref:mucom88.adoc#ref-mucom88-internal-with-track-context[項目へ]
 |`%with-track-context` |`sxmml.backend.mucom88-source` |手続き・非公開 |xref:mucom88-source.adoc#ref-mucom88-source-internal-with-track-context[項目へ]
@@ -452,6 +455,7 @@
 |`sxmml-error-with-context` |`sxmml.form` |手続き・公開 |xref:form.adoc#ref-form-sxmml-error-with-context[項目へ]
 |`sxmml-error?` |`sxmml.classes` |手続き・公開 |xref:classes.adoc#ref-classes-sxmml-error-p[項目へ]
 |`sxmml-fmp7-envelope-values` |`sxmml.backend.fmp7` |手続き・公開 |xref:fmp7.adoc#ref-fmp7-sxmml-fmp7-envelope-values[項目へ]
+|`sxmml-fmp7-for-each-track-ir` |`sxmml.backend.fmp7` |手続き・公開 |xref:fmp7.adoc#ref-fmp7-sxmml-fmp7-for-each-track-ir[項目へ]
 |`sxmml-fmp7-ir-optimize` |`sxmml.backend.fmp7` |手続き・公開 |xref:fmp7.adoc#ref-fmp7-sxmml-fmp7-ir-optimize[項目へ]
 |`sxmml-fmp7-ir-prepare` |`sxmml.backend.fmp7` |手続き・公開 |xref:fmp7.adoc#ref-fmp7-sxmml-fmp7-ir-prepare[項目へ]
 |`sxmml-fmp7-lfo-output-prepare` |`sxmml.backend.fmp7` |手続き・公開 |xref:fmp7.adoc#ref-fmp7-sxmml-fmp7-lfo-output-prepare[項目へ]

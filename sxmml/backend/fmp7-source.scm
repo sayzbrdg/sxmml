@@ -6,7 +6,6 @@
   (use sxmml.classes)
   (use sxmml.environment)
   (use sxmml.voice)
-  (use sxmml.optimizer)
   (use sxmml.backend.fmp7)
   (export sxmml-fmp7-source-output))
 (select-module sxmml.backend.fmp7-source)
@@ -137,26 +136,11 @@
               (hash-table-put! counts bank (+ n 1))
               (hash-table-put! numbers key n)
               n))))
-    (define level (slot-ref env 'optimize))
-    (define jobs (slot-ref env 'jobs))
-    (define (prepare row)
-      (let1 track (car row)
-        (%with-track-context track (cut sxmml-fmp7-ir-prepare (slot-ref track 'ir)))))
-    (define (emit row ir)
-      (match-let1 (track part kind) row
-        (%with-track-context track (cut %track-output env ir part kind number))))
     (define (emit-tracks)
-      (if (and (>= level 3) (> jobs 1)
-               (> (count (^[row] (pair? (slot-ref (car row) 'ir))) tracks) 1))
-        (for-each emit tracks
-                  (sxmml-ir-compress-repeats-batch (map prepare tracks)
-                                                   :jobs jobs :expand-small (> level 3)))
-        (for-each (match-lambda
-                    [(track part kind)
-                     (%with-track-context
-                      track (^[] (%track-output env (sxmml-fmp7-ir-optimize (slot-ref track 'ir) level)
-                                                part kind number)))])
-                  tracks)))
+      (sxmml-fmp7-for-each-track-ir
+       (^[track part kind ir]
+         (%with-track-context track (cut %track-output env ir part kind number)))
+       tracks env))
     (unless path (error <sxmml-value-error> "output file is not specified"))
     (let1 text (with-output-to-string emit-tracks)
       (call-with-temporary-file
