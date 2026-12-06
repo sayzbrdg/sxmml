@@ -357,11 +357,13 @@
   "sxmml の手続き・マクロの ElDoc 情報。(名前 種別 ミニバッファ要約 詳細説明) の連想リスト。")
 
 (defun sxmml--symbol-at-point ()
-  "カーソル位置のシンボル名を返す。"
+  "カーソル位置の非クォートなシンボル名を返す。"
   (save-excursion
     (let ((start (progn (skip-syntax-backward "w_") (point)))
           (end (progn (skip-syntax-forward "w_") (point))))
-      (when (< start end)
+      (when (and (< start end)
+                 (not (and (> start (point-min))
+                           (memq (char-before start) '(?' ?`)))))
         (buffer-substring-no-properties start end)))))
 
 (defun sxmml--unquote-prefix-p (pos)
@@ -372,25 +374,40 @@
                 (> (1- pos) (point-min))
                 (eq (char-before (1- pos)) ?,)))))
 
-(defun sxmml--in-quoted-list-p (ppss)
-  "PPSS の現在位置がクォートまたは準クォートのデータリスト内なら非 nil を返す。"
-  (let ((quoted nil))
+(defun sxmml--quote-form-p (open)
+  "開き括弧 OPEN が (quote ...) フォームなら非 nil を返す。"
+  (save-excursion
+    (goto-char (1+ open))
+    (forward-comment (point-max))
+    (let ((start (point)))
+      (skip-syntax-forward "w_")
+      (equal (buffer-substring-no-properties start (point)) "quote"))))
+
+(defun sxmml--eval-context (ppss)
+  "PPSS から (評価対象の囲み括弧リスト . 現在位置がクォート内か) を返す。
+囲み括弧リストは内側から外側の順に並ぶ。"
+  (let ((in-quote nil)
+        (qq-depth 0)
+        eval-opens)
     (dolist (open (nth 9 ppss))
       (let ((prefix (and (> open (point-min)) (char-before open))))
         (cond
-         ((eq prefix ?')
-          (setq quoted 'quote))
+         (in-quote nil)
+         ((or (eq prefix ?') (eq prefix ?#) (sxmml--quote-form-p open))
+          (setq in-quote t))
          ((eq prefix ?`)
-          (unless (eq quoted 'quote)
-            (setq quoted 'quasiquote)))
-         ((and (eq quoted 'quasiquote) (sxmml--unquote-prefix-p open))
-          (setq quoted nil)))))
-    (not (null quoted))))
+          (setq qq-depth (1+ qq-depth)))
+         ((and (> qq-depth 0) (sxmml--unquote-prefix-p open))
+          (setq qq-depth (1- qq-depth))
+          (when (= qq-depth 0)
+            (push open eval-opens)))
+         ((= qq-depth 0)
+          (push open eval-opens)))))
+    (cons eval-opens (or in-quote (> qq-depth 0)))))
 
-(defun sxmml--enclosing-form-name (ppss)
-  "PPSS の囲み括弧を内側から辿り、登録済みの sxmml フォーム名を返す。"
-  (let ((opens (reverse (nth 9 ppss)))
-        found)
+(defun sxmml--enclosing-form-name (opens)
+  "囲み括弧リスト OPENS を内側から辿り、登録済みの sxmml フォーム名を返す。"
+  (let (found)
     (save-excursion
       (while (and opens (not found))
         (goto-char (1+ (pop opens)))
@@ -413,11 +430,13 @@
 (defun sxmml-eldoc-function (&optional callback &rest _ignored)
   "カーソル位置または囲みフォームの sxmml 手続き・マクロの説明を ElDoc へ返す。"
   (let* ((ppss (syntax-ppss))
-         (name (unless (or (nth 4 ppss) (sxmml--in-quoted-list-p ppss))
-                 (or (and (not (nth 3 ppss))
-                          (let ((sym (sxmml--symbol-at-point)))
-                            (and sym (assoc sym sxmml-eldoc-alist) sym)))
-                     (sxmml--enclosing-form-name ppss))))
+         (name (unless (nth 4 ppss)
+                 (pcase-let ((`(,eval-opens . ,in-quoted) (sxmml--eval-context ppss)))
+                   (or (and (not (nth 3 ppss))
+                            (not in-quoted)
+                            (let ((sym (sxmml--symbol-at-point)))
+                              (and sym (assoc sym sxmml-eldoc-alist) sym)))
+                       (sxmml--enclosing-form-name eval-opens)))))
          (entry (and name (assoc name sxmml-eldoc-alist))))
     (when entry
       (let ((face (sxmml--eldoc-face (nth 1 entry)))
