@@ -342,3 +342,202 @@
     (should (safe-local-variable-p 'sxmml-default-optimization 4))
     (should-not (safe-local-variable-p 'sxmml-default-optimization -1))
     (should-not (safe-local-variable-p 'sxmml-default-optimization "1"))))
+
+(defun sxmml-test-face-at (pattern &optional subexp)
+  "バッファ内で PATTERN に最初に一致した箇所の face を返す。"
+  (save-excursion
+    (goto-char (point-min))
+    (should (re-search-forward pattern nil t))
+    (get-text-property (match-beginning (or subexp 0)) 'face)))
+
+(defun sxmml-test-indent (source)
+  "SOURCE を sxmml-mode でインデントした結果を返す。"
+  (with-temp-buffer
+    (sxmml-mode)
+    (setq-local indent-tabs-mode nil)
+    (insert source)
+    (indent-region (point-min) (point-max))
+    (buffer-string)))
+
+(defun sxmml-test-eldoc-at (source position)
+  "SOURCE の POSITION で sxmml-eldoc-function を callback 付きで呼んだ結果を返す。"
+  (with-temp-buffer
+    (sxmml-mode)
+    (insert source)
+    (goto-char position)
+    (let (captured ret)
+      (setq ret (sxmml-eldoc-function
+                 (lambda (doc &rest plist)
+                   (setq captured (cons doc plist)))))
+      (list ret captured))))
+
+(ert-deftest sxmml-mode-font-lock ()
+  (with-temp-buffer
+    (sxmml-mode)
+    (should font-lock-multiline)
+    (insert "(sxmml-mode pmd)\n"
+            "(sxmml-resolution 48)\n"
+            "(define-track lead :part 'A :sound-source 'opn :volume-delta 4)\n"
+            "(define-track (A B) :sound-source 'ssg)\n"
+            "(rename-track A melody)\n"
+            "(define-opn-voice tone0 (4 7) (0 0 0 0 0 0 0 0 0))\n"
+            "(define-opm-voice tone1 '(4 7) '(0 0 0 0 0 0 0 0 0 0 0))\n"
+            "(define-pcm-voice kick '(0 0))\n"
+            "(define-waveform sq '(0 63))\n"
+            "(mml (A B) \"c8\")\n"
+            "(rhythm L \"@b8\")\n"
+            "(mml-repeat A 2 ((mml A \"c8\")))\n"
+            "(mml-echo A (\"g\" -2 -1) \"c8\")\n"
+            "(mml-delay A (6 -2 -1) \"c8r8\")\n"
+            "(sxmml-opm-voice-set! 'v '(4 7) '() '() '() '())\n"
+            "(sxmml-pcm-voice-set! 'p 0)\n"
+            "(sxmml-waveform-set! 'w '(0 63))\n"
+            "(sxmml-metadata-set! 'title \"x\")\n"
+            "(sxmml-metadata-get 'title)\n"
+            "(sxmml-resolution-set! 48)\n"
+            "(sxmml-resolution-get)\n"
+            "(sxmml-pmd-source-output env)\n"
+            "(sxmml-pmd3-source-output env)\n"
+            "(sxmml-pmd-binary-output env)\n"
+            "(sxmml-pmd3-binary-output env)\n"
+            "(sxmml-fmp7-source-output env)\n"
+            "(sxmml-mucom88-source-output env)\n"
+            "(sxmml-nsdlib-source-output env)\n"
+            "(list : a:b :custom-key)\n")
+    (font-lock-ensure)
+    (should (eq (sxmml-test-face-at "(\\(sxmml-mode\\)\\_>" 1) 'font-lock-keyword-face))
+    (should (eq (sxmml-test-face-at "(\\(sxmml-resolution\\)\\_>" 1) 'font-lock-keyword-face))
+    (should (eq (sxmml-test-face-at "(\\(define-track\\) \\(lead\\)" 1) 'font-lock-keyword-face))
+    (should (eq (sxmml-test-face-at "(\\(define-track\\) \\(lead\\)" 2) 'font-lock-type-face))
+    (should (eq (sxmml-test-face-at "(\\(rename-track\\) \\(A\\) \\(melody\\)" 3) 'font-lock-type-face))
+    (should (eq (sxmml-test-face-at "(\\(define-opn-voice\\) \\(tone0\\)" 2) 'font-lock-variable-name-face))
+    (should (eq (sxmml-test-face-at "(\\(define-opm-voice\\) \\(tone1\\)" 2) 'font-lock-variable-name-face))
+    (should (eq (sxmml-test-face-at "(\\(mml\\) (\\(A\\) B)" 1) 'font-lock-builtin-face))
+    (should (eq (sxmml-test-face-at "(\\(mml\\) (\\(A\\) B)" 2) 'font-lock-type-face))
+    (should (eq (sxmml-test-face-at "(\\(rhythm\\) \\(L\\)" 1) 'font-lock-builtin-face))
+    (should (eq (sxmml-test-face-at "(\\(mml-delay\\) \\(A\\)" 1) 'font-lock-builtin-face))
+    (dolist (proc '("sxmml-opm-voice-set!" "sxmml-pcm-voice-set!" "sxmml-waveform-set!"
+                    "sxmml-metadata-set!" "sxmml-metadata-get"
+                    "sxmml-resolution-set!" "sxmml-resolution-get"
+                    "sxmml-pmd-source-output" "sxmml-pmd3-source-output"
+                    "sxmml-pmd-binary-output" "sxmml-pmd3-binary-output"
+                    "sxmml-fmp7-source-output" "sxmml-mucom88-source-output"
+                    "sxmml-nsdlib-source-output"))
+      (should (eq (sxmml-test-face-at (concat "\\_<\\(" (regexp-quote proc) "\\)\\_>") 1)
+                  'font-lock-function-name-face)))
+    (should (eq (sxmml-test-face-at ":part") 'font-lock-constant-face))
+    (should (eq (sxmml-test-face-at ":custom-key") 'font-lock-constant-face))
+    (should-not (sxmml-test-face-at " \\(:\\) " 1))
+    (should-not (sxmml-test-face-at "\\(a:b\\)" 1))))
+
+(ert-deftest sxmml-mode-indent ()
+  (should (equal (sxmml-test-indent "(mml G\n\"c8\"\n\"d8\")")
+                 "(mml G\n  \"c8\"\n  \"d8\")"))
+  (should (equal (sxmml-test-indent "(rhythm L\n\"@b8\"\n\"r8\")")
+                 "(rhythm L\n  \"@b8\"\n  \"r8\")"))
+  (should (equal (sxmml-test-indent "(mml-repeat (A B) 4\n((mml (A B) \"c8\"))\n((mml (A B) \"d8\"))\n((B)))")
+                 "(mml-repeat (A B) 4\n  ((mml (A B) \"c8\"))\n  ((mml (A B) \"d8\"))\n  ((B)))"))
+  (should (equal (sxmml-test-indent "(mml-echo G (\"g\" -2 -1)\n\"c8d8\")")
+                 "(mml-echo G (\"g\" -2 -1)\n  \"c8d8\")"))
+  (should (equal (sxmml-test-indent "(mml-delay G (6 -2 -1)\n\"c8r8\")")
+                 "(mml-delay G (6 -2 -1)\n  \"c8r8\")"))
+  (should (equal (sxmml-test-indent "(define-track lead\n:part 'A\n:sound-source 'opn)")
+                 "(define-track lead\n  :part 'A\n  :sound-source 'opn)"))
+  ;; define-lfo / define-envelope は 2 引数・3 引数（type 付き）ともに値式を +2 インデントする
+  (should (equal (sxmml-test-indent "(define-lfo L1\n'(1 2 3 4))")
+                 "(define-lfo L1\n  '(1 2 3 4))"))
+  (should (equal (sxmml-test-indent "(define-lfo L1 triangle\n'(1 2 3 4))")
+                 "(define-lfo L1 triangle\n  '(1 2 3 4))"))
+  (should (equal (sxmml-test-indent "(define-envelope E1\n'(1 2 3 4))")
+                 "(define-envelope E1\n  '(1 2 3 4))"))
+  (should (equal (sxmml-test-indent "(define-envelope E1 extended\n'(1 2 3 4))")
+                 "(define-envelope E1 extended\n  '(1 2 3 4))"))
+  (should (equal (sxmml-test-indent "(define-opn-voice 0 (4 7)\n(31 0 0 15 0 20 0 1 3)\n(31 0 0 15 0 20 0 1 3))")
+                 "(define-opn-voice 0 (4 7)\n  (31 0 0 15 0 20 0 1 3)\n  (31 0 0 15 0 20 0 1 3))"))
+  (should (equal (sxmml-test-indent "(sxmml-opm-voice-set! 'v '(4 7)\n'(31 0 0 15 0 20 0 1 3 0 0))")
+                 "(sxmml-opm-voice-set! 'v '(4 7)\n  '(31 0 0 15 0 20 0 1 3 0 0))"))
+  (should (equal (sxmml-test-indent "(sxmml-pcm-voice-set! 'kick\n'(1 0))")
+                 "(sxmml-pcm-voice-set! 'kick\n  '(1 0))"))
+  (should (equal (sxmml-test-indent "(sxmml-waveform-set! 'sq\n'(0 63))")
+                 "(sxmml-waveform-set! 'sq\n  '(0 63))"))
+  (should (equal (sxmml-test-indent "(sxmml-metadata-set! 'memo\n'(\"a\" \"b\"))")
+                 "(sxmml-metadata-set! 'memo\n  '(\"a\" \"b\"))"))
+  (should (equal (sxmml-test-indent "(make-sxmml-output-environment (sxmml-environment)\n:output \"/tmp/a.mml\"\n:optimize 1)")
+                 "(make-sxmml-output-environment (sxmml-environment)\n  :output \"/tmp/a.mml\"\n  :optimize 1)")))
+
+(ert-deftest sxmml-mode-eldoc-callback-and-entries ()
+  (with-temp-buffer
+    (sxmml-mode)
+    (when (boundp 'eldoc-documentation-functions)
+      (should (memq #'sxmml-eldoc-function eldoc-documentation-functions))))
+  ;; 登録件数と各エントリのミニバッファ幅・詳細文面を検証する
+  (should (= (length sxmml-eldoc-alist) 49))
+  (dolist (entry sxmml-eldoc-alist)
+    (let* ((name (nth 0 entry))
+           (kind (nth 1 entry))
+           (short (nth 2 entry))
+           (detail (nth 3 entry)))
+      (should (stringp name))
+      (should (memq kind '(macro builtin proc)))
+      (should (and (stringp short) (not (string-empty-p short))))
+      (should (and (stringp detail) (not (string-empty-p detail))))
+      ;; ミニバッファ要約は単体で 70 桁以内、全体でも 80 桁超えは :thing 省略時に収まる幅
+      (should (<= (string-width short) 70))
+      (let ((full-width (+ (string-width name) 2 (string-width short))))
+        (when (> full-width 80)
+          (should (<= (string-width short) 65))))))
+  ;; callback へ :thing / :face / :echo が渡され、種別ごとの face が一致する
+  (pcase-let ((`(,ret (,doc . ,plist)) (sxmml-test-eldoc-at "(define-track lead)" 5)))
+    (should (eq ret t))
+    (should (equal (plist-get plist :thing) "define-track"))
+    (should (eq (plist-get plist :face) 'font-lock-keyword-face))
+    (should (stringp (plist-get plist :echo)))
+    (should (string-match-p ":part" (plist-get plist :echo)))
+    (should (string-match-p "複数トラック" doc)))
+  (pcase-let ((`(,ret (,_doc . ,plist)) (sxmml-test-eldoc-at "(mml A \"c8\")" 3)))
+    (should (eq ret t))
+    (should (equal (plist-get plist :thing) "mml"))
+    (should (eq (plist-get plist :face) 'font-lock-builtin-face)))
+  ;; sxmml-resolution は実態どおり手続き扱い
+  (pcase-let ((`(,ret (,_doc . ,plist)) (sxmml-test-eldoc-at "(sxmml-resolution 48)" 5)))
+    (should (eq ret t))
+    (should (equal (plist-get plist :thing) "sxmml-resolution"))
+    (should (eq (plist-get plist :face) 'font-lock-function-name-face)))
+  ;; 追加した手続きも ElDoc を返す
+  (dolist (sym '("sxmml-opm-voice-set!" "sxmml-pcm-voice-set!" "sxmml-waveform-set!"
+                 "sxmml-metadata-set!" "sxmml-metadata-get"
+                 "sxmml-resolution-set!" "sxmml-resolution-get"
+                 "sxmml-pmd-source-output" "sxmml-pmd3-source-output"
+                 "sxmml-pmd-binary-output" "sxmml-pmd3-binary-output"
+                 "sxmml-mucom88-source-output" "sxmml-nsdlib-source-output"))
+    (pcase-let ((`(,ret (,_doc . ,plist)) (sxmml-test-eldoc-at (format "(%s)" sym) 3)))
+      (should (eq ret t))
+      (should (equal (plist-get plist :thing) sym))))
+  ;; callback 省略時（Emacs 27 以前フォールバック）は短い 1 行文字列を返す
+  (with-temp-buffer
+    (sxmml-mode)
+    (insert "(define-track lead)")
+    (goto-char 5)
+    (let ((fallback (sxmml-eldoc-function)))
+      (should (stringp fallback))
+      (should (string-prefix-p "define-track: " fallback))
+      (should (<= (string-width fallback) 80)))))
+
+(ert-deftest sxmml-mode-eldoc-context ()
+  ;; 引数位置・文字列内・入れ子の標準 Scheme 式内では外側の sxmml フォームを表示する
+  (dolist (case '(("(define-track lead :part 'A)" 20 "define-track")
+                  ("(mml A \"c8 d8\")" 10 "mml")
+                  ("(mml A (string-append \"c\" \"8\"))" 24 "mml")))
+    (pcase-let ((`(,ret (,_doc . ,plist)) (sxmml-test-eldoc-at (nth 0 case) (nth 1 case))))
+      (should (eq ret t))
+      (should (equal (plist-get plist :thing) (nth 2 case)))))
+  ;; コメント内・フォーム外・クォートリスト内では表示しない
+  (dolist (case '((";; (mml A \"c8\")" 6)
+                  ("(mml A \"c8\") " 14)
+                  ("'(mml A \"c8\")" 8)
+                  ("`(mml A \"c8\")" 8)
+                  ("'(mml A \"c8\")" 4)))
+    (pcase-let ((`(,ret ,captured) (sxmml-test-eldoc-at (nth 0 case) (nth 1 case))))
+      (should-not ret)
+      (should-not captured))))
+
