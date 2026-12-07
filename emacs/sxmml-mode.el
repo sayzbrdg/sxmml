@@ -72,6 +72,7 @@
                                      "sxmml-opm-voice-set!"
                                      "sxmml-pcm-voice-set!"
                                      "sxmml-waveform-set!"
+                                     "sxmml-pmd-slot-set!"
                                      "sxmml-mucom88-tracks-rename-native!"))))
       (list
        (list (concat "(\\(" mode-forms "\\)\\_>")
@@ -349,6 +350,11 @@
     ("sxmml-waveform-set!" proc
      "(名前 波形リスト) 手続きで1周期の波形列を登録"
      "書式: (sxmml-waveform-set! 名前 波形リスト)\n名前はシンボル、波形リストはプロパーリストで 1 周期の波形を登録する。")
+
+    ;; PMD 専用
+    ("sxmml-pmd-slot-set!" proc
+     "(トラック スロットリスト) FM スロット選択(s0〜s15)を登録"
+     "書式: (sxmml-pmd-slot-set! トラック スロットリスト)\nPMD4 の FM トラック（A〜F・fm3ex）へスロット選択命令を登録する。\nスロットリストは 1〜4 の正確な整数のリスト（空リスト '() は s0、'(1 2 3 4) は s15、重複不可）。")
 
     ;; MUCOM88 専用
     ("sxmml-mucom88-tracks-rename-native!" proc

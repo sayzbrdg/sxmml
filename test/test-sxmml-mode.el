@@ -486,7 +486,7 @@
     (when (boundp 'eldoc-documentation-functions)
       (should (memq #'sxmml-eldoc-function eldoc-documentation-functions))))
   ;; 登録件数と各エントリのミニバッファ幅・詳細文面を検証する
-  (should (= (length sxmml-eldoc-alist) 49))
+  (should (= (length sxmml-eldoc-alist) 50))
   (dolist (entry sxmml-eldoc-alist)
     (let* ((name (nth 0 entry))
            (kind (nth 1 entry))
@@ -524,6 +524,7 @@
                  "sxmml-resolution-set!" "sxmml-resolution-get"
                  "sxmml-pmd-source-output" "sxmml-pmd3-source-output"
                  "sxmml-pmd-binary-output" "sxmml-pmd3-binary-output"
+                 "sxmml-pmd-slot-set!"
                  "sxmml-mucom88-source-output" "sxmml-nsdlib-source-output"))
     (pcase-let ((`(,ret (,_doc . ,plist)) (sxmml-test-eldoc-at (format "(%s)" sym) 3)))
       (should (eq ret t))

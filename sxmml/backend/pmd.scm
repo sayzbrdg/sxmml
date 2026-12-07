@@ -33,8 +33,10 @@
   (use gauche.sequence)
   (use sxmml.classes)
   (use sxmml.environment)
+  (use sxmml.form)
   (use sxmml.optimizer)
-  (export sxmml-pmd-ppz-parts sxmml-pmd-for-each-track-ir sxmml-pmd-output-tracks-select sxmml-pmd-pcm-voice-number sxmml-pmd-setup! sxmml-pmd-ir-prepare sxmml-pmd-ir-optimize
+  (export sxmml-pmd-fm3ex-parts sxmml-pmd-ppz-parts sxmml-pmd-for-each-track-ir sxmml-pmd-output-tracks-select sxmml-pmd-pcm-voice-number sxmml-pmd-setup! sxmml-pmd-ir-prepare sxmml-pmd-ir-optimize
+          sxmml-pmd-slot-set! <sxmml-pmd-slot-mask>
           <sxmml-pmd-fm-voices> <sxmml-pmd-lfo-evolution> <sxmml-pmd-hardware-lfo> <sxmml-pmd-hardware-lfo-delay>
           sxmml-pmd-fm-voice-number! sxmml-pmd-for-each-fm-voice
           sxmml-pmd-extended-settings sxmml-pmd-metadata-value sxmml-pmd-lfo-values sxmml-pmd-hardware-osc-values sxmml-pmd-hardware-lfo-values sxmml-pmd-envelope-values
@@ -53,6 +55,7 @@
 
 (define (sxmml-pmd-output-tracks-select env :optional (backend 'pmd-source))
   (define tracks (make-hash-table eq-comparator))
+  (define fm3ex-tracks ())
   (define ppz-tracks ())
   (define (select part source)
     (let* ([explicit (hash-table-find tracks (^[name track] (and (eq? part (slot-ref track 'part)) track)))]
@@ -71,19 +74,34 @@
   (hash-table-for-each (slot-ref env 'track)
     (^[name track]
       (let1 kind (slot-ref track 'sound-source)
-        (cond [(eq? kind 'ppz8)
+        (cond [(eq? kind 'fm3ex)
+               (when (slot-ref track 'part)
+                 (errorf <sxmml-value-error> "invalid track ~s part: ~s (:part cannot be specified for fm3ex tracks)"
+                         name (slot-ref track 'part)))
+               (when (pair? (slot-ref track 'ir)) (push! fm3ex-tracks track))]
+              [(eq? kind 'ppz8)
                (when (pair? (slot-ref track 'ir)) (push! ppz-tracks track))]
               [(or (not kind) (memq kind '(opn ssg pcm rhythm)))
                (hash-table-put! tracks name track)]
               [else
                (format (current-error-port) "warning: ~a: ignoring track ~a (unsupported sound-source: ~s)~%" backend name kind)]))))
+  (when (> (length fm3ex-tracks) 3)
+    (errorf <sxmml-value-error> "too many FM3EX tracks: ~d (max 3)" (length fm3ex-tracks)))
   (when (> (length ppz-tracks) 8)
     (errorf <sxmml-value-error> "too many PPZ8 tracks: ~d (max 8)" (length ppz-tracks)))
   (append (map (match-lambda [(part source _) (select part source)]) %pmd-parts)
+          (sort-by fm3ex-tracks (^[t] (symbol->string (slot-ref t 'name))))
           (sort-by ppz-tracks (^[t] (symbol->string (slot-ref t 'name))))))
 
+(define (sxmml-pmd-fm3ex-parts tracks)
+  (take '(X Y Z)
+        (count (^[t] (and t (eq? (slot-ref t 'sound-source) 'fm3ex)))
+               (drop tracks (length %pmd-parts)))))
+
 (define (sxmml-pmd-ppz-parts tracks)
-  (take '(a b c d e f g h) (length (drop tracks (length %pmd-parts)))))
+  (take '(a b c d e f g h)
+        (count (^[t] (and t (eq? (slot-ref t 'sound-source) 'ppz8)))
+               (drop tracks (length %pmd-parts)))))
 
 (define (sxmml-pmd-pcm-voice-number env name :optional (source 'pcm))
   (define ppz? (eq? source 'ppz8))
@@ -242,10 +260,35 @@
 (define-class <sxmml-pmd-hardware-lfo-delay> (<sxmml-mml-track-setting>)
   ([id :init-keyword :id :init-value #f]))
 
+;; PMD4 の s コマンド（FM スロット選択・マスク 0〜15）を表す IR。
+(define-class <sxmml-pmd-slot-mask> (<sxmml-mml-track-setting>) ())
+
 (define-method sxmml-ir-setting-key ((obj <sxmml-pmd-hardware-lfo>)) 'pmd-hardware-lfo)
 (define-method sxmml-ir-setting-key ((obj <sxmml-pmd-hardware-lfo-delay>)) 'pmd-hardware-lfo-delay)
+(define-method sxmml-ir-setting-key ((obj <sxmml-pmd-slot-mask>)) 'pmd-slot-mask)
 (define-method sxmml-ir-state-key ((obj <sxmml-pmd-hardware-lfo>)) 'pmd-hardware-lfo)
 (define-method sxmml-ir-state-key ((obj <sxmml-pmd-hardware-lfo-delay>)) 'pmd-hardware-lfo-delay)
+(define-method sxmml-ir-state-key ((obj <sxmml-pmd-slot-mask>)) 'pmd-slot-mask)
+
+(define (sxmml-pmd-slot-set! track slots)
+  (unless (symbol? track)
+    (errorf <sxmml-value-error> "invalid track name: ~s (expected a symbol)" track))
+  (let1 context (make-condition <sxmml-track-context> 'track-name track)
+    (guard (e [(sxmml-error? e) (raise (sxmml-error-with-context e context))])
+      (unless (sxmml-track-get track)
+        (errorf <sxmml-reference-error> "undefined track: ~a" track))
+      (unless (list? slots)
+        (errorf <sxmml-value-error> "invalid slot list: ~s (expected a list of integers from 1 to 4)" slots))
+      (let1 mask
+          (fold (^[n m]
+                  (unless (and (exact-integer? n) (<= 1 n 4))
+                    (errorf <sxmml-value-error> "invalid slot number: ~s (expected an integer from 1 to 4)" n))
+                  (let1 bit (ash 1 (- n 1))
+                    (when (logtest m bit)
+                      (errorf <sxmml-value-error> "duplicate slot number: ~s" n))
+                    (logior m bit)))
+                0 slots)
+        (sxmml-ir-register! (list (make <sxmml-pmd-slot-mask> :value mask)) track)))))
 
 (define (%pmd-hardware-part-command? obj)
   (and (is-a? obj <sxmml-mml-lfo-command>)
@@ -385,9 +428,12 @@
             (append! head (cons (car tail) (emit-seq body loop-in)))))))))
 
 (define (sxmml-pmd-ir-prepare ir env :optional (source #f))
-  (when (and source (not (eq? source 'opn))
+  (when (and source (not (memq source '(opn fm3ex)))
              (any %pmd-hardware-lfo-command? ir))
-    (errorf <sxmml-value-error> "hardware LFO is only supported on FM (opn) tracks (got ~a)" source))
+    (errorf <sxmml-value-error> "hardware LFO is only supported on FM (opn, fm3ex) tracks (got ~a)" source))
+  (when (and source (not (memq source '(opn fm3ex)))
+             (any (cut is-a? <> <sxmml-pmd-slot-mask>) ir))
+    (errorf <sxmml-value-error> "slot mask is only supported on FM (opn, fm3ex) tracks (got ~a)" source))
   (let* ([lfos (slot-ref env 'lfo)]
          [ir1 (if (any %pmd-hardware-part-command? ir)
                 (%pmd-resolve-hardware-lfo ir lfos)
@@ -406,38 +452,64 @@
            ir1)
       ir1)))
 
+(define %pmd-repeat-depth-max 32)
+
+;; FM3EX 使用時の C・拡張パートおよびスロット選択を含む FM トラックでは、
+;; 明示した音色指定（@）を Pass 1・Pass 2 の整理対象から外して保持する。
+(define (%pmd-non-voice-target? obj)
+  (not (is-a? obj <sxmml-mml-voice>)))
+
 (define (sxmml-pmd-for-each-track-ir emit tracks env)
   (define level (slot-ref env 'optimize))
   (define jobs (slot-ref env 'jobs))
-  (define specs (append %pmd-parts (map (cut list <> 'ppz8) (sxmml-pmd-ppz-parts tracks))))
+  (define fm3ex-parts (sxmml-pmd-fm3ex-parts tracks))
+  (define ppz-parts (sxmml-pmd-ppz-parts tracks))
+  (define has-fm3ex? (pair? fm3ex-parts))
+  (define specs (append %pmd-parts
+                        (map (cut list <> 'fm3ex) fm3ex-parts)
+                        (map (cut list <> 'ppz8) ppz-parts)))
   (define prepared
     (map (^[spec t] (if t (sxmml-pmd-ir-prepare (slot-ref t 'ir) env (cadr spec)) '()))
          specs tracks))
+  (define protects
+    (map (^[spec ir]
+           (or (and has-fm3ex? (or (eq? (car spec) 'C) (eq? (cadr spec) 'fm3ex)))
+               (any (cut is-a? <> <sxmml-pmd-slot-mask>) ir)))
+         specs prepared))
   (define (output i spec track commands)
     (emit i (car spec) (cadr spec) track commands))
-  (define (task track ir)
+  (define (task track ir protect?)
     (and (pair? ir)
-         (cut sxmml-pmd-ir-optimize ir level (slot-ref track 'name))))
+         (cut sxmml-pmd-ir-optimize ir level (slot-ref track 'name) protect?)))
   (cond [(= level 9)
          (for-each output (iota (length tracks)) specs tracks
-                   (sxmml-run-compression-jobs (map task tracks prepared) jobs))]
+                   (sxmml-run-compression-jobs (map task tracks prepared protects) jobs))]
         [(and (>= level 3) (> jobs 1) (> (count pair? prepared) 1))
-         (let1 compressed (sxmml-ir-compress-repeats-batch
-                           (map sxmml-ir-optimize prepared)
-                           :jobs jobs :expand-small (> level 3))
+         (let* ([optimized
+                 (map (^[ir protect?]
+                        (if (pair? ir)
+                          (let1 target? (and protect? %pmd-non-voice-target?)
+                            (sxmml-ir-optimize ir :local-target? target? :state-target? target?))
+                          '()))
+                      prepared protects)]
+                [compressed
+                 (sxmml-ir-compress-repeats-batch optimized :jobs jobs :expand-small (> level 3))])
            (for-each output (iota (length tracks)) specs tracks compressed))]
         [else
-         (for-each (^[i spec t ir] (output i spec t (if t (sxmml-pmd-ir-optimize ir level) '())))
-                   (iota (length tracks)) specs tracks prepared)]))
+         (for-each (^[i spec t ir protect?]
+                     (output i spec t (if t (sxmml-pmd-ir-optimize ir level #f protect?) '())))
+                   (iota (length tracks)) specs tracks prepared protects)]))
 
-(define (sxmml-pmd-ir-optimize ir level :optional (track-name #f))
+(define (sxmml-pmd-ir-optimize ir level :optional (track-name #f) (protect-voice? #f))
   (define (warn count)
     (format (current-error-port)
             "warning: ~afull-width repeat search over ~a elements may take a long time. Press Ctrl-C to interrupt. If there is no response, press Ctrl-C again.\n"
             (if track-name (format #f "track ~a: " track-name) "") count))
-  (cond [(<= level 0) ir]
-        [(= level 9) (sxmml-ir-optimize-full-repeat ir warn)]
-        [(= level 1) (sxmml-ir-optimize-local ir)]
-        [(= level 2) (sxmml-ir-optimize ir)]
-        [(= level 3) (sxmml-ir-optimize-with-repeats ir)]
-        [else (sxmml-ir-optimize-with-repeat-expansion ir)]))
+  (let1 target? (and (or protect-voice? (any (cut is-a? <> <sxmml-pmd-slot-mask>) ir))
+                     %pmd-non-voice-target?)
+    (cond [(<= level 0) ir]
+          [(= level 9) (sxmml-ir-optimize-full-repeat ir warn %pmd-repeat-depth-max target? target?)]
+          [(= level 1) (sxmml-ir-optimize-local ir :target? target?)]
+          [(= level 2) (sxmml-ir-optimize ir :local-target? target? :state-target? target?)]
+          [(= level 3) (sxmml-ir-optimize-with-repeats ir :local-target? target? :state-target? target?)]
+          [else (sxmml-ir-optimize-with-repeat-expansion ir :local-target? target? :state-target? target?)])))
