@@ -3,7 +3,7 @@
 
 PMD 向けのソース生成（xref:pmd-source.adoc[`sxmml.backend.pmd-source`]）とバイナリ生成（xref:pmd-binary.adoc[`sxmml.backend.pmd-binary`]）で共有する、初期トラック登録、トラック選択、最適化選択、メタデータ・LFO・エンベロープ検査、FM 音色採番、PCM 音色番号解決を提供します。
 
-現在の登録環境を変更するのは `sxmml-pmd-setup!` だけです。その他の手続きは明示された出力環境や定義表を受け取り、入力を変更しません（FM 音色の採番状態 `<sxmml-pmd-fm-voices>` は出力 1 回ごとに生成して更新します）。
+現在の登録環境を変更するのは `sxmml-pmd-setup!` と `sxmml-pmd-slot-set!` です。その他の手続きは明示された出力環境や定義表を受け取り、入力を変更しません（FM 音色の採番状態 `<sxmml-pmd-fm-voices>` は出力 1 回ごとに生成して更新します）。
 
 実装は link:../../sxmml/backend/pmd.scm[pmd.scm] にあります。このモジュールは 23 手続きと 5 クラスを定義し、18 手続きと 5 クラスを公開します。`sxmml-ir-setting-key`・`sxmml-ir-state-key` のメソッドは手続き件数へ重複計上しません。呼び出せない規則表・定数（`%pmd-parts`・`%pmd-lfo-types`・`%pmd-lfo-ranges`・`%pmd-lfo-evolution-ranges`・`%pmd-hardware-osc-types`・`%pmd-hardware-osc-ranges`・`%pmd-hardware-lfo-types`・`%pmd-hardware-lfo-ranges`・`%pmd-envelope-types`・`%pmd-envelope-ranges`・`%pmd-repeat-depth-max`）は索引の掲載対象外です。
 

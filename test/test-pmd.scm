@@ -1299,6 +1299,9 @@
           (test* "FM3EX 最適化は逐次(jobs=1)と並列(jobs=2)で一致する (-O 3)"
                  (render-pmd "fm3ex-opt-j1" song :optimize 3 :jobs 1)
                  (render-pmd "fm3ex-opt-j2" song :optimize 3 :jobs 2))
+          (test* "FM3EX 最適化は逐次(jobs=1)と並列(jobs=2)で一致する (-O 4)"
+                 (render-pmd "fm3ex-opt4-j1" song :optimize 4 :jobs 1)
+                 (render-pmd "fm3ex-opt4-j2" song :optimize 4 :jobs 2))
           (test* "FM3EX 最適化は逐次(jobs=1)と並列(jobs=2)で一致する (-O 9)"
                  (render-pmd "fm3ex-opt9-j1" song :optimize 9 :jobs 1)
                  (render-pmd "fm3ex-opt9-j2" song :optimize 9 :jobs 2)))

@@ -82,7 +82,7 @@ IR 1 個のクラスに応じて対応する出力手続きを呼び、更新後
 リズムトラック `L` の出力手続きです。`L` 命令の有無を調べ、局所状態を作って `%pmd-rhythm-definition-track-output` と `%pmd-rhythm-deploy-track-output` を順に呼びます。
 
 [[ref-pmd-source-internal-pmd-rhythm-definition-track-output]]`(%pmd-rhythm-definition-track-output state has-loop? lis)`::
-リズム定義トラック `R0`（ループがある場合は `L` の後ろを `R1`）を出力します。`lis` が空なら何も出力しません。反復深さ（1～32）と重複 `L`（`<sxmml-mml-syntax-error>`）を検査し、`R1` は反復深さ 0・`loop-seen? #t` で開始します（非 FM トラックへのハードウェア LFO 混入は上流の `sxmml-pmd-ir-prepare` で拒否されます）。
+リズム定義トラック `R0`（ループがある場合は `L` の後ろを `R1`）を出力します。`lis` が空なら何も出力しません。反復深さ（1～32）と重複 `L`（`<sxmml-mml-syntax-error>`）を検査し、`R1` は反復深さ 0・`loop-seen? #t` で開始します（非 FM トラックへのハードウェア LFO・スロット選択 `<sxmml-pmd-slot-mask>` の混入は上流の `sxmml-pmd-ir-prepare` で拒否されます）。
 
 [[ref-pmd-source-internal-pmd-rhythm-deploy-track-output]]`(%pmd-rhythm-deploy-track-output track has-loop? lis length-output)`::
 リズム展開トラック `K` を出力します。`lis` が空なら何も出力しません。最頻音長があれば `length-output` で書き、`R0`（`has-loop?` が真なら続けて `` L R1``）を出力します。
