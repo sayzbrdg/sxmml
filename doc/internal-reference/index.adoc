@@ -3,7 +3,7 @@
 
 この索引は、sxmml を保守・改修する際に内部定義を名前から探すためのものです。動作環境は Gauche 0.9.15 です。内部の名前は MML 記述者向け API を示しません。公開機能の使い方は xref:../sxmml-reference-manual.adoc[MML 記述者向けリファレンス]、MML 文字列の記法は xref:../sxmml-mml-manual.adoc[MML コマンドマニュアル]を参照してください。
 
-モジュール直下の手続き 439 件、クラス 72 件、マクロ 16 件、合計 527 件を掲載します。 `sxmml.backend.pmd-binary` は公開名 4 件だけを掲載し、内部定義は xref:pmd-binary.adoc[本文]に概要だけを記します。`sxmml.scm` は各モジュールを継承し、独自の直下定義はありません。`sxmml.backend.pmd-binary` の `initialize`、`sxmml.form` の `report-additional-condition`、`sxmml.backend.pmd` の `sxmml-ir-setting-key`・`sxmml-ir-state-key` のメソッドは、手続き件数へ重複計上しません。局所関数と `sxlc` の直下定義は範囲外です。呼び出せない表（ハッシュ表やリスト）は対象外です。
+モジュール直下の手続き 441 件、クラス 72 件、マクロ 16 件、合計 529 件を掲載します。 `sxmml.backend.pmd-binary` は公開名 4 件だけを掲載し、内部定義は xref:pmd-binary.adoc[本文]に概要だけを記します。`sxmml.scm` は各モジュールを継承し、独自の直下定義はありません。`sxmml.backend.pmd-binary` の `initialize`、`sxmml.form` の `report-additional-condition`、`sxmml.backend.pmd` の `sxmml-ir-setting-key`・`sxmml-ir-state-key` のメソッドは、手続き件数へ重複計上しません。局所関数と `sxlc` の直下定義は範囲外です。呼び出せない表（ハッシュ表やリスト）は対象外です。
 
 識別子の命名と改名の判断は xref:naming-conventions.adoc[命名規約]を参照してください。
 
@@ -19,7 +19,7 @@
 |xref:compiler.adoc[`sxmml.compiler`] |文字列の解析と登録マクロ |8
 |xref:processor.adoc[`sxmml.processor`] |反復・エコー・ディレイ |11
 |xref:output.adoc[`sxmml.output`] |出力準備・整列化・part検索・音長統計 |4
-|xref:optimizer.adoc[`sxmml.optimizer`] |オブジェクト列の最適化 |71
+|xref:optimizer.adoc[`sxmml.optimizer`] |オブジェクト列の最適化 |73
 |xref:native.adoc[`sxmml.native`] |必須C拡張との接続 |3
 |xref:repeat-tree.adoc[`sxmml.repeat-tree`] |局所反復木による列の圧縮 |31
 |xref:voice.adoc[`sxmml.voice`] |音色定義 |15
@@ -258,6 +258,7 @@
 |`%repeat-settings` |`sxmml.optimizer` |手続き・非公開 |xref:optimizer.adoc#ref-optimizer-internal-repeat-settings[項目へ]
 |`%repeat-structure` |`sxmml.optimizer` |手続き・非公開 |xref:optimizer.adoc#ref-optimizer-internal-repeat-structure[項目へ]
 |`%repeat-tree\->ir` |`sxmml.optimizer` |手続き・非公開 |xref:optimizer.adoc#ref-optimizer-internal-repeat-tree-to-ir[項目へ]
+|`%rhythm-clobber-volume-change?` |`sxmml.optimizer` |手続き・非公開 |xref:optimizer.adoc#ref-optimizer-internal-rhythm-clobber-volume-change-p[項目へ]
 |`%rhythm-mask` |`sxmml.backend.mucom88-source` |手続き・非公開 |xref:mucom88-source.adoc#ref-mucom88-source-internal-rhythm-mask[項目へ]
 |`%rhythm-pan-tokens` |`sxmml.backend.mucom88-source` |手続き・非公開 |xref:mucom88-source.adoc#ref-mucom88-source-internal-rhythm-pan-tokens[項目へ]
 |`%rhythm-setting-effects\->ir` |`sxmml.optimizer` |手続き・非公開 |xref:optimizer.adoc#ref-optimizer-internal-rhythm-setting-effects-to-ir[項目へ]
@@ -278,7 +279,7 @@
 |`%single-setting-effect-fold` |`sxmml.optimizer` |手続き・非公開 |xref:optimizer.adoc#ref-optimizer-internal-single-setting-effect-fold[項目へ]
 |`%ssg-track-output` |`sxmml.backend.pmd-source` |手続き・非公開 |xref:pmd-source.adoc#ref-pmd-source-internal-ssg-track-output[項目へ]
 |`%state-effect-compose` |`sxmml.optimizer` |手続き・非公開 |xref:optimizer.adoc#ref-optimizer-internal-state-effect-compose[項目へ]
-|`%state-effect-relative?` |`sxmml.optimizer` |手続き・非公開 |xref:optimizer.adoc#ref-optimizer-internal-state-effect-relative-p[項目へ]
+|`%state-effect-kind` |`sxmml.optimizer` |手続き・非公開 |xref:optimizer.adoc#ref-optimizer-internal-state-effect-kind[項目へ]
 |`%state-effect-value` |`sxmml.optimizer` |手続き・非公開 |xref:optimizer.adoc#ref-optimizer-internal-state-effect-value[項目へ]
 |`%state-effect?` |`sxmml.optimizer` |手続き・非公開 |xref:optimizer.adoc#ref-optimizer-internal-state-effect-p[項目へ]
 |`%state-effects-apply` |`sxmml.optimizer` |手続き・非公開 |xref:optimizer.adoc#ref-optimizer-internal-state-effects-apply[項目へ]
@@ -288,6 +289,7 @@
 |`%state-object-key` |`sxmml.optimizer` |手続き・非公開 |xref:optimizer.adoc#ref-optimizer-internal-state-object-key[項目へ]
 |`%state-optimize-region` |`sxmml.optimizer` |手続き・非公開 |xref:optimizer.adoc#ref-optimizer-internal-state-optimize-region[項目へ]
 |`%state-optimize-repeat` |`sxmml.optimizer` |手続き・非公開 |xref:optimizer.adoc#ref-optimizer-internal-state-optimize-repeat[項目へ]
+|`%state-optimize-rhythm` |`sxmml.optimizer` |手続き・非公開 |xref:optimizer.adoc#ref-optimizer-internal-state-optimize-rhythm[項目へ]
 |`%state-region-effects` |`sxmml.optimizer` |手続き・非公開 |xref:optimizer.adoc#ref-optimizer-internal-state-region-effects[項目へ]
 |`%state-repeat-effects` |`sxmml.optimizer` |手続き・非公開 |xref:optimizer.adoc#ref-optimizer-internal-state-repeat-effects[項目へ]
 |`%state-resolve` |`sxmml.backend.mucom88` |手続き・非公開 |xref:mucom88.adoc#ref-mucom88-internal-state-resolve[項目へ]

@@ -117,7 +117,7 @@
                                      "\r\n"))))))
   ;; forms をこのプロセスで PMD 向けに変換し、成功すればリズムのパターン R0 の行を、
   ;; 失敗すればエラーのメッセージを返す
-  (define (pmd-r0-result name forms)
+  (define (pmd-r0-result name forms :optional (level 1))
     (let1 source (work-file #"pmd-~|name|.sxl")
       (with-output-to-file source (^[] (for-each write forms)))
       (parameterize ([sxmml-environment (make <sxmml-environment>)]
@@ -127,7 +127,7 @@
           (load source)
           ((slot-ref (sxmml-mode-get) 'backend)
            (make-sxmml-output-environment (sxmml-environment)
-             :output (path-swap-extension source "mml") :optimize 1 :source source))
+             :output (path-swap-extension source "mml") :optimize level :source source))
           (find #/^R0 / (string-split (file->string (path-swap-extension source "mml")
                                                     :encoding "shift_jis")
                                       "\r\n"))))))
@@ -639,6 +639,12 @@
         (test* "rhythm dump commands are output as \\bp to \\ip"
                "R0 \\br%12\\bp\\sp\\tp\\cp\\hp\\ip\\sr%12"
                (pmd-r0-result "rhythm-dump" '((rhythm L "@b8!b!{stchi}@s8"))))
+        ;; Pass 2 のリズム音量・パンの不要再指定削除と複数楽器命令の部分削減 (#150)
+        (test* "O2でリズム全体音量・楽器音量・パンの不要再指定削除と部分削減を行う"
+               "R0 \\V40\\vb10\\vs12\\rb\\ls\\br%12\\vs10\\rs\\b\\sr%12"
+               (pmd-r0-result "rhythm-pass2-prune"
+                              '((rhythm L "V40 vb10 vs12 pb1 ps2 @b8 V40 v{bs}10 p{bs}1 @bs8"))
+                              2))
         (for-each
          (^[case]
            (apply (^[name track class accepted rejected kind low high line]

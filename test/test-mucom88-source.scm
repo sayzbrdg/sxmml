@@ -338,7 +338,17 @@
                (mml A "H{osc5} M{vib hardware} o4c8 d8 e8 f8 H{osc5} M{vib hardware} o4c8 d8 e8 f8"))
              :optimize 3)
           (test* "-O 3で反復圧縮されたハードウェアLFO列が不動点維持で展開されず出力される" #t
-                 (has text "A C96 %12 [H5,3,2o4cdef]2\r\n"))))
+                 (has text "A C96 %12 [H5,3,2o4cdef]2\r\n")))
+
+        ;; Pass 2 のリズム音量・パンの不要再指定削除と複数楽器命令の部分削減 (#150)
+        (receive (text _)
+            (render (^[] (rhythm L "V50 vb20 @b8 V50 vb20 @b8")) :optimize 2)
+          (test* "MUCOM88のO2で不要なリズム音量再指定を削除する" #t
+                 (has text "G C96 %12 v50,20,0,0,0,0,0@1cc\r\n")))
+        (receive (text _)
+            (render (^[] (rhythm L "V50 vb20 vs25 pb1 ps2 @b8 V50 v{bs}20 p{bs}1 @bs8")) :optimize 2)
+          (test* "MUCOM88のO2で複数楽器パンの部分削減と音量更新を正しく出力する" #t
+                 (has text "G C96 %12 v50,20,25,0,0,0,0p16p33@1cv50,20,20,0,0,0,0p17@3c\r\n"))))
     (remove-directory* dir)))
 
 (test-end :exit-on-failure #t)
