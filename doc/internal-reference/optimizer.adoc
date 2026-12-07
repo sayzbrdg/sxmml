@@ -30,7 +30,7 @@ IR オブジェクト `obj` が相対変更コマンド（`<sxmml-mml-volume-cha
 [[ref-optimizer-sxmml-ir-state-key]]
 === `(sxmml-ir-state-key obj)`
 
-状態追跡（第 2 パス）における設定キーを返す 1 引数ジェネリック関数です。`<sxmml-mml-shared-setting>`（テンポ・ノイズ周波数など音源・全体共有設定）は既定で `#f` を返し、さらに `%state-object-key` 側で `<sxmml-mml-shared-setting>` 自体を明示的に除外するため、派生クラスであっても構造上第 2 パスの除去対象外となります。リズム系では `<sxmml-rhythm-pan>` に `'rhythm-pan`、`<sxmml-rhythm-volume>` および全体相対値 `:value` が `#f` の `<sxmml-rhythm-volume-change>` に `'rhythm-volume` を返します（`:value` が非 `#f` の `<sxmml-rhythm-volume-change>` には `#f` を返します）。
+状態追跡（第 2 パス）における設定キーを返す 1 引数ジェネリック関数です。`<sxmml-mml-shared-setting>`（テンポ・ノイズ周波数など音源・全体共有設定）は既定で `#f` を返し、さらに `%state-object-key` 側で `<sxmml-mml-shared-setting>` 自体を明示的に除外するため、派生クラスであっても構造上第 2 パスの除去対象外となります。リズム系では `<sxmml-rhythm-pan>` に `'rhythm-pan`、`<sxmml-rhythm-volume>` および全体相対値 `value` スロットが `#f` の `<sxmml-rhythm-volume-change>` に `'rhythm-volume` を返します（`value` スロットが非 `#f` の `<sxmml-rhythm-volume-change>` には `#f` を返します）。
 
 == 基本の最適化手続き
 

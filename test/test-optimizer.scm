@@ -940,6 +940,12 @@
            ((<sxmml-rhythm-pan> (bass . 1))
             (<sxmml-rhythm-pan> (bass . 1))
             (<sxmml-rhythm-pan> (bass . 2)))
+           ;; 入れ子反復: 8 + (1*2)*3 = 14 のため末尾 vb14 は削除、vb13 は残す
+           ((<sxmml-rhythm-volume> (bass . 8))
+            (<sxmml-rhythm-volume-change> (bass . 1)))
+           ((<sxmml-rhythm-volume> (bass . 8))
+            (<sxmml-rhythm-volume-change> (bass . 1))
+            (<sxmml-rhythm-volume> (bass . 13)))
            ;; 反復入口で bass=8 は共通・snare は 8/9 不一致 -> v{bs}8 から bass のみ削減
            ((<sxmml-rhythm-volume> (bass . 8) (snare . 8))
             (<sxmml-rhythm-volume> (snare . 8))
@@ -950,11 +956,14 @@
                (rhythm-summary (rhythm-settings (sxmml-ir-optimize (rhythm-ir "pb1 [@b8 : pb2 @b8]2 pb2 @b8"))))
                (rhythm-summary (rhythm-settings (sxmml-ir-optimize (rhythm-ir "pb1 [@b8 : pb2 @b8]2 pb1 @b8"))))
                (rhythm-summary (rhythm-settings (sxmml-ir-optimize (rhythm-ir "pb1 L pb1 @b8 pb2 @b8"))))
+               (rhythm-summary (rhythm-settings (sxmml-ir-optimize (rhythm-ir "vb8 [[)b1 @b8]2 @b8]3 vb14 @b8"))))
+               (rhythm-summary (rhythm-settings (sxmml-ir-optimize (rhythm-ir "vb8 [[)b1 @b8]2 @b8]3 vb13 @b8"))))
                (rhythm-summary (rhythm-settings (sxmml-ir-optimize (rhythm-ir "vb8 vs8 [v{bs}8 @bs8 vs9 @s8]2"))))))
 
   ;; 7. :value 非 #f の <sxmml-rhythm-volume-change> 通過時の状態破棄（clobber）
   (let ([emit (make <sxmml-rhythm-emit> :value #t :bass #t :snare #t :ticks 12)]
         [clobber (make <sxmml-rhythm-volume-change> :value 2 :bass 1)]
+        [b+1 (make <sxmml-rhythm-volume-change> :bass 1)]
         [v10b8 (make <sxmml-rhythm-volume> :value 10 :bass 8)]
         [v10b8s7 (make <sxmml-rhythm-volume> :value 10 :bass 8 :snare 7)]
         [s7 (make <sxmml-rhythm-volume> :snare 7)]
@@ -982,7 +991,16 @@
              (<sxmml-rhythm-volume> (value . 10) (bass . 8)))
            (rhythm-summary
             (rhythm-settings
-             (sxmml-ir-remove-redundant-settings (list v10b8 rs v10b8 emit clobber emit re2 v10b8 emit))))))
+             (sxmml-ir-remove-redundant-settings (list v10b8 rs v10b8 emit clobber emit re2 v10b8 emit)))))
+    (test* "反復: 未対応全体相対リズム音量の後に楽器別相対音量が続いても未知状態を維持し他楽器は追跡する"
+           '((<sxmml-rhythm-volume> (value . 10) (bass . 8) (snare . 7))
+             (<sxmml-rhythm-volume-change> (value . 2) (bass . 1))
+             (<sxmml-rhythm-volume-change> (bass . 1))
+             (<sxmml-rhythm-volume> (value . 10) (bass . 8)))
+           (rhythm-summary
+            (rhythm-settings
+             (sxmml-ir-remove-redundant-settings
+              (list v10b8s7 rs clobber emit b+1 emit re2 v10b8 s7 emit))))))
 
   ;; 8. 非破壊性・派生クラス追加スロットと未束縛保持・空オブジェクト保持・:target? 1 回評価
   (let* ([emit (make <sxmml-rhythm-emit> :value #t :bass #t :snare #t :ticks 12)]
@@ -1004,15 +1022,20 @@
          [v1 (make <sxmml-rhythm-volume> :bass 8 :snare 9)]
          [v2 (make <sxmml-rhythm-volume> :bass 8 :snare 7)]
          [v3 (make <sxmml-rhythm-volume> :bass 8 :snare 7)]
-         [calls 0]
-         [pred (^[obj] (inc! calls) (not (eq? obj v2)))]
+         [counts (list (cons v1 0) (cons v2 0) (cons v3 0))]
+         [other-calls 0]
+         [pred (^[obj]
+                 (cond [(assq obj counts) => (^p (inc! (cdr p)))]
+                       [else (inc! other-calls)])
+                 (not (eq? obj v2)))]
          [res (sxmml-ir-remove-redundant-settings (list v1 emit v2 emit v3 emit) :target? pred)])
     ;; v2 は target? 偽のため部分削減されず保持、状態は bass=8,snare=7 へ更新され v3 は削除される
-    ;; また target? は v1・v2・v3 に対して各最大 1 回しか呼ばれない
+    ;; また target? は v1・v2・v3 それぞれについて最大 1 回（実装上は各 1 回）しか呼ばれない
     (test* "Pass 2 :target? は 1 オブジェクトにつき最大 1 回評価し偽のオブジェクトは状態のみ追跡して保持する"
-           (list #t '((<sxmml-rhythm-volume> (bass . 8) (snare . 9))
-                      (<sxmml-rhythm-volume> (bass . 8) (snare . 7))))
-           (list (<= calls 3) (rhythm-summary (rhythm-settings res)))))
+           (list '(1 1 1) 0
+                 '((<sxmml-rhythm-volume> (bass . 8) (snare . 9))
+                   (<sxmml-rhythm-volume> (bass . 8) (snare . 7))))
+           (list (map cdr counts) other-calls (rhythm-summary (rhythm-settings res)))))
 
   ;; 9. Pass 3 (-O 3 / -O 9) の C 拡張比較との結合およびセル共有展開時の非破壊性
   (let* ([ir (rhythm-ir "vb8 vs9 @bs8 v{bs}8 @bs8 vs9 @bs8 vs8 @bs8 vs9 @bs8 vs8 @bs8")]
