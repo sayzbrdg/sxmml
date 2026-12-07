@@ -72,7 +72,7 @@ flowchart LR
 . `sxlc` は `-o`、登録環境の `default-output-path`、入力名とモード拡張子による既定値の順に出力先を決める（相対パスはカレントディレクトリ基準）。決定済みの出力先・最適化水準・並列数を `make-sxmml-output-environment` へ渡し、`output.scm` が全登録トラックの cons 木を平坦化し、`current-ticks` から `total-ticks`・`loop-ticks` を確定する。この段階では最適化しない。
 . 最終的な選択モードの `backend` 手続きが出力環境を受け取り、採用トラックの選択・最適化・生成物の出力を行う。
    - **PMD（`pmd-source`・`pmd-binary`）**: 共通の `sxmml-pmd-ir-optimize` が整数要求を解釈し、局所整理・不要再指定の除去・休符結合・反復圧縮（`-O 9` は 2 候補の全幅圧縮）を組み合わせる。反復圧縮の前処理・費用設定・IR 復元は Scheme、固定 IR 比較は CiSE、圧縮探索は Gauche 非依存の C コアが担当する。`pmd-source` は文字列ポートへ本文を生成して使用音色を集め CP932 で書き出し、`pmd-binary` はバイト列バッファを構築して書き出す。
-   - **FMP7（`fmp7`）**: `sxmml.backend.fmp7` が対応音源トラックをパート順に並べ、反復構造の検査・最適化（`-O 3` 以上で反復圧縮）と LFO 到達状態解析を行う。`sxmml.backend.fmp7-source` が文字列ポートへ書きながら定義番号を採番し、使用定義と本文を CP932・CRLF の `.mwi` として出力する。
+   - **FMP7（`fmp7`）**: `sxmml.backend.fmp7` が対応音源トラックをパート順に並べ、反復構造の検査・最適化（LFO 関連命令を Pass 1・Pass 2 対象外とするフィルタ付きで `-O 0`～`4`・`9` に対応）と LFO 到達状態解析を行う。`sxmml.backend.fmp7-source` が文字列ポートへ書きながら定義番号を採番し、使用定義と本文を CP932・CRLF の `.mwi` として出力する。
    - **MUCOM88（`mucom88`）**: `sxmml.backend.mucom88` が PMD 互換の 11 トラックを MUCOM88 パートへ対応付け、未最適化 IR から曲全体のハードウェア LFO 発振器速度を算出したうえで、ハードウェア LFO 除外フィルタ・入れ子上限 16 段で最適化（`-O 0`～`-O 4`・`-O 9`）と状態解決（FM `yTL`・移調・リズム 7 値音量・ソフト／ハードウェア LFO）を行う。`sxmml.backend.mucom88-source` が使用 FM 音色（1～32）を採番し、行折り返し付きで CP932・CRLF の `.muc` として出力する。
    - **NSD.Lib（`nsdlib`）**: `sxmml.backend.nsdlib` が非空トラックを音源別に割り当て、反復構造化と LFO 到達状態解析を行う（`-O` による最適化は行わない）。`sxmml.backend.nsdlib-source` が FDS 波形・エンベロープ・LFO を命令順で採番し、DPCM をノート番号順の割当表へまとめ、本文と定義を構築して UTF-8・LF の `.nsd` として出力する。
    - 各バックエンドとも一時ファイルへ書き出してから出力先へ原子的に置換し、実際の出力先と採用トラック名を持つ `<sxmml-output-result>` を返す。

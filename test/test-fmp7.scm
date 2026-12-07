@@ -52,7 +52,110 @@
   (test* "33段の既存反復を受理する" #t
          (pair? (sxmml-fmp7-ir-optimize (append (make-list 33 start) cd (make-list 33 end)) 3))))
 
-(define (lfo-settings phrase)
+(define (compile-ir phrase)
+  (parameterize ([sxmml-environment (make <sxmml-environment>)])
+    (define-track lead)
+    (mml lead phrase)
+    (let1 out (make-sxmml-output-environment (sxmml-environment) :output #f :optimize 0)
+      (slot-ref (hash-table-get (slot-ref out 'track) 'lead) 'ir))))
+
+(define (ir-summary ir)
+  (map (^[obj] (cons (class-of obj) (slot-ref obj 'value))) ir))
+
+(let* ([ir (compile-ir "v80 v*10 v*-5 p64 p128 D10 D20 q2 q4 K1 K*2 t120 T130 c8")]
+       [o1 (sxmml-fmp7-ir-optimize ir 1)])
+  (test* "O1は連続する非LFO設定を局所整理する"
+         (list (cons <sxmml-mml-volume> 85)
+               (cons <sxmml-mml-pan> 128)
+               (cons <sxmml-mml-detune> 20)
+               (cons <sxmml-mml-gate-time> 4)
+               (cons <sxmml-mml-transpose> 3)
+               (cons <sxmml-mml-tempo-absolute> 130)
+               (cons <sxmml-mml-note> 48))
+         (ir-summary o1)))
+
+(let* ([lfo-ir (compile-ir "M0 Mf M1 Mt c8")]
+       [lfo-o1 (sxmml-fmp7-ir-optimize lfo-ir 1)])
+  (test* "O1はLFO設定とスイッチの順序・個数を保つ"
+         (map class-of lfo-ir)
+         (map class-of lfo-o1)))
+
+(let* ([barrier-ir (compile-ir "v80 M0 v*10 c8")]
+       [barrier-o1 (sxmml-fmp7-ir-optimize barrier-ir 1)]
+       [after-ir (compile-ir "M0 v80 v*10 c8")]
+       [after-o1 (sxmml-fmp7-ir-optimize after-ir 1)])
+  (test* "O1はLFOを跨ぐ設定合成を行わずLFO後の連続設定は合成する"
+         (list (list (cons <sxmml-mml-volume> 80)
+                     (cons <sxmml-mml-lfo> '|0|)
+                     (cons <sxmml-mml-volume-change> 10)
+                     (cons <sxmml-mml-note> 48))
+               (list (cons <sxmml-mml-lfo> '|0|)
+                     (cons <sxmml-mml-volume> 90)
+                     (cons <sxmml-mml-note> 48)))
+         (list (ir-summary barrier-o1) (ir-summary after-o1))))
+
+(let* ([ir (compile-ir "v80 @0 p128 D4 q3 c8 v80 @0 p128 D4 q3 d8 r8 r8")]
+       [o2 (sxmml-fmp7-ir-optimize ir 2)])
+  (test* "O2は非LFOの冗長再指定除去と休符結合を行う"
+         (list (list (cons <sxmml-mml-volume> 80)
+                     (cons <sxmml-mml-voice> '|0|)
+                     (cons <sxmml-mml-pan> 128)
+                     (cons <sxmml-mml-detune> 4)
+                     (cons <sxmml-mml-gate-time> 3)
+                     (cons <sxmml-mml-note> 48)
+                     (cons <sxmml-mml-note> 50)
+                     (cons <sxmml-mml-rest> #f))
+               24)
+         (list (ir-summary o2) (slot-ref (last o2) 'ticks))))
+
+(let* ([lfo-ir (compile-ir "M0 c8 M0 d8 Mf e8 Mf f8")]
+       [lfo-o2 (sxmml-fmp7-ir-optimize lfo-ir 2)])
+  (test* "O2はLFO設定とスイッチを冗長除去しない"
+         (length lfo-ir)
+         (length lfo-o2)))
+
+(let* ([vol-ir (compile-ir "v80 v*10 c8 v90 d8 r8 r8")]
+       [vol-o2 (sxmml-fmp7-ir-optimize vol-ir 2)])
+  (test* "O2の音量整理・冗長除去・休符結合が意味を保つ" '(4 match)
+         (list (length vol-o2) (compare-ir-meaning vol-ir vol-o2))))
+
+(let* ([ir (compile-ir "[v80 @0 p128 c8]2")]
+       [o4 (sxmml-fmp7-ir-optimize ir 4)]
+       [o9 (sxmml-fmp7-ir-optimize ir 9 'lead)])
+  ;; O4 は基本整理→小反復展開→圧縮（4要素×2 は制御コスト4のため展開のまま8要素）
+  ;; O9 は展開→基本整理→圧縮も比較し、重複設定を除去した5要素を採用する
+  (test* "O9は展開後の基本整理も比較してO4より短い列を採用する"
+         (list 8 5
+               (list (cons <sxmml-mml-volume> 80)
+                     (cons <sxmml-mml-voice> '|0|)
+                     (cons <sxmml-mml-pan> 128)
+                     (cons <sxmml-mml-note> 48)
+                     (cons <sxmml-mml-note> 48)))
+         (list (length o4) (length o9) (ir-summary o9))))
+
+;; フィルタ無しだと Pass 1 で M0 M1 が畳まれ、Pass 2 で重複 M0 / Mf が除去される列で
+;; O3 / O4 / O9 のすべてで LFO 5 命令が保護されることを確認する
+(let* ([ir (compile-ir "[v80 @0 p128 M0 M1 c8 M0 d8 Mf e8 Mf f8]2")])
+  (for-each (^[level]
+              (let* ([opt (sxmml-fmp7-ir-optimize ir level 'lead)]
+                     [lfo-count (count (cut is-a? <> <sxmml-mml-lfo-command>) opt)])
+                (test* #"O~level で反復を含むLFO命令がフィルタにより保護される"
+                       5 lfo-count)))
+            '(3 4 9)))
+
+;; O9 の第 2 候補（展開→基本整理→圧縮）が選ばれるケースで、
+;; 重複非 LFO 設定（v80 @0 p128）のみ除去され、展開後の重複 M0（2 個）は保護される
+(let* ([ir (compile-ir "[v80 @0 p128 M0 c8 : d8]2")]
+       [o9 (sxmml-fmp7-ir-optimize ir 9 'lead)])
+  (test* "O9の展開後基本整理でも重複非LFOのみ除去しLFO 2個を保つ"
+         '(8 1 1 1 2)
+         (list (length o9)
+               (count (cut is-a? <> <sxmml-mml-volume>) o9)
+               (count (cut is-a? <> <sxmml-mml-voice>) o9)
+               (count (cut is-a? <> <sxmml-mml-pan>) o9)
+               (count (cut is-a? <> <sxmml-mml-lfo>) o9))))
+
+(define (lfo-settings phrase :optional (level 0))
   (define (settings nodes)
     (append-map (match-lambda
                   [('repeat _ front _ back _) (append (settings front) (settings back))]
@@ -60,14 +163,12 @@
                    (list (if switch (if (slot-ref switch 'value) 'on 'off) enabled))]
                   [_ '()])
                 nodes))
-  (parameterize ([sxmml-environment (make <sxmml-environment>)])
-    (define-track lead)
-    (mml lead phrase)
-    (let* ([out (make-sxmml-output-environment (sxmml-environment) :output #f :optimize 0)]
-           [ir (slot-ref (hash-table-get (slot-ref out 'track) 'lead) 'ir)])
-      (settings (sxmml-fmp7-lfo-output-prepare (sxmml-fmp7-ir-optimize ir 0))))))
+  (settings (sxmml-fmp7-lfo-output-prepare (sxmml-fmp7-ir-optimize (compile-ir phrase) level))))
 
-(for-each (^[phrase expected] (test* phrase expected (lfo-settings phrase)))
+(for-each (^[phrase expected]
+            (test* phrase expected (lfo-settings phrase 0))
+            (test* #"~phrase (O1)" expected (lfo-settings phrase 1))
+            (test* #"~phrase (O2)" expected (lfo-settings phrase 2)))
           '("Mf M0 c8 Mt" "Mf[c8 M0Mtd8]2" "M0Mt[c8 d8 M1]2" "M0Mf[c8 Mtd8]2"
             "Mf[M0 c8 Mt d8]2" "Mf L c8 M0Mt d8" "Mf[c8:M0d8Mt]2")
           (list '(#f) '(on) '(on #t) '(off) (test-error <sxmml-value-error>) '(on) '(#f)))

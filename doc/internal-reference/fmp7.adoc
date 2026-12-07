@@ -5,7 +5,7 @@ FMP7 向けのソース生成（xref:fmp7-source.adoc[`sxmml.backend.fmp7-source
 
 すべての手続きは明示された出力環境や IR 列を受け取り、現在の登録環境を参照せず、入力を変更しません。
 
-実装は link:../../sxmml/backend/fmp7.scm[fmp7.scm] にあります。このモジュールは 15 手続きを定義し、7 手続きを公開します。呼び出せない定数リスト（`%channels`・`%keep`）は索引の掲載対象外です。
+実装は link:../../sxmml/backend/fmp7.scm[fmp7.scm] にあります。このモジュールは 19 手続きを定義し、8 手続きを公開します。呼び出せない定数・リスト（`%fmp7-repeat-depth-max`・`%channels`・`%keep`）は索引の掲載対象外です。
 
 == パート割り当て
 
@@ -32,15 +32,30 @@ FMP7 向けのソース生成（xref:fmp7-source.adoc[`sxmml.backend.fmp7-source
 IR 列 `ir` に対して `%repeat-sequence` で反復構造と `L` の位置を検査し、`<sxmml-mml-lfo-command>` の省略チャンネルを `A` に正規化した平坦な IR 列を返します。逐次・並列の双方で共通の前処理として使います。`<sxmml-mml-lfo-command>` を含まない列は元の `ir` をそのまま返します。
 
 [[ref-fmp7-sxmml-fmp7-ir-optimize]]
-=== `(sxmml-fmp7-ir-optimize ir level)`
+=== `(sxmml-fmp7-ir-optimize ir level :optional (track-name #f))`
 
-`sxmml-fmp7-ir-prepare` で前処理した IR 列に対し、整数の最適化レベル `level` に応じた反復圧縮を適用して返します。
+`sxmml-fmp7-ir-prepare` で前処理した IR 列に対し、整数の最適化レベル `level` に応じた最適化を適用して返します。LFO 関連命令（`<sxmml-mml-lfo-command>`）は `%fmp7-optimize-target?` により局所整理（Pass 1）および状態追跡（Pass 2）の対象外とします。
 
-* `level < 3`: 反復圧縮を行わず、前処理済みの列をそのまま返します。
-* `level = 3`: `sxmml-ir-compress-repeats` を `:expand-small #f` で呼びます。
-* `level >= 4`（`9` を含む）: `sxmml-ir-compress-repeats` を `:expand-small #t` で呼び、短い既存反復を展開してから圧縮します。
+* `level <= 0`: 最適化を行わず、前処理済みの列をそのまま返します。
+* `level = 1`: `sxmml-ir-optimize-local` を `:target? %fmp7-optimize-target?` で呼びます。
+* `level = 2`: `sxmml-ir-optimize` を `:local-target?` / `:state-target?` 付きで呼びます。
+* `level = 3`: `sxmml-ir-optimize-with-repeats` を同フィルタ付きで呼びます。
+* `level = 9`: `sxmml-ir-optimize-full-repeat`（全幅探索による 2 候補比較、入れ子上限 32 段、同フィルタ付き）を呼びます。要素数が 3,072 を超える最初の区間について標準エラー出力へ警告を出します（`track-name` があればトラック名を添えます）。
+* その他の `level >= 4`: `sxmml-ir-optimize-with-repeat-expansion` を同フィルタ付きで呼び、短い既存反復を展開してから圧縮します。
 
-//
+[[ref-fmp7-sxmml-fmp7-for-each-track-ir]]
+=== `(sxmml-fmp7-for-each-track-ir emit tracks env)`
+
+`sxmml-fmp7-tracks-prepare` が返したトラック列 `tracks` の各 IR へ `sxmml-fmp7-ir-prepare` と最適化（並列経路の `sxmml-ir-optimize` を含む全経路へ `%fmp7-optimize-target?` を適用）を行い、`(emit track part kind ir)` を順に呼びます。`optimize` が `9`、または `3` 以上かつ `jobs > 1` で非空トラックが 2 本以上の場合は `sxmml-run-compression-jobs` で並列に反復圧縮し、いずれの経路でもエラーに `<sxmml-track-context>` を付加します。
+
+[[ref-fmp7-internal-fmp7-optimize-target-p]]`(%fmp7-optimize-target? obj)`::
+`obj` が `<sxmml-mml-lfo-command>` でないときに真を返す最適化対象フィルタです。FMP7 の LFO 定義命令に暗黙のスイッチ有効化があるため、LFO 関連命令を Pass 1・Pass 2 の対象から除外します。
+
+[[ref-fmp7-internal-with-track-context]]`(%with-track-context track thunk)`::
+`thunk` を実行し、`<sxmml-error>` 系の例外にまだ `<sxmml-track-context>` が付いていない場合、`track` の名前を合成して再送出します。
+
+[[ref-fmp7-internal-ir-optimize-prepared]]`(%ir-optimize-prepared normalized level track-name)`::
+`sxmml-fmp7-ir-prepare` 済みの IR 列 `normalized` へ `level` に応じた最適化（`%fmp7-optimize-target?` 付き）を適用して返します。`sxmml-fmp7-ir-optimize` と `sxmml-fmp7-for-each-track-ir` で共有します。
 
 [[ref-fmp7-internal-repeat-sequence]]`(%repeat-sequence ir)`::
 平坦な IR 列 `ir` の有限反復と `L` の位置を検査し、各反復を `(repeat start front escape back end)` のノードに組んだ木を返します。`escape` は脱出命令または `#f` です。

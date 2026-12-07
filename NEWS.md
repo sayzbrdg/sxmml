@@ -2,6 +2,8 @@
 
 ## 未リリース
 
+- FMP7 バックエンドで最適化器フィルタ（`:local-target?` / `:state-target?`）を用いて、LFO 関連命令（`M`・`Mt`・`Mf`）を対象外としたうえで `-O 1`（局所整理）・`-O 2`（冗長設定除去・休符結合）および `-O 9`（全幅探索による 2 候補比較・`-j` 並列対応）に対応した（#237）。
+
 - Emacs 用の `sxmml-mode` で、sxmml のマクロ・手続き・キーワード引数に対する構文強調（font-lock）の拡張、`scheme-indent-function` によるインデント設定、および ElDoc 対応（ミニバッファでの書式・要約表示と `*eldoc*` バッファでの詳細表示）を追加した。
 
 - 生成元が存在しない `<sxmml-mml-nop>` クラスを廃止・削除し、コア層（`sxmml.mml`・`sxmml.voice`・`sxmml.optimizer`）および NSD.Lib バックエンド（`sxmml.backend.nsdlib-source`）の未使用内部定義・冗長条件・到達不能分岐を整理した（#236）。

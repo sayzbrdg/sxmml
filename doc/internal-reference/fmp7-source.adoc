@@ -18,7 +18,7 @@ FMP7 向けの MML ソース（`.mwi`）を生成するバックエンドです�
 
 `sxmml-fmp7-tracks-prepare` で採用トラックとパート名を決定し、トラック本文を文字列ポートへ生成しながら使用した音色・エンベロープへ初出順に 0～255 の番号を割り当てます。番号枠は FM（`opn`・`opm` 共有）、`pcm`、`envelope` の 3 つで、それぞれ 256 件を超えると `<sxmml-value-error>`（`too many <bank> definitions (max 256)`）になります。
 
-`optimize` が `3` 以上、`jobs` が `1` より大きく、非空トラックが 2 本以上のときは、各トラックへ `sxmml-fmp7-ir-prepare` を適用してから `sxmml-ir-compress-repeats-batch` で並列に反復圧縮します。それ以外は逐次で `sxmml-fmp7-ir-optimize` を呼びます。
+各トラックの IR の前処理・最適化・並列反復圧縮は `sxmml-fmp7-for-each-track-ir` に委譲し、返された最適化済み IR をパート順に `%track-output` へ渡します。
 
 一時ファイルには次の順で出力します。
 
