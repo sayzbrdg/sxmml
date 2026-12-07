@@ -59,8 +59,10 @@
 (define (%single-setting-effect-fold proc state obj position key relative?)
   (values #t (proc key relative? (slot-ref obj 'value) obj position state)))
 
+(define %rhythm-slots '(value bass snare tom cymbal hihat rimshot))
+
 (define (%rhythm-setting-effects-fold proc state obj position key relative?)
-  (let loop ([slots '(value bass snare tom cymbal hihat rimshot)] [state state])
+  (let loop ([slots %rhythm-slots] [state state])
     (cond [(null? slots) (values #t state)]
           [else
            (let1 value (slot-ref obj (car slots))
@@ -101,6 +103,10 @@
 ;; Pass 2（単一トラック状態追跡）のキー。共有設定は構造上対象外とする。
 (define-method sxmml-ir-state-key ((obj <object>)) #f)
 (define-method sxmml-ir-state-key ((obj <sxmml-mml-shared-setting>)) #f)
+(define-method sxmml-ir-state-key ((obj <sxmml-rhythm-pan>)) 'rhythm-pan)
+(define-method sxmml-ir-state-key ((obj <sxmml-rhythm-volume>)) 'rhythm-volume)
+(define-method sxmml-ir-state-key ((obj <sxmml-rhythm-volume-change>))
+  (and (not (slot-ref obj 'value)) 'rhythm-volume))
 (define-method sxmml-ir-state-key ((obj <sxmml-mml-volume>)) 'volume)
 (define-method sxmml-ir-state-key ((obj <sxmml-mml-volume-change>)) 'volume)
 (define-method sxmml-ir-state-key ((obj <sxmml-mml-lfo>))
@@ -154,7 +160,7 @@
 
 (define (%rhythm-setting-effects->ir effects)
   (let* ([origin (%setting-effect-origin (car effects))]
-         [result (%ir-copy-except origin '(value bass snare tom cymbal hihat rimshot))]
+         [result (%ir-copy-except origin %rhythm-slots)]
          [remaining
           (let loop ([rest effects])
             (cond [(and (pair? rest)
@@ -163,7 +169,7 @@
                    (loop (cdr rest))]
                   [else rest]))])
     (for-each (^[slot] (unless (slot-bound? result slot) (slot-set! result slot #f)))
-              '(value bass snare tom cymbal hihat rimshot))
+              %rhythm-slots)
     (values result remaining)))
 
 (define (%setting-effects->ir table tail)
@@ -195,15 +201,19 @@
 
 ;;
 ;; 第2パス
+;; kind は 'set（絶対設定）、'relative（相対加算）、'unknown（状態破棄）のいずれか。
 (define-record-type <state-effect>
-  (%make-state-effect relative value)
+  (%make-state-effect kind value)
   %state-effect?
-  (relative %state-effect-relative?)
+  (kind %state-effect-kind)
   (value %state-effect-value))
 
 (define (%state-object-key obj)
   (and (not (is-a? obj <sxmml-mml-shared-setting>))
        (sxmml-ir-state-key obj)))
+
+(define (%rhythm-clobber-volume-change? obj)
+  (and (is-a? obj <sxmml-rhythm-volume-change>) (slot-ref obj 'value)))
 
 (define (%state-set state key value)
   (acons key value (alist-delete key state equal?)))
@@ -211,10 +221,13 @@
 (define (%state-effect-compose effects key effect)
   (let1 previous (assoc key effects)
     (%state-set effects key
-                (if (and (%state-effect-relative? effect) previous)
-                  (%make-state-effect (%state-effect-relative? (cdr previous))
-                                      (+ (%state-effect-value (cdr previous))
-                                         (%state-effect-value effect)))
+                (if (and (eq? (%state-effect-kind effect) 'relative) previous)
+                  (let1 prev (cdr previous)
+                    (if (eq? (%state-effect-kind prev) 'unknown)
+                      prev
+                      (%make-state-effect (%state-effect-kind prev)
+                                          (+ (%state-effect-value prev)
+                                             (%state-effect-value effect)))))
                   effect))))
 
 (define (%state-effects-compose earlier later)
@@ -226,19 +239,21 @@
     ()
     (map (^[entry]
            (cons (car entry)
-                 (if (%state-effect-relative? (cdr entry))
-                   (%make-state-effect #t (* count (%state-effect-value (cdr entry))))
+                 (if (eq? (%state-effect-kind (cdr entry)) 'relative)
+                   (%make-state-effect 'relative (* count (%state-effect-value (cdr entry))))
                    (cdr entry))))
          effects)))
 
 (define (%state-effects-apply state effects)
   (fold (^[entry result]
           (let ([key (car entry)] [effect (cdr entry)])
-            (if (%state-effect-relative? effect)
-              (if-let1 known (assoc key result)
-                (%state-set result key (+ (cdr known) (%state-effect-value effect)))
-                result)
-              (%state-set result key (%state-effect-value effect)))))
+            (case (%state-effect-kind effect)
+              [(unknown) (alist-delete key result equal?)]
+              [(relative)
+               (if-let1 known (assoc key result)
+                 (%state-set result key (+ (cdr known) (%state-effect-value effect)))
+                 result)]
+              [else (%state-set result key (%state-effect-value effect))])))
         state effects))
 
 (define (%state-join left right)
@@ -251,11 +266,25 @@
   (fold (^[item effects]
           (cond [(%repeat-block? item)
                  (%state-effects-compose effects (%state-repeat-effects item cache))]
+                [(%rhythm-clobber-volume-change? item)
+                 (fold (^[slot acc]
+                         (if (slot-ref item slot)
+                           (%state-effect-compose acc (cons 'rhythm-volume slot)
+                                                  (%make-state-effect 'unknown #f))
+                           acc))
+                       effects %rhythm-slots)]
                 [(%state-object-key item)
                  => (^[key]
-                      (%state-effect-compose effects key
-                                             (%make-state-effect (sxmml-ir-relative-setting? item)
-                                                                 (slot-ref item 'value))))]
+                      (let1 kind (if (sxmml-ir-relative-setting? item) 'relative 'set)
+                        (if (%rhythm-setting? item)
+                          (fold (^[slot acc]
+                                  (if-let1 val (slot-ref item slot)
+                                    (%state-effect-compose acc (cons key slot)
+                                                           (%make-state-effect kind val))
+                                    acc))
+                                effects %rhythm-slots)
+                          (%state-effect-compose effects key
+                                                 (%make-state-effect kind (slot-ref item 'value))))))]
                 [else effects]))
         () items))
 
@@ -273,6 +302,33 @@
                          front))])
         (hash-table-set! cache block effects)
         effects)))
+
+(define (%state-optimize-rhythm obj key state target?)
+  (if (sxmml-ir-relative-setting? obj)
+    (values (fold (^[slot st]
+                    (if-let1 val (slot-ref obj slot)
+                      (let* ([k (cons key slot)] [known (assoc k st)])
+                        (if known (%state-set st k (+ (cdr known) val)) st))
+                      st))
+                  state %rhythm-slots)
+            obj)
+    (let ([optimizable? (or (not target?) (target? obj))])
+      (let loop ([slots %rhythm-slots] [st state] [kept '()] [removed? #f])
+        (if (null? slots)
+          (cond [(not removed?) (values st obj)]
+                [(null? kept) (values st #f)]
+                [else
+                 (let1 pruned (%ir-copy-except obj %rhythm-slots)
+                   (for-each (^[s] (slot-set! pruned s #f)) %rhythm-slots)
+                   (for-each (^[kv] (slot-set! pruned (car kv) (cdr kv))) kept)
+                   (values st pruned))])
+          (let* ([slot (car slots)] [val (slot-ref obj slot)])
+            (if (not val)
+              (loop (cdr slots) st kept removed?)
+              (let* ([k (cons key slot)] [known (assoc k st)])
+                (if (and optimizable? known (equal? (cdr known) val))
+                  (loop (cdr slots) st kept #t)
+                  (loop (cdr slots) (%state-set st k val) (cons (cons slot val) kept) removed?))))))))))
 
 (define (%state-optimize-repeat block state cache target?)
   (let* ([front (%repeat-block-front block)] [back (%repeat-block-back block)]
@@ -303,19 +359,31 @@
            (let1 entry (%state-join state (%state-effects-apply state (%state-region-effects (cdr rest) cache)))
              (receive (tail outgoing) (%state-optimize-region (cdr rest) entry cache target?)
                (values (reverse! result (cons (car rest) tail)) outgoing)))]
+          [(%rhythm-clobber-volume-change? (car rest))
+           (let* ([obj (car rest)]
+                  [next (fold (^[slot st]
+                                (if (slot-ref obj slot)
+                                  (alist-delete (cons 'rhythm-volume slot) st equal?)
+                                  st))
+                              state %rhythm-slots)])
+             (loop (cdr rest) next (cons obj result)))]
           [else
-           (let* ([obj (car rest)] [key (%state-object-key obj)]
-                  [known (and key (assoc key state))])
+           (let* ([obj (car rest)] [key (%state-object-key obj)])
              (cond [(not key) (loop (cdr rest) state (cons obj result))]
-                   [(sxmml-ir-relative-setting? obj)
-                    (loop (cdr rest)
-                          (if known (%state-set state key (+ (cdr known) (slot-ref obj 'value))) state)
-                          (cons obj result))]
-                   [(and (or (not target?) (target? obj))
-                         known (equal? (cdr known) (slot-ref obj 'value)))
-                    (loop (cdr rest) state result)]
+                   [(%rhythm-setting? obj)
+                    (receive (next kept) (%state-optimize-rhythm obj key state target?)
+                      (loop (cdr rest) next (if kept (cons kept result) result)))]
                    [else
-                    (loop (cdr rest) (%state-set state key (slot-ref obj 'value)) (cons obj result))]))])))
+                    (let1 known (assoc key state)
+                      (cond [(sxmml-ir-relative-setting? obj)
+                             (loop (cdr rest)
+                                   (if known (%state-set state key (+ (cdr known) (slot-ref obj 'value))) state)
+                                   (cons obj result))]
+                            [(and (or (not target?) (target? obj))
+                                  known (equal? (cdr known) (slot-ref obj 'value)))
+                             (loop (cdr rest) state result)]
+                            [else
+                             (loop (cdr rest) (%state-set state key (slot-ref obj 'value)) (cons obj result))]))]))])))
 
 (define (sxmml-ir-merge-rests ir)
   (reverse!

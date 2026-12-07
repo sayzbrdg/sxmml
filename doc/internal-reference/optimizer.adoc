@@ -13,7 +13,7 @@
 
 既知の IR の派生クラスには 1 引数ジェネリック関数（`sxmml-ir-setting-key`・`sxmml-ir-relative-setting?`・`sxmml-ir-state-key`）を通じて親クラスの最適化規則が適用されます。親の規則を適用できない独自の意味を持つ IR は、抽象基底クラス（`<sxmml-mml-track-setting>` や `<sxmml-mml-shared-setting>` 等）から定義してください。
 
-実装は link:../../sxmml/optimizer.scm[optimizer.scm] にあります。このモジュールは68手続きと3 record 型を定義し、13手続きを公開します。
+実装は link:../../sxmml/optimizer.scm[optimizer.scm] にあります。このモジュールは70手続きと3 record 型を定義し、13手続きを公開します。呼び出せない定数リスト（`%rhythm-slots`）は索引の掲載対象外です。
 
 == 最適化属性のジェネリック関数
 
@@ -30,7 +30,7 @@ IR オブジェクト `obj` が相対変更コマンド（`<sxmml-mml-volume-cha
 [[ref-optimizer-sxmml-ir-state-key]]
 === `(sxmml-ir-state-key obj)`
 
-状態追跡（第 2 パス）における設定キーを返す 1 引数ジェネリック関数です。`<sxmml-mml-shared-setting>`（テンポ・ノイズ周波数など音源・全体共有設定）は既定で `#f` を返し、さらに `%state-object-key` 側で `<sxmml-mml-shared-setting>` 自体を明示的に除外するため、派生クラスであっても構造上第 2 パスの除去対象外となります。
+状態追跡（第 2 パス）における設定キーを返す 1 引数ジェネリック関数です。`<sxmml-mml-shared-setting>`（テンポ・ノイズ周波数など音源・全体共有設定）は既定で `#f` を返し、さらに `%state-object-key` 側で `<sxmml-mml-shared-setting>` 自体を明示的に除外するため、派生クラスであっても構造上第 2 パスの除去対象外となります。リズム系では `<sxmml-rhythm-pan>` に `'rhythm-pan`、`<sxmml-rhythm-volume>` および全体相対値 `:value` が `#f` の `<sxmml-rhythm-volume-change>` に `'rhythm-volume` を返します（`:value` が非 `#f` の `<sxmml-rhythm-volume-change>` には `#f` を返します）。
 
 == 基本の最適化手続き
 
@@ -44,7 +44,7 @@ IR オブジェクト `obj` が相対変更コマンド（`<sxmml-mml-volume-cha
 [[ref-optimizer-sxmml-ir-remove-redundant-settings]]
 === `(sxmml-ir-remove-redundant-settings ir :key (target? #f))` — 状態追跡
 
-反復を考慮して設定の状態を追跡し、既に有効な値を再指定する命令を取り除きます。開始時の値が不明な設定には、初期値を仮定しません。
+反復を考慮して設定の状態を追跡し、既に有効な値を再指定する命令を取り除きます。開始時の値が不明な設定には、初期値を仮定しません。リズム音量（全体音量 `value` と各楽器 `bass`～`rimshot` は独立に追跡）およびリズムパンでは、全スロットが既知値と一致する命令を削除し、一部スロットのみ一致する複数楽器命令は不要なスロットを `#f` にした新しいオブジェクトへ部分削減します。相対リズム音量は通常の相対音量と同じくクランプなしの線形加算モデルで追跡し、相対指定命令自体は保持します。単独呼び出し時、全スロット `#f` の空リズム設定は保持します。
 
 `target?` に 1 引数述語を渡すと、状態遷移自体は通常どおり追跡しつつ、`(target? obj)` が真の命令だけを冗長除去の対象とします。`#f` または手続き以外の値は `<sxmml-value-error>` です。
 
@@ -181,15 +181,18 @@ IR オブジェクト `obj` が相対変更コマンド（`<sxmml-mml-volume-cha
 [[ref-optimizer-class-state-effect]]
 === `<state-effect>`
 
-設定を上書きする値、または相対変化の差分を保持する record 型です。効果表に項目がなければ変化はありません。相対変化を追跡する設定は通常音量です。
+設定を上書きする値（`kind` が `'set`）、相対変化の差分（`'relative`）、または状態破棄（`'unknown`）を保持する record 型です。効果表に項目がなければ変化はありません。相対変化を追跡する設定は通常音量と楽器別リズム音量です。
 
-* [[ref-optimizer-internal-make-state-effect]]`(%make-state-effect relative value)`
+* [[ref-optimizer-internal-make-state-effect]]`(%make-state-effect kind value)`
 * [[ref-optimizer-internal-state-effect-p]]`(%state-effect? obj)`
-* [[ref-optimizer-internal-state-effect-relative-p]]`(%state-effect-relative? effect)`
+* [[ref-optimizer-internal-state-effect-kind]]`(%state-effect-kind effect)`
 * [[ref-optimizer-internal-state-effect-value]]`(%state-effect-value effect)`
 
 [[ref-optimizer-internal-state-object-key]]`(%state-object-key obj)`::
 `<sxmml-mml-shared-setting>` を明示的に除外したうえで、`sxmml-ir-state-key` から追跡する設定の鍵を求めます。追跡対象外の命令には `#f` を返します。
+
+[[ref-optimizer-internal-rhythm-clobber-volume-change-p]]`(%rhythm-clobber-volume-change? obj)`::
+`obj` が全体相対音量（`value` スロットが非 `#f`）を持つ `<sxmml-rhythm-volume-change>` かを判定します。該当する命令は第 2 パスで保持しつつ、非 `#f` スロットに対応するリズム音量の既知状態を破棄（`'unknown`）します。
 
 [[ref-optimizer-internal-state-set]]`(%state-set state key value)`::
 連想リストの鍵を置き換えます。
@@ -197,36 +200,39 @@ IR オブジェクト `obj` が相対変更コマンド（`<sxmml-mml-volume-cha
 
 [[ref-optimizer-internal-state-effect-compose]]`(%state-effect-compose effects key effect)`::
 先行する効果表へ後続の一効果を合成します。
-更新後の表を返します。後続が絶対指定なら上書きし、相対指定で先行効果があれば値を加算して先行効果が相対指定かどうかを引き継ぎます。元の表は変更しません。
+更新後の表を返します。後続が `'set` または `'unknown` なら上書きします。後続が `'relative` で先行効果がある場合、先行が `'unknown` なら `'unknown` を保ち、それ以外は値を加算して先行の `kind` を引き継ぎます。元の表は変更しません。
 
 [[ref-optimizer-internal-state-effects-compose]]`(%state-effects-compose earlier later)`::
 先行する効果表 `earlier` に、後続の各効果を適用します。効果ごとの合成には `%state-effect-compose` を使います。
 
 [[ref-optimizer-internal-state-effects-power]]`(%state-effects-power effects count)`::
 非負整数 `count` 回の効果を求めます。
-0回なら効果は空です。1回以上なら絶対指定は同じ値を使い、相対変化には回数を掛けます。
+0回なら効果は空です。1回以上なら `'set` と `'unknown` はそのまま保ち、`'relative` には回数を掛けます。
 
 [[ref-optimizer-internal-state-effects-apply]]`(%state-effects-apply state effects)`::
 入口状態に効果を適用します。
-出口状態の連想リストを返します。相対変化の入口値が不明なら、出口でも不明とします。元の表は変更しません。
+出口状態の連想リストを返します。`'unknown` は対象鍵を状態から削除し、`'relative` で入口値が不明なら出口でも不明とします。元の表は変更しません。
 
 [[ref-optimizer-internal-state-join]]`(%state-join left right)`::
 経路ごとの状態を合流し、両側で同じ値が分かっている鍵だけを残します。入力表は変更しません。
 
 [[ref-optimizer-internal-state-region-effects]]`(%state-region-effects items cache)`::
 領域の各命令・反復の効果を実行順に合成します。
-通常命令には一効果を合成し、反復には本文全体を要約した効果を合成します。入れ子の反復は要約を再利用し、作業用の `cache` を更新する場合があります。
+通常命令には一効果を、リズム設定には非 `#f` スロットごとの `(鍵 . スロット)` の効果を、未対応の全体相対リズム音量には非 `#f` スロットごとの `'unknown` 効果を合成し、反復には本文全体を要約した効果を合成します。入れ子の反復は要約を再利用し、作業用の `cache` を更新する場合があります。
 
 [[ref-optimizer-internal-state-repeat-effects]]`(%state-repeat-effects block cache)`::
 反復全体の効果を求めます。
 脱出のある反復では、最終回に脱出位置までを実行した効果を返します。結果の効果表は元のブロックを鍵に `cache` へ保存します。反復回数は正の正確な整数を前提とします。
+
+[[ref-optimizer-internal-state-optimize-rhythm]]`(%state-optimize-rhythm obj key state target?)`::
+リズム設定命令 `obj` に対してスロット別の状態更新と冗長削減を行い、更新後の状態と残す IR（全スロット削除時は `#f`）の二値を返します。相対指定（`sxmml-ir-relative-setting?` が真）は既知スロットを更新して `obj` を保持します。絶対指定では `target?` を 1 回だけ評価し、許容時に既知値と一致するスロットを不要と判定します。一部スロットのみ不要な場合は `%ir-copy-except` で派生クラスと追加・未束縛スロットを保った新オブジェクトを生成し、不要スロットがない場合および空オブジェクトは `obj` をそのまま返します。
 
 [[ref-optimizer-internal-state-optimize-repeat]]`(%state-optimize-repeat block state cache target?)`::
 全周回で共通する入口状態を使って本文を最適化します。
 最適化したブロックと、出口状態を二値で返します。出口状態は、反復に入るときの状態に、反復全体の効果を適用して求めます。回数1の反復では脱出後の列を保持しますが、その効果は出口状態に加えません。
 
 [[ref-optimizer-internal-state-optimize-region]]`(%state-optimize-region items state cache target?)`::
-領域の状態を追跡し、再指定を取り除いた要素列と出口状態を二値で返します。反復や `L` で経路ごとの状態を合流し、`target?` が `#f` または `(target? obj)` が真の命令について、有効な値と同じ絶対指定を取り除きます。
+領域の状態を追跡し、再指定を取り除いた要素列と出口状態を二値で返します。反復や `L` で経路ごとの状態を合流し、未対応の全体相対リズム音量では対象スロットの既知状態を破棄します。リズム設定は `%state-optimize-rhythm` へ委譲し、その他の設定は `target?` が `#f` または `(target? obj)` が真のときに有効な値と同じ絶対指定を取り除きます。
 
 == 反復圧縮の内部処理
 

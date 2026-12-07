@@ -509,6 +509,12 @@
           (test* #"pmd-binary の命令列: ~(car case)"
                  (list-ref case 4)
                  (section-hex (make-binary-data (cadr case) 'pmd-binary (caddr case) #f) (cadddr case))))
+        ;; Pass 2 によるリズム音量・パンの不要再指定削除と複数楽器命令の部分削減 (#150)
+        (test* "pmd-binary の O2 でリズム音量・パンの不要再指定削除と部分削減がバイト列とオフセットに反映される"
+               (hex-bytes (make-binary-data "rhythm-pass2-expected" 'pmd-binary
+                                            '((rhythm L "V40 vb10 vs12 pb1 ps2 @b8 vs10 ps1 @bs8")) #f))
+               (hex-bytes (make-binary-data "rhythm-pass2-actual" 'pmd-binary
+                                            '((rhythm L "V40 vb10 vs12 pb1 ps2 @b8 V40 v{bs}10 p{bs}1 @bs8")) :full)))
         ;; ヘッダ、空のトラック、R トラックの末尾、音色表、メタ情報の配置を、ファイル全体で固定する。
         (let* ([forms '((define-opn-voice 0 (2 5)
                           (31 1 2 3 4 5 1 6 7) (30 8 9 10 11 12 2 13 1)

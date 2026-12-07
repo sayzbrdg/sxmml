@@ -841,4 +841,209 @@
               (filter (cut is-a? <> <sxmml-mml-hardware-lfo>)
                       (sxmml-ir-optimize (list h1 h2 n h2 n))))))
 
+;; リズム音量・パンの Pass 2 状態追跡と複数楽器命令の部分削減 (#150)
+(define-class <test-rhythm-volume-extra> (<sxmml-rhythm-volume>)
+  ([marker :init-keyword :marker] [extra]))
+
+(let ()
+  (define (rhythm-ir text)
+    (parameterize ([sxmml-environment (make <sxmml-environment>)])
+      (define-track L)
+      (rhythm L text)
+      (sxmml-ir-flatten (slot-ref (sxmml-track-get 'L) 'compiled-data))))
+  (define (rhythm-summary ir)
+    (map (^[obj]
+           (cons (class-name (class-of obj))
+                 (filter-map (^[slot]
+                               (and (slot-exists? obj slot) (slot-bound? obj slot)
+                                    (let1 val (slot-ref obj slot)
+                                      (and val (cons slot val)))))
+                             '(value bass snare tom cymbal hihat rimshot))))
+         ir))
+  (define (rhythm-settings ir)
+    (filter (^[obj] (and (is-a? obj <sxmml-rhythm>) (is-a? obj <sxmml-mml-setting>))) ir))
+
+  ;; 1. sxmml-ir-state-key の戻り値
+  (test* "リズム設定の sxmml-ir-state-key"
+         '(rhythm-volume rhythm-pan rhythm-volume #f)
+         (list (sxmml-ir-state-key (make <sxmml-rhythm-volume> :bass 8))
+               (sxmml-ir-state-key (make <sxmml-rhythm-pan> :bass 2))
+               (sxmml-ir-state-key (make <sxmml-rhythm-volume-change> :bass 1))
+               (sxmml-ir-state-key (make <sxmml-rhythm-volume-change> :value 1 :bass 1))))
+
+  ;; 2. 全体音量と楽器別音量の独立追跡、および Pass 1 統合後の部分削減
+  (test* "全体音量 V の不要な再指定を削除する"
+         '((<sxmml-rhythm-volume> (value . 10)))
+         (rhythm-summary (rhythm-settings (sxmml-ir-optimize (rhythm-ir "V10 @b8 V10 @b8")))))
+  (test* "全体音量と楽器別音量は互いに干渉しない"
+         '((<sxmml-rhythm-volume> (value . 10))
+           (<sxmml-rhythm-volume> (bass . 10)))
+         (rhythm-summary (rhythm-settings (sxmml-ir-optimize (rhythm-ir "V10 @b8 vb10 @b8")))))
+  (test* "Pass 1で統合された V と vb の共存オブジェクトから V のみ部分削減する"
+         '((<sxmml-rhythm-volume> (value . 10))
+           (<sxmml-rhythm-volume> (bass . 8)))
+         (rhythm-summary (rhythm-settings (sxmml-ir-optimize (rhythm-ir "V10 @b8 V10 vb8 @b8")))))
+
+  ;; 3. 楽器別音量・相対音量・パンの不要再指定削除と相対変化量 0 の保持
+  (test* "楽器別音量・相対加算後・パンの不要再指定を削除する"
+         '(((<sxmml-rhythm-volume> (bass . 8)))
+           ((<sxmml-rhythm-pan> (bass . 2)))
+           ((<sxmml-rhythm-volume> (bass . 8))
+            (<sxmml-rhythm-volume-change> (bass . 2))))
+         (list (rhythm-summary (rhythm-settings (sxmml-ir-optimize (rhythm-ir "vb8 @b8 vb8 @b8"))))
+               (rhythm-summary (rhythm-settings (sxmml-ir-optimize (rhythm-ir "pb2 @b8 pb2 @b8"))))
+               (rhythm-summary (rhythm-settings (sxmml-ir-optimize (rhythm-ir "vb8 @b8 )b2 @b8 vb10 @b8"))))))
+  (test* "相対変化量 0 は通常音量と同様に保持し既知状態は維持する"
+         '((<sxmml-rhythm-volume> (bass . 8))
+           (<sxmml-rhythm-volume-change> (bass . 0)))
+         (rhythm-summary (rhythm-settings (sxmml-ir-optimize (rhythm-ir "vb8 @b8 )b2 (b2 @b8 vb8 @b8")))))
+
+  ;; 4. 初期未知状態の境界
+  (test* "初期未知状態では初回 V0・vb0 および相対変更後の vb を削除しない"
+         '(((<sxmml-rhythm-volume> (value . 0) (bass . 0)))
+           ((<sxmml-rhythm-volume-change> (bass . 2))
+            (<sxmml-rhythm-volume> (bass . 8))))
+         (list (rhythm-summary (rhythm-settings (sxmml-ir-optimize (rhythm-ir "V0 vb0 @b8"))))
+               (rhythm-summary (rhythm-settings (sxmml-ir-optimize (rhythm-ir ")b2 @b8 vb8 @b8"))))))
+
+  ;; 5. 複数楽器命令の全削除と部分削減
+  (test* "複数楽器命令の全スロット一致で削除・一部一致で部分削減する"
+         '(((<sxmml-rhythm-volume> (bass . 8) (snare . 8)))
+           ((<sxmml-rhythm-volume> (bass . 8) (snare . 9))
+            (<sxmml-rhythm-volume> (snare . 8)))
+           ((<sxmml-rhythm-pan> (bass . 2) (snare . 3))
+            (<sxmml-rhythm-pan> (snare . 2))))
+         (list (rhythm-summary (rhythm-settings (sxmml-ir-optimize (rhythm-ir "vb8 vs8 @bs8 v{bs}8 @bs8"))))
+               (rhythm-summary (rhythm-settings (sxmml-ir-optimize (rhythm-ir "vb8 vs9 @bs8 v{bs}8 @bs8"))))
+               (rhythm-summary (rhythm-settings (sxmml-ir-optimize (rhythm-ir "pb2 ps3 @bs8 p{bs}2 @bs8"))))))
+
+  ;; 6. 反復・脱出・入れ子・L を跨ぐ追跡と部分削減
+  (test* "反復・相対回数倍・脱出・L を跨ぐリズム設定の追跡"
+         '(;; 次周で変化するため反復内 vb8 を残す
+           ((<sxmml-rhythm-volume> (bass . 8))
+            (<sxmml-rhythm-volume> (bass . 8))
+            (<sxmml-rhythm-volume-change> (bass . 1)))
+           ;; 8 + 1*3 = 11 のため末尾 vb11 を削除
+           ((<sxmml-rhythm-volume> (bass . 8))
+            (<sxmml-rhythm-volume-change> (bass . 1)))
+           ;; 11 -> 10 のため末尾 vb10 は残す
+           ((<sxmml-rhythm-volume> (bass . 8))
+            (<sxmml-rhythm-volume-change> (bass . 1))
+            (<sxmml-rhythm-volume> (bass . 10)))
+           ;; 脱出あり2回反復の出口は 1 周目後半の pb2 なので末尾 pb2 は削除、pb1 は残す
+           ((<sxmml-rhythm-pan> (bass . 1))
+            (<sxmml-rhythm-pan> (bass . 2)))
+           ((<sxmml-rhythm-pan> (bass . 1))
+            (<sxmml-rhythm-pan> (bass . 2))
+            (<sxmml-rhythm-pan> (bass . 1)))
+           ;; L 2 周目入口は pb2 なので L 直後の pb1 を残す
+           ((<sxmml-rhythm-pan> (bass . 1))
+            (<sxmml-rhythm-pan> (bass . 1))
+            (<sxmml-rhythm-pan> (bass . 2)))
+           ;; 反復入口で bass=8 は共通・snare は 8/9 不一致 -> v{bs}8 から bass のみ削減
+           ((<sxmml-rhythm-volume> (bass . 8) (snare . 8))
+            (<sxmml-rhythm-volume> (snare . 8))
+            (<sxmml-rhythm-volume> (snare . 9))))
+         (list (rhythm-summary (rhythm-settings (sxmml-ir-optimize (rhythm-ir "vb8 [vb8 @b8 )b1 @b8]2"))))
+               (rhythm-summary (rhythm-settings (sxmml-ir-optimize (rhythm-ir "vb8 [)b1 @b8]3 vb11 @b8"))))
+               (rhythm-summary (rhythm-settings (sxmml-ir-optimize (rhythm-ir "vb8 [)b1 @b8]3 vb10 @b8"))))
+               (rhythm-summary (rhythm-settings (sxmml-ir-optimize (rhythm-ir "pb1 [@b8 : pb2 @b8]2 pb2 @b8"))))
+               (rhythm-summary (rhythm-settings (sxmml-ir-optimize (rhythm-ir "pb1 [@b8 : pb2 @b8]2 pb1 @b8"))))
+               (rhythm-summary (rhythm-settings (sxmml-ir-optimize (rhythm-ir "pb1 L pb1 @b8 pb2 @b8"))))
+               (rhythm-summary (rhythm-settings (sxmml-ir-optimize (rhythm-ir "vb8 vs8 [v{bs}8 @bs8 vs9 @s8]2"))))))
+
+  ;; 7. :value 非 #f の <sxmml-rhythm-volume-change> 通過時の状態破棄（clobber）
+  (let ([emit (make <sxmml-rhythm-emit> :value #t :bass #t :snare #t :ticks 12)]
+        [clobber (make <sxmml-rhythm-volume-change> :value 2 :bass 1)]
+        [v10b8 (make <sxmml-rhythm-volume> :value 10 :bass 8)]
+        [v10b8s7 (make <sxmml-rhythm-volume> :value 10 :bass 8 :snare 7)]
+        [s7 (make <sxmml-rhythm-volume> :snare 7)]
+        [loop-cmd (make <sxmml-mml-loop>)]
+        [rs (make <sxmml-mml-repeat-start>)]
+        [re2 (make <sxmml-mml-repeat-end> :value 2)])
+    (test* "直線: 未対応全体相対リズム音量は対象スロットのみ破棄し関係ない楽器状態は保つ"
+           '((<sxmml-rhythm-volume> (value . 10) (bass . 8) (snare . 7))
+             (<sxmml-rhythm-volume-change> (value . 2) (bass . 1))
+             (<sxmml-rhythm-volume> (value . 10) (bass . 8)))
+           (rhythm-summary
+            (rhythm-settings
+             (sxmml-ir-remove-redundant-settings (list v10b8s7 emit clobber emit v10b8 s7 emit)))))
+    (test* "Lループ: ループ内の未対応全体相対リズム音量で L 直後の V/vb を誤削除しない"
+           '((<sxmml-rhythm-volume> (value . 10) (bass . 8))
+             (<sxmml-rhythm-volume> (value . 10) (bass . 8))
+             (<sxmml-rhythm-volume-change> (value . 2) (bass . 1)))
+           (rhythm-summary
+            (rhythm-settings
+             (sxmml-ir-remove-redundant-settings (list v10b8 loop-cmd v10b8 emit clobber emit)))))
+    (test* "反復: 反復内の未対応全体相対リズム音量で反復内・反復後の V/vb を誤削除しない"
+           '((<sxmml-rhythm-volume> (value . 10) (bass . 8))
+             (<sxmml-rhythm-volume> (value . 10) (bass . 8))
+             (<sxmml-rhythm-volume-change> (value . 2) (bass . 1))
+             (<sxmml-rhythm-volume> (value . 10) (bass . 8)))
+           (rhythm-summary
+            (rhythm-settings
+             (sxmml-ir-remove-redundant-settings (list v10b8 rs v10b8 emit clobber emit re2 v10b8 emit))))))
+
+  ;; 8. 非破壊性・派生クラス追加スロットと未束縛保持・空オブジェクト保持・:target? 1 回評価
+  (let* ([emit (make <sxmml-rhythm-emit> :value #t :bass #t :snare #t :ticks 12)]
+         [first (make <sxmml-rhythm-volume> :bass 8 :snare 9)]
+         [derived (make <test-rhythm-volume-extra> :bass 8 :snare 7 :marker 'M1)]
+         [res (sxmml-ir-remove-redundant-settings (list first emit derived emit))]
+         [pruned (caddr res)])
+    (test* "部分削減は元オブジェクトを変更せず派生クラスと追加・未束縛スロットを保つ"
+           (list 8 7 <test-rhythm-volume-extra> #f 7 'M1 #f)
+           (list (slot-ref derived 'bass) (slot-ref derived 'snare)
+                 (class-of pruned) (slot-ref pruned 'bass) (slot-ref pruned 'snare)
+                 (slot-ref pruned 'marker) (slot-bound? pruned 'extra))))
+  (let* ([emit (make <sxmml-rhythm-emit> :value #t :bass #t :ticks 12)]
+         [empty (make <sxmml-rhythm-volume>)]
+         [res (sxmml-ir-remove-redundant-settings (list empty emit))])
+    (test* "Pass 2 単体呼び出しでは全スロット #f の空リズム設定をそのまま保持する"
+           #t (eq? empty (car res))))
+  (let* ([emit (make <sxmml-rhythm-emit> :value #t :bass #t :snare #t :ticks 12)]
+         [v1 (make <sxmml-rhythm-volume> :bass 8 :snare 9)]
+         [v2 (make <sxmml-rhythm-volume> :bass 8 :snare 7)]
+         [v3 (make <sxmml-rhythm-volume> :bass 8 :snare 7)]
+         [calls 0]
+         [pred (^[obj] (inc! calls) (not (eq? obj v2)))]
+         [res (sxmml-ir-remove-redundant-settings (list v1 emit v2 emit v3 emit) :target? pred)])
+    ;; v2 は target? 偽のため部分削減されず保持、状態は bass=8,snare=7 へ更新され v3 は削除される
+    ;; また target? は v1・v2・v3 に対して各最大 1 回しか呼ばれない
+    (test* "Pass 2 :target? は 1 オブジェクトにつき最大 1 回評価し偽のオブジェクトは状態のみ追跡して保持する"
+           (list #t '((<sxmml-rhythm-volume> (bass . 8) (snare . 9))
+                      (<sxmml-rhythm-volume> (bass . 8) (snare . 7))))
+           (list (<= calls 3) (rhythm-summary (rhythm-settings res)))))
+
+  ;; 9. Pass 3 (-O 3 / -O 9) の C 拡張比較との結合およびセル共有展開時の非破壊性
+  (let* ([ir (rhythm-ir "vb8 vs9 @bs8 v{bs}8 @bs8 vs9 @bs8 vs8 @bs8 vs9 @bs8 vs8 @bs8")]
+         [o2 (sxmml-ir-optimize ir)]
+         [o3 (sxmml-ir-optimize-with-repeats ir)]
+         [same? (make-sxmml-native-ir-comparison)]
+         [pruned (second (rhythm-settings o2))])
+    (test* "部分削減されたオブジェクトは通常生成インスタンスとC比較で等価かつO3で圧縮される"
+           '(#t #t)
+           (list (same? pruned (make <sxmml-rhythm-volume> :snare 8))
+                 (< (length o3) (length o2)))))
+  ;; セル共有された同一インスタンスに対する部分削減・全削除と O9 展開の非破壊性
+  (let* ([emit (make <sxmml-rhythm-emit> :value #t :bass #t :snare #t :ticks 12)]
+         [shared (make <sxmml-rhythm-volume> :bass 8 :snare 9)]
+         [res (sxmml-ir-remove-redundant-settings
+               (list (make <sxmml-rhythm-volume> :bass 8) emit shared emit shared emit))])
+    (test* "同一インスタンスを共有する列で1回目を部分削減・2回目を削除しても元を変更しない"
+           (list 8 9
+                 '((<sxmml-rhythm-volume> (bass . 8))
+                   (<sxmml-rhythm-volume> (snare . 9))))
+           (list (slot-ref shared 'bass) (slot-ref shared 'snare)
+                 (rhythm-summary (rhythm-settings res)))))
+  (let* ([ir (rhythm-ir "vb8 [V10 @b8 v{bs}8 @bs8]2")]
+         [before (rhythm-summary ir)]
+         [o9 (sxmml-ir-optimize-full-repeat ir)])
+    ;; 候補 1 は 9 要素、候補 2（展開→基本整理→圧縮）は先頭 vb8+V10 の Pass 1 統合と
+    ;; 1 回目 v{bs}8 の部分削減・2 回目 V10/v{bs}8 の全削除により 6 要素を採用
+    (test* "O9のセル共有展開列でも部分削減と全削除が非破壊で正しく機能する"
+           (list before 6
+                 '((<sxmml-rhythm-volume> (value . 10) (bass . 8))
+                   (<sxmml-rhythm-volume> (snare . 8))))
+           (list (rhythm-summary ir) (length o9) (rhythm-summary (rhythm-settings o9))))))
+
 (test-end :exit-on-failure #t)
