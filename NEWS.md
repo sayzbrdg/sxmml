@@ -2,6 +2,8 @@
 
 ## 未リリース
 
+- PMD バックエンドの `:sound-source 'ppz8` トラックでも、`:sound-source 'fm3ex` と揃えて `:part` の明示指定（空トラックを含む）を `<sxmml-value-error>` で拒否するようにした（#244）。
+
 - PMD4 の FM3 拡張パート（`:sound-source 'fm3ex`、非空トラックを名前昇順で最大 3 本 `X`～`Z` へ自動割当、`:part` 指定不可）とスロット選択手続き `sxmml-pmd-slot-set!`（1～4 の重複なしリストで `s0`～`s15` を指定、全 FM トラックで利用可能、IR クラス `<sxmml-pmd-slot-mask>`）に対応した。`pmd-source` は `#FM3Extend` と `s<n>` を、`pmd-binary` は A パート先頭の `0xC6` 参照表（7 バイト）・K 直後の FM3EX 本文（PPZ8 より前）・`0xCF` スロットマスク命令を出力し、`pmd3-binary` では FM3EX とスロット選択を値エラーで拒否する。最適化器（`-O 1` 以上）では FM3EX 使用時の C・拡張パートおよびスロット選択を含む FM トラックで音色指定（`@`）を保護し、`emacs/sxmml-mode.el` にも `sxmml-pmd-slot-set!` の構文強調・ElDoc を追加した（#197）。
 
 - 最適化器の第 2 段階（`sxmml-ir-remove-redundant-settings` / `-O 2` 以上）で、リズム全体音量（`V`）・楽器別音量（`vb`～`vi`、相対変更 `)`/`(` の追跡を含む）・楽器別パン（`pb`～`pi`）を全体および楽器ごとに独立して追跡し、不要な再指定の削除と複数楽器命令の部分削減（例：`vb8 vs9 @bs8 v{bs}8 @bs8` の 2 回目を `vs8` に削減）を行うように拡張した（#150）。

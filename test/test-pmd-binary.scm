@@ -168,6 +168,14 @@
         (test* "PMD3バイナリでは使用中のPPZ8を拒否する" (test-error <sxmml-value-error>)
                (make-binary-data "ppz3" 'pmd3-binary
                                  '((define-track ext :sound-source 'ppz8) (mml ext "r8"))))
+        (test* "pmd-binary は非空PPZ8への:part明示指定を拒否する"
+               (test-error <sxmml-value-error> "invalid track drums part: b (:part cannot be specified for ppz8 tracks)")
+               (make-binary-data "ppz-part" 'pmd-binary
+                                 '((define-track drums :part 'b :sound-source 'ppz8) (mml drums "r8")) 0))
+        (test* "pmd-binary は空PPZ8への:part明示指定も拒否する"
+               (test-error <sxmml-value-error> "invalid track drums part: b (:part cannot be specified for ppz8 tracks)")
+               (make-binary-data "ppz-part-empty" 'pmd-binary
+                                 '((define-track drums :part 'b :sound-source 'ppz8)) 0))
 
         (parameterize ([sxmml-environment (make <sxmml-environment>)])
           (define (render jobs)

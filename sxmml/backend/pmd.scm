@@ -80,6 +80,9 @@
                          name (slot-ref track 'part)))
                (when (pair? (slot-ref track 'ir)) (push! fm3ex-tracks track))]
               [(eq? kind 'ppz8)
+               (when (slot-ref track 'part)
+                 (errorf <sxmml-value-error> "invalid track ~s part: ~s (:part cannot be specified for ppz8 tracks)"
+                         name (slot-ref track 'part)))
                (when (pair? (slot-ref track 'ir)) (push! ppz-tracks track))]
               [(or (not kind) (memq kind '(opn ssg pcm rhythm)))
                (hash-table-put! tracks name track)]
