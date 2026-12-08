@@ -226,9 +226,12 @@
                        (pair? (caddr result))
                        (boolean (any #/^Usage:/ (caddr result))))))
         (test* "明示的なhelpはstdoutだけに出て成功する"
-               '(0 #t ())
+               '(0 #t #t ())
                (let1 result (sxlc-report "--help")
-                 (list (car result) (boolean (any #/^Usage:/ (cadr result))) (caddr result))))
+                 (list (car result)
+                       (boolean (any #/^Usage:/ (cadr result)))
+                       (boolean (any #/9: full search/ (cadr result)))
+                       (caddr result))))
 
         (let1 source (source-output "unknown-error" "(error \"user error\")")
           (test* "未知のSchemeエラーはGaucheの見出しとスタックを維持する"

@@ -190,7 +190,7 @@
   (display "Options:\n")
   (format #t "    ~13a Register custom values before initializing the mode.\n" "-D name value")
   (format #t "    ~13a Set the optimize level to \"opt_lv\".\n" "-O opt_lv")
-  (format #t "    ~13a 0: none, 1-2: basic, 3: repeat, 4: repeat with expansion.\n" "")
+  (format #t "    ~13a 0: none, 1-2: basic, 3: repeat, 4: repeat with expansion, 9: full search.\n" "")
   (format #t "    ~13a Maximum number of tracks(threads) for iterative compression at once.\n" "-j jobs")
   (format #t "    ~13a Set the processing to \"mode\".\n" "-m mode")
   (format #t "    ~13a Write the generated file to \"output\".\n" "-o output")
