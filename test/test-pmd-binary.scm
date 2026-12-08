@@ -988,6 +988,136 @@
                      (sxmml-pmd-binary-output
                       (make-sxmml-output-environment (sxmml-environment)
                         :output (work-file #"relvol-nonint-~|label|-~|tag|.m") :optimize 0))))))
+
+        ;; PMD4 の FM3 拡張パート（fm3ex）とスロット選択（#197）
+        ;; MC.EXE 4.8s に同じパート配置と音長を与えた生成物と全バイト照合する。
+        (dolist [example
+                 '(("fm3ex-1"
+                    ((mml C "o4c%24")
+                     (define-track x :sound-source 'fm3ex)
+                     (mml x "o4d%24"))
+                    "00 1a 00 22 00 23 00 26 00 27 00 28 00 29 00 2a 00 2b 00 2c 00 2d 00 31 00 3d 00 c6 2e 00 00 00 00 00 80 80 30 18 80 80 80 80 80 80 80 80 80 32 18 80 18 00 00 00 00 00 00 00 45 00 48 fe 00 ff 00 00 00 00 00 00 3f 00 40 00 41 00 42 00 43 00 44 00 00 00")
+                   ("fm3ex-3"
+                    ((mml C "o4c%24")
+                     (define-track x1 :sound-source 'fm3ex)
+                     (define-track x2 :sound-source 'fm3ex)
+                     (define-track x3 :sound-source 'fm3ex)
+                     (mml x1 "o4d%12") (mml x2 "o4e%12") (mml x3 "o4f%36"))
+                    "00 1a 00 22 00 23 00 26 00 27 00 28 00 29 00 2a 00 2b 00 2c 00 2d 00 37 00 43 00 c6 2e 00 31 00 34 00 80 80 30 18 80 80 80 80 80 80 80 80 80 32 0c 80 34 0c 80 35 24 80 24 00 00 00 00 00 00 00 4b 00 48 fe 00 ff 00 00 00 00 00 00 45 00 46 00 47 00 48 00 49 00 4a 00 00 00")
+                   ("fm3ex-c-empty"
+                    ((define-track x :sound-source 'fm3ex)
+                     (mml x "o4d%24"))
+                    "00 1a 00 22 00 23 00 24 00 25 00 26 00 27 00 28 00 29 00 2a 00 2b 00 2f 00 3b 00 c6 2c 00 00 00 00 00 80 80 80 80 80 80 80 80 80 80 80 32 18 80 18 00 00 00 00 00 00 00 43 00 48 fe 00 ff 00 00 00 00 00 00 3d 00 3e 00 3f 00 40 00 41 00 42 00 00 00")
+                   ("fm3ex-extend"
+                    ((define-metadata detune 'extend)
+                     (define-metadata envelopespeed 'extend)
+                     (define-metadata lfospeed 'extend)
+                     (mml C "o4c%24")
+                     (define-track x1 :sound-source 'fm3ex)
+                     (define-track x2 :sound-source 'fm3ex)
+                     (mml x1 "o4d%12") (mml x2 "o4e%24"))
+                    "00 1a 00 26 00 2b 00 32 00 37 00 3c 00 41 00 4a 00 53 00 5c 00 63 00 72 00 7e 00 c6 64 00 6b 00 00 00 ca 01 bb 01 80 ca 01 bb 01 80 ca 01 bb 01 30 18 80 ca 01 bb 01 80 ca 01 bb 01 80 ca 01 bb 01 80 cc 01 c9 01 ca 01 bb 01 80 cc 01 c9 01 ca 01 bb 01 80 cc 01 c9 01 ca 01 bb 01 80 c9 01 ca 01 bb 01 80 80 ca 01 bb 01 32 0c 80 ca 01 bb 01 34 18 80 18 00 00 00 00 00 00 00 86 00 48 fe 00 ff 00 00 00 00 00 00 80 00 81 00 82 00 83 00 84 00 85 00 00 00")
+                   ("fm3ex-ppz"
+                    ((mml C "o4c%24")
+                     (define-track f1 :sound-source 'fm3ex)
+                     (define-track f2 :sound-source 'fm3ex)
+                     (define-track p1 :sound-source 'ppz8)
+                     (define-track p2 :sound-source 'ppz8)
+                     (mml f1 "o4d%12") (mml f2 "o4e%12")
+                     (mml p1 "@0o4c%12") (mml p2 "@128o4d%24"))
+                    "00 1a 00 22 00 23 00 26 00 27 00 28 00 29 00 2a 00 2b 00 2c 00 3e 00 4f 00 5b 00 c6 3f 00 42 00 00 00 80 80 30 18 80 80 80 80 80 80 80 b4 45 00 4a 00 00 00 00 00 00 00 00 00 00 00 00 00 80 80 32 0c 80 34 0c 80 ff 00 30 0c 80 ff 80 32 18 80 18 00 00 00 00 00 00 00 63 00 48 fe 00 ff 00 00 00 00 00 00 5d 00 5e 00 5f 00 60 00 61 00 62 00 00 00")
+                   ("slot-values"
+                    ((define-track x :sound-source 'fm3ex)
+                     (sxmml-pmd-slot-set! 'C '()) (mml C "o4c%12")
+                     (sxmml-pmd-slot-set! 'C '(1)) (mml C "d%12")
+                     (sxmml-pmd-slot-set! 'C '(2)) (mml C "e%12")
+                     (sxmml-pmd-slot-set! 'C '(3)) (mml C "f%12")
+                     (sxmml-pmd-slot-set! 'C '(4)) (mml C "g%12")
+                     (sxmml-pmd-slot-set! 'C '(3 4)) (mml C "a%12")
+                     (sxmml-pmd-slot-set! 'C '(1 2 3 4)) (mml C "b%12")
+                     (sxmml-pmd-slot-set! 'x '(1 2)) (mml x "o4c%12")
+                     (sxmml-pmd-slot-set! 'x '(3 4)) (mml x "d%12"))
+                    "00 1a 00 22 00 23 00 40 00 41 00 42 00 43 00 44 00 45 00 46 00 47 00 51 00 5d 00 c6 48 00 00 00 00 00 80 80 cf 00 30 0c cf 10 32 0c cf 20 34 0c cf 40 35 0c cf 80 37 0c cf c0 39 0c cf f0 3b 0c 80 80 80 80 80 80 80 80 80 cf 30 30 0c cf c0 32 0c 80 54 00 00 00 00 00 00 00 65 00 48 fe 00 ff 00 00 00 00 00 00 5f 00 60 00 61 00 62 00 63 00 64 00 00 00")
+                   ("slot-part-a"
+                    ((sxmml-pmd-slot-set! 'A '(1 2)) (mml A "o4c%12")
+                     (sxmml-pmd-slot-set! 'A '(1 2 3 4)) (mml A "d%12"))
+                    "00 1a 00 23 00 24 00 25 00 26 00 27 00 28 00 29 00 2a 00 2b 00 2c 00 2d 00 39 00 cf 30 30 0c cf f0 32 0c 80 80 80 80 80 80 80 80 80 80 80 18 00 00 00 00 00 00 00 41 00 48 fe 00 ff 00 00 00 00 00 00 3b 00 3c 00 3d 00 3e 00 3f 00 40 00 00 00"))]
+          (match-let1 (name forms expected) example
+            (test* #"FM3EX/スロット選択の MC.EXE 生成物との照合 ~name" expected
+                   (hex-bytes (make-binary-data name 'pmd-binary forms #f)))))
+
+        ;; PMD3 バイナリ制約・非 FM 拒否・直接不正 IR 拒否
+        (test* "PMD3 バイナリでは使用中の FM3EX を拒否する"
+               (test-error <sxmml-value-error>)
+               (make-binary-data "fm3ex-pmd3" 'pmd3-binary
+                                 '((define-track ext :sound-source 'fm3ex) (mml ext "r8")) 0))
+        (test* "PMD3 バイナリでは空の FM3EX トラックのみなら通過する"
+               #t
+               (u8vector? (make-binary-data "fm3ex-pmd3-empty" 'pmd3-binary
+                                            '((define-track ext :sound-source 'fm3ex) (mml A "o4c%12")) 0)))
+        (test* "PMD3 バイナリではスロット選択を拒否する"
+               (test-error <sxmml-value-error>)
+               (make-binary-data "slot-pmd3" 'pmd3-binary
+                                 '((sxmml-pmd-slot-set! 'A '(1 2)) (mml A "o4c%12")) 0))
+        (dolist [case '(("SSG" ((sxmml-pmd-slot-set! 'G '(1)) (mml G "o4c%12")))
+                        ("PCM" ((sxmml-pmd-slot-set! 'J '(1)) (mml J "@0o4c%12")))
+                        ("PPZ8" ((define-track p1 :sound-source 'ppz8) (sxmml-pmd-slot-set! 'p1 '(1)) (mml p1 "@0o4c%12")))
+                        ("リズム" ((sxmml-pmd-slot-set! 'L '(1)) (rhythm L "@b8"))))]
+          (test* #"pmd-binary は FM 以外トラックのスロット選択を拒否する: ~(car case)"
+                 (test-error <sxmml-value-error>)
+                 (make-binary-data #"slot-nonfm-~(car case)" 'pmd-binary (cadr case) 0)))
+        (dolist [bad '(-1 16 1.5)]
+          (test* #"pmd-binary は直接 <sxmml-pmd-slot-mask> の不正値を拒否する: ~bad"
+                 (test-error <sxmml-value-error>)
+                 (parameterize ([sxmml-environment (make <sxmml-environment>)])
+                   (sxmml-mode-select! 'pmd-binary)
+                   (sxmml-ir-register! (list (make <sxmml-pmd-slot-mask> :value bad)) 'A)
+                   (sxmml-pmd-binary-output
+                    (make-sxmml-output-environment (sxmml-environment)
+                      :output (work-file #"slot-bad-~|bad|.m") :optimize 0)))))
+
+        ;; FM3EX 最適化と並列出力・音色採番
+        (let ([forms `(,zero-voice
+                       (define-opn-voice 1 (4 0) ,@(make-list 4 '(0 0 0 0 0 0 0 0 0)))
+                       (define-track ext1 :sound-source 'fm3ex)
+                       (define-track ext2 :sound-source 'fm3ex)
+                       (mml A "@0o4c%12@0d%12")
+                       (sxmml-pmd-slot-set! 'C '(1 2))
+                       (mml C "@0o4c%12@1d%12@0e%12")
+                       (sxmml-pmd-slot-set! 'ext1 '(3))
+                       (mml ext1 "@0o4c%12")
+                       (sxmml-pmd-slot-set! 'ext2 '(4))
+                       (mml ext2 "@0o4c%12")
+                       (sxmml-pmd-slot-set! 'ext2 '())
+                       (mml ext2 "r%12")
+                       (sxmml-pmd-slot-set! 'ext2 '(4))
+                       (mml ext2 "@0d%12"))])
+          (let ([opt2 (make-binary-data "fm3ex-opt2" 'pmd-binary forms 2)]
+                [opt0 (make-binary-data "fm3ex-opt0" 'pmd-binary forms 0)])
+            ;; A のみ冗長 @0 が削られ (2 バイト減)、C・X・Y の @ は保持される
+            ;; A=0x1a(14), B=0x28(1), C=0x29(15), D..K=0x38..0x3f(8) -> X=0x40(7), Y=0x47
+            (test* "pmd-binary -O 2 は FM3EX の C・X・Y の @ を保持し通常 A の冗長 @ だけ削る"
+                   '("c6 40 00 47 00 00 00 ff 00 30 0c 32 0c 80"
+                     "cf 30 ff 00 30 0c ff 01 32 0c ff 00 34 0c 80"
+                     "80 cf 40 ff 00 30 0c 80 cf 80 ff 00 30 0c cf 00 0f 0c cf 80 ff 00 32 0c 80")
+                   (list (section-hex opt2 'A) (section-hex opt2 'C) (section-hex opt2 'K)))
+            (test* "pmd-binary -O 2 と -O 0 で全体のサイズ差が通常 A の冗長 @0 (2バイト) だけである"
+                   (- (u8vector-length opt0) 2)
+                   (u8vector-length opt2)))
+          (let ()
+            (define (render-jobs lv jobs)
+              (let1 path (work-file #"fm3ex-bin-o~|lv|-j~|jobs|.m")
+                (parameterize ([sxmml-environment (make <sxmml-environment>)])
+                  (sxmml-mode-select! 'pmd-binary)
+                  (for-each (^[f] (eval f (interaction-environment))) forms)
+                  (sxmml-pmd-binary-output
+                   (make-sxmml-output-environment (sxmml-environment)
+                     :output path :optimize lv :jobs jobs))
+                  (file->bytevector path))))
+            (test* "pmd-binary FM3EX の -O 3 逐次と並列で生成物が一致"
+                   #t (equal? (render-jobs 3 1) (render-jobs 3 2)))
+            (test* "pmd-binary FM3EX の -O 9 逐次と並列で生成物が一致"
+                   #t (equal? (render-jobs 9 1) (render-jobs 9 2)))))
       )
     (remove-directory* workdir)))
 

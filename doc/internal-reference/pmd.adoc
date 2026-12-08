@@ -3,9 +3,9 @@
 
 PMD 向けのソース生成（xref:pmd-source.adoc[`sxmml.backend.pmd-source`]）とバイナリ生成（xref:pmd-binary.adoc[`sxmml.backend.pmd-binary`]）で共有する、初期トラック登録、トラック選択、最適化選択、メタデータ・LFO・エンベロープ検査、FM 音色採番、PCM 音色番号解決を提供します。
 
-現在の登録環境を変更するのは `sxmml-pmd-setup!` だけです。その他の手続きは明示された出力環境や定義表を受け取り、入力を変更しません（FM 音色の採番状態 `<sxmml-pmd-fm-voices>` は出力 1 回ごとに生成して更新します）。
+現在の登録環境を変更するのは `sxmml-pmd-setup!` と `sxmml-pmd-slot-set!` です。その他の手続きは明示された出力環境や定義表を受け取り、入力を変更しません（FM 音色の採番状態 `<sxmml-pmd-fm-voices>` は出力 1 回ごとに生成して更新します）。
 
-実装は link:../../sxmml/backend/pmd.scm[pmd.scm] にあります。このモジュールは 20 手続きと 4 クラスを定義し、16 手続きと 4 クラスを公開します。`sxmml-ir-setting-key`・`sxmml-ir-state-key` のメソッドは手続き件数へ重複計上しません。呼び出せない規則表（`%pmd-parts`・`%pmd-lfo-types`・`%pmd-lfo-ranges`・`%pmd-lfo-evolution-ranges`・`%pmd-hardware-osc-types`・`%pmd-hardware-osc-ranges`・`%pmd-hardware-lfo-types`・`%pmd-hardware-lfo-ranges`・`%pmd-envelope-types`・`%pmd-envelope-ranges`）は索引の掲載対象外です。
+実装は link:../../sxmml/backend/pmd.scm[pmd.scm] にあります。このモジュールは 23 手続きと 5 クラスを定義し、18 手続きと 5 クラスを公開します。`sxmml-ir-setting-key`・`sxmml-ir-state-key` のメソッドは手続き件数へ重複計上しません。呼び出せない規則表・定数（`%pmd-parts`・`%pmd-lfo-types`・`%pmd-lfo-ranges`・`%pmd-lfo-evolution-ranges`・`%pmd-hardware-osc-types`・`%pmd-hardware-osc-ranges`・`%pmd-hardware-lfo-types`・`%pmd-hardware-lfo-ranges`・`%pmd-envelope-types`・`%pmd-envelope-ranges`・`%pmd-repeat-depth-max`）は索引の掲載対象外です。
 
 == 初期設定とトラック選択
 
@@ -22,20 +22,27 @@ PMD 向けのソース生成（xref:pmd-source.adoc[`sxmml.backend.pmd-source`]�
 [[ref-pmd-sxmml-pmd-output-tracks-select]]
 === `(sxmml-pmd-output-tracks-select env :optional (backend 'pmd-source))`
 
-出力環境 `env` から PMD で使用するトラックを選び、リストで返します。先頭の 11 要素は固定パート `A`～`J`・`L` に対応する出力トラック（存在しないパートは `#f`）で、その後に非空の `ppz8` トラックをトラック名の昇順で並べます。
+出力環境 `env` から PMD で使用するトラックを選び、リストで返します。先頭の 11 要素は固定パート `A`～`J`・`L` に対応する出力トラック（存在しないパートは `#f`）で、その後に非空の `fm3ex` トラック（最大 3 本）、さらに非空の `ppz8` トラック（最大 8 本）をそれぞれトラック名の昇順で並べます。
 
-音源種別が未指定、または `opn`・`ssg`・`pcm`・`rhythm` のトラックを固定パートの候補とし、`ppz8` は空でないトラックだけを別枠で集めます。それ以外の音源種別を明示したトラックは、標準エラー出力へ `warning: <backend>: ignoring track <name> (unsupported sound-source: <kind>)` を表示して除外します。
+音源種別が未指定、または `opn`・`ssg`・`pcm`・`rhythm` のトラックを固定パートの候補とし、`fm3ex`・`ppz8` は空でないトラックだけを別枠で集めます。それ以外の音源種別を明示したトラックは、標準エラー出力へ `warning: <backend>: ignoring track <name> (unsupported sound-source: <kind>)` を表示して除外します。
 
 次の条件では `<sxmml-value-error>` になります。
 
 * 固定パートに対し、明示 `:part` で割り当てたトラックと、`:part` 未指定で同名のトラックが競合している場合
 * 選ばれた固定パートのトラックに明示された音源種別が、そのパートの音源種別と異なる場合
+* `fm3ex` トラックに `:part` が明示されている場合（空トラックを含む）
+* 非空の `fm3ex` トラックが 3 本を超えている場合（`too many FM3EX tracks: N (max 3)`）
 * 非空の `ppz8` トラックが 8 本を超えている場合（`too many PPZ8 tracks: N (max 8)`）
+
+[[ref-pmd-sxmml-pmd-fm3ex-parts]]
+=== `(sxmml-pmd-fm3ex-parts tracks)`
+
+`sxmml-pmd-output-tracks-select` が返したトラック列 `tracks` から、固定パート 11 本より後ろにある非 `#f` かつ音源種別 `'fm3ex` のトラック本数ぶん、拡張パート名のシンボル列を `X` から順に（最大 `X`～`Z`）返します。
 
 [[ref-pmd-sxmml-pmd-ppz-parts]]
 === `(sxmml-pmd-ppz-parts tracks)`
 
-`sxmml-pmd-output-tracks-select` が返したトラック列 `tracks` から、固定パート 11 本より後ろにある `ppz8` トラックの本数ぶん、拡張パート名のシンボル列を `a` から順に（最大 `a`～`h`）返します。
+`sxmml-pmd-output-tracks-select` が返したトラック列 `tracks` から、固定パート 11 本より後ろにある非 `#f` かつ音源種別 `'ppz8` のトラック本数ぶん、拡張パート名のシンボル列を `a` から順に（最大 `a`～`h`）返します。
 
 == 最適化の選択と実行
 
@@ -62,10 +69,28 @@ PMD の `#D` コマンド（ハードウェア LFO のパート別ディレイ�
 * `value`（`:value`、`<sxmml-mml>` から継承）: ディレイ値（0～255 の整数）。
 * `id`（`:id`、初期値 `#f`）: 元の LFO 定義 ID（`pmd3-binary` で 3 値定義を拒否する際の診断に使用します）。
 
+[[ref-pmd-class-sxmml-pmd-slot-mask]]
+=== `<sxmml-pmd-slot-mask>`
+
+PMD4 の `s` コマンド（FM スロット選択・マスク 0～15）を表す IR クラスです。`<sxmml-mml-track-setting>` を継承し、`sxmml-ir-setting-key` と `sxmml-ir-state-key` に `'pmd-slot-mask` を登録することで、共通最適化器の Pass 1・Pass 2・反復圧縮に参加します。
+
+* `value`（`:value`、`<sxmml-mml>` から継承）: スロットマスク値（0～15 の正確な整数。slot 1=1、slot 2=2、slot 3=4、slot 4=8 の論理和）。
+
+[[ref-pmd-sxmml-pmd-slot-set-bang]]
+=== `(sxmml-pmd-slot-set! track slots)`
+
+現在の登録環境にあるトラック `track` へ、スロット番号リスト `slots` に対応する `<sxmml-pmd-slot-mask>` を `sxmml-ir-register!` で登録します。
+
+検査順序は次のとおりです。
+
+. `track` がシンボルでなければ `<sxmml-value-error>`（トラック文脈なし）。
+. `track` が未登録なら `<sxmml-track-context>` 付きの `<sxmml-reference-error>`。
+. `slots` が真性リストでない（循環リスト・ドット対を含む）、要素が 1～4 の正確な整数でない、または重複している場合は `<sxmml-track-context>` 付きの `<sxmml-value-error>`。
+
 [[ref-pmd-sxmml-pmd-ir-prepare]]
 === `(sxmml-pmd-ir-prepare ir env :optional (source #f))`
 
-PMD 向けの IR 前処理を行います。`source` が `#f` 以外で `'opn` 以外のトラックにハードウェア LFO 関連 IR（`%pmd-hardware-lfo-command?` が真となる `<sxmml-mml-hardware-lfo>`・`<sxmml-pmd-hardware-lfo>`・`<sxmml-pmd-hardware-lfo-delay>` および `channel` が `'hardware` の LFO コマンド）が含まれる場合は `<sxmml-value-error>` を送出します。
+PMD 向けの IR 前処理を行います。`source` が `#f` 以外で FM（`'opn`・`'fm3ex`）以外のトラックにハードウェア LFO 関連 IR（`%pmd-hardware-lfo-command?` が真となる要素）または `<sxmml-pmd-slot-mask>` が含まれる場合は、それぞれ個別のメッセージで `<sxmml-value-error>` を送出します。
 
 次に、`channel` が `'hardware` の LFO コマンドが含まれる場合は `%pmd-resolve-hardware-lfo` で `<sxmml-pmd-hardware-lfo>`・`<sxmml-pmd-hardware-lfo-delay>` へ解決し、続いて残る `<sxmml-mml-lfo>` で `env` の `lfo` 表に種類 `evolution` として登録されている要素を `<sxmml-pmd-lfo-evolution>` へ置き換えた列を返します。未定義の通常 LFO ID やその他の種類の LFO はそのまま残します。対象がなければ `ir` をそのまま返し、入力を変更しません。
 
@@ -78,10 +103,13 @@ PMD 向けの IR 前処理を行います。`source` が `#f` 以外で `'opn` �
 [[ref-pmd-internal-pmd-resolve-hardware-lfo]]`(%pmd-resolve-hardware-lfo ir lfos)`::
 `channel` が `'hardware` の `<sxmml-mml-lfo>`・`<sxmml-mml-lfo-switch>` を、反復（`[`・`:`・`]`）とループ（`L`）を跨ぐ不動点到達状態解析（初期状態は有効 `#t`・定義未選択 `#f`）によって `<sxmml-pmd-hardware-lfo>`・`<sxmml-pmd-hardware-lfo-delay>` へ解決します。直後のスイッチと対になる設定は統合し、`Mf{hardware}` 中の単独 `M` は定義の選択のみ更新して出力を抑止します。未定義 ID は `<sxmml-reference-error>`、未設定での単独 `Mt{hardware}` や反復・`L` を跨いで有効／無効または復帰先定義が曖昧になる場合は `<sxmml-value-error>` を送出します。
 
-[[ref-pmd-sxmml-pmd-ir-optimize]]
-=== `(sxmml-pmd-ir-optimize ir level :optional (track-name #f))`
+[[ref-pmd-internal-pmd-non-voice-target-p]]`(%pmd-non-voice-target? obj)`::
+`obj` が `<sxmml-mml-voice>` でなければ真を返す最適化フィルタ述語です。FM3EX 使用時のパート `C`・全 `fm3ex` パート、および `<sxmml-pmd-slot-mask>` を含む FM トラックで音色指定（`@`）を Pass 1・Pass 2 の整理対象から除外するために使います。
 
-整列済みの IR 列 `ir` に対し、整数の最適化レベル `level` に応じた最適化を適用して結果を返します。入力 `ir` は変更しません。
+[[ref-pmd-sxmml-pmd-ir-optimize]]
+=== `(sxmml-pmd-ir-optimize ir level :optional (track-name #f) (protect-voice? #f))`
+
+整列済みの IR 列 `ir` に対し、整数の最適化レベル `level` に応じた最適化を適用して結果を返します。入力 `ir` は変更しません。`protect-voice?` が真、または `ir` に `<sxmml-pmd-slot-mask>` が含まれる場合は、`%pmd-non-voice-target?` を Pass 1（`:target?` / `:local-target?`）・Pass 2（`:state-target?`）・`-O 9`（位置引数 `max-depth = 32` に続けて指定）へ渡して `<sxmml-mml-voice>` を保護します。
 
 * `0` 以下: 最適化せず `ir` をそのまま返します。
 * `1`: `sxmml-ir-optimize-local`（局所整理）
@@ -93,9 +121,9 @@ PMD 向けの IR 前処理を行います。`source` が `#f` 以外で `'opn` �
 [[ref-pmd-sxmml-pmd-for-each-track-ir]]
 === `(sxmml-pmd-for-each-track-ir emit tracks env)`
 
-選択済みのトラック列 `tracks` と出力環境 `env` を使い、各トラックの IR へ `(sxmml-pmd-ir-prepare ir env source)` を適用してから、固定パート（`A`～`J`・`L`）、PPZ8 パート（`a`～`h`）の順に、各トラックの最適化済み IR 列を `(emit index part source track ir)` へ渡します。トラックが `#f` の位置には空リストを渡します。
+選択済みのトラック列 `tracks` と出力環境 `env` を使い、各トラックの IR へ `(sxmml-pmd-ir-prepare ir env source)` を適用してから、固定パート（`A`～`J`・`L`）、FM3EX パート（`X`～`Z`）、PPZ8 パート（`a`～`h`）の順に、各トラックの最適化済み IR 列を `(emit index part source track ir)` へ渡します。トラックが `#f` の位置には空リストを渡します。
 
-`env` の `optimize` が `9` の場合は、非空トラックを `sxmml-run-compression-jobs` で `jobs` の上限に従って並列実行し、各トラック内で 2 候補を処理します。`optimize` が `3` 以上（`9` を除く）かつ `jobs > 1` かつ非空トラックが 2 本以上の場合は、各トラックへ `sxmml-ir-optimize` を適用した後に `sxmml-ir-compress-repeats-batch` で並列に反復圧縮します。それ以外の場合は逐次で `sxmml-pmd-ir-optimize` を呼びます。
+非空の `fm3ex` トラックが 1 本以上ある曲ではパート `C`（トラック名ではなく実効パート `'C` で判定）および全 `fm3ex` パート、またそれ以外のトラックでも `<sxmml-pmd-slot-mask>` を含むトラックで `protect-voice?` を真にします。`env` の `optimize` が `9` の場合は非空トラックを `sxmml-run-compression-jobs` で並列実行し、`3` 以上（`9` を除く）かつ `jobs > 1` かつ非空トラックが 2 本以上の場合は各トラックの保護述語を反映した `sxmml-ir-optimize` を適用した後に `sxmml-ir-compress-repeats-batch` で並列に反復圧縮します。それ以外の場合は逐次で `sxmml-pmd-ir-optimize` を呼びます。
 
 == メタデータと定義の検査
 

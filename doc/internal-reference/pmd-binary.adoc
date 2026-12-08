@@ -29,7 +29,7 @@
 * `offset`（`:offset`）: 先頭 `0x00` の直後を 0 とした現在の書き込み位置。
 * `mode`（`:mode`、初期値 `#f`）: PMD3 向けは `'fc88`、PMD4 向けは `#f`。
 * `head`（初期値 26 バイトの `u8vector`）・`head-length`（`:head-length`、初期値 `26`）: ヘッダ領域とその長さ。
-* `track`（`:track`、既定は 13 要素のベクタ）・`track-length`（`:track-length`、既定は 13 要素の 0 埋めベクタ）: A～J・K・R・音色表／メタ情報の基本 13 領域に、使用中の PPZ8 パート数を加えたバッファ群とその長さ。`initialize` メソッドが各要素へ 65600 バイトの `u8vector` を確保します。
+* `track`（`:track`、既定は 13 要素のベクタ）・`track-length`（`:track-length`、既定は 13 要素の 0 埋めベクタ）: A～J・K・R・音色表／メタ情報の基本 13 領域に、使用中の FM3EX パート数と PPZ8 パート数を加えたバッファ群とその長さ。`initialize` メソッドが各要素へ 65600 バイトの `u8vector` を確保します。
 * `max-total-ticks`・`max-loop-ticks`（各初期値 `0`）: 採用トラック全体での最大の合計 tick とループ tick。
 * `fm-voices`（`:fm-voices`）: 使用 FM 音色の採番状態（`<sxmml-pmd-fm-voices>`）。
 * `environment`（`:environment`）: 読み取り用の `<sxmml-output-environment>`。
@@ -47,11 +47,11 @@
 [[ref-pmd-binary-sxmml-pmd3-binary-output]]
 === `(sxmml-pmd3-binary-output env)`
 
-出力環境 `env` から PMD3 向け（`mode` を `'fc88`）のバイナリを生成し、`<sxmml-output-result>` を返します。拡張設定（`detune`・`envelopespeed`・`lfospeed`）の明示、PPZ8 トラックの使用、LFO チャンネル `B`、3 値の `evolution` LFO、3 値の `hardware` LFO、5 値・6 値エンベロープは `<sxmml-value-error>` になります。
+出力環境 `env` から PMD3 向け（`mode` を `'fc88`）のバイナリを生成し、`<sxmml-output-result>` を返します。拡張設定（`detune`・`envelopespeed`・`lfospeed`）の明示、FM3EX・PPZ8 トラックの使用、スロット選択、LFO チャンネル `B`、3 値の `evolution` LFO、3 値の `hardware` LFO、5 値・6 値エンベロープは `<sxmml-value-error>` になります。
 
 == 内部手続きの群
 
-共通の生成本体 `%sxmml-pmdx-binary-output` は、出力環境から `sxmml-pmd-output-tracks-select`（`backend` 引数は `'pmd-binary`）で A～J・L と非空の PPZ8 トラックを選び、`sxmml-pmd-for-each-track-ir` で最適化しながら順に符号化します。作業環境 `<sxmml-pmd-binary-environment>` は呼び出しごとに生成して各内部手続きへ明示的に渡します。
+共通の生成本体 `%sxmml-pmdx-binary-output` は、出力環境から `sxmml-pmd-output-tracks-select`（`backend` 引数は `'pmd-binary`）で A～J・L と非空の FM3EX・PPZ8 トラックを選び、`sxmml-pmd-for-each-track-ir` で最適化しながら順に符号化します。作業環境 `<sxmml-pmd-binary-environment>` は呼び出しごとに生成して各内部手続きへ明示的に渡します。
 
 トラック走査と命令出力の責務は、次の 6 つの群に分かれています。
 
@@ -72,6 +72,8 @@
 `%pmd-lfo-set!` は `<sxmml-mml-lfo>` と `<sxmml-pmd-lfo-evolution>` を受け付けます。`evolution` はチャンネル `#f`・`A` で `0xd6`、チャンネル `B` で `0xbd` に続けて値 1 と値 2（符号付き 1 バイト）を書き（1 値定義は値 2 を `0`）、3 値のときはさらに `0xb7` と値 3（チャンネル `B` は bit7 を立てた `0x80 | 値 3`）を書きます。値 1 が `0` の 3 値および PMD3 での 3 値は `<sxmml-value-error>` になります。
 +
 ハードウェア LFO 命令（非 FM トラックの拒否は上流の `sxmml-pmd-ir-prepare` で実施済み）は、`%pmd-hardware-osc-set!`（`<sxmml-mml-hardware-lfo>`）が `0xe0` に続けて `enable=1` なら `0x08 | speed`、`enable=0` なら `0x00` を書き、`%pmd-hardware-lfo-set!`（`<sxmml-pmd-hardware-lfo>`）が `0xe1` に続けて `(ams << 4) | pms` を書き、`%pmd-hardware-lfo-delay-set!`（`<sxmml-pmd-hardware-lfo-delay>`）が PMD4 で `0xe4` とディレイ値（0～255）を書きます。PMD3（`fc88`）での `<sxmml-pmd-hardware-lfo-delay>` は `unsupported hardware LFO values in PMD3` の `<sxmml-value-error>` です。
++
+スロット選択命令 `%pmd-slot-mask-set!`（`<sxmml-pmd-slot-mask>`）は、PMD4 で `value`（0～15 の正確な整数）を検査して `0xcf` に続けて `(ash mask 4)` を書きます。PMD3（`fc88`）では `slot mask is unsupported in PMD3` の `<sxmml-value-error>` です。
 
 リズム::
 L トラックの IR を K トラック（`%pmd-rhythm-deploy-track-u8vector-set!`）と R トラック（`%pmd-rhythm-definition-track-u8vector-set!`）へ出力します。R トラックでは局所手続きが 1 命令ずつ書き込み、`L` によるパターン区切りと重複 `L` 検査、末尾の終端 `0xff` と PMD4 向け 12 バイト領域を確定します。
@@ -99,13 +101,14 @@ PMD4 では続けて CP932 の NUL 終端文字列群と位置表を書き込み
 . 続く 26 バイトがヘッダです。リトルエンディアン 2 バイトずつ 13 個の位置を持ち、A～F・G～I・J・K・R の各トラック先頭と音色表の先頭を指します。
 . 各トラックの命令列が続きます。A～J の各トラックは `0x80` で終わります。
 . K トラックは、L が空なら `0x80` だけです。L にループがあれば `0x00 0xf6 0x01 0x80`、なければ `0x00 0x80` になります。
-. PPZ8 使用時（PMD4 のみ）は、J の先頭に `0xb4` と 8 件のリトルエンディアン 16 ビット参照欄（計 17 バイト）を置きます。使用中の PPZ8 パート本文は K の後ろに順に並び、各末尾は `0x80` です。未使用の参照欄は 0 です。PMD3（`fc88`）で PPZ8 トラックがある場合は `PPZ8 tracks are unsupported in PMD3` の `<sxmml-value-error>` になります。
-. PMD4 の拡張設定は各パート本文の先頭（J では PPZ8 参照欄の後ろ）に置きます。空の固定パートにも出力します。命令の順序は SSG のデチューン（`0xcc 0x01`）、SSG・J・PPZ8 のエンベロープ速度（`0xc9 0x01`）、FM・SSG・J・PPZ8 の LFO 速度（`0xca 0x01 0xbb 0x01`）です。省略と `normal` は命令を追加しません。PMD3 ではこれら 3 キーの明示を `<sxmml-value-error>` にします。
+. FM3EX 使用時（PMD4 のみ）は、A の先頭に `0xc6` と 3 件のリトルエンディアン 16 ビット参照欄（計 7 バイト）を置きます。使用中の FM3EX パート本文（`X`～`Z`）は K の直後に順に並び、各末尾は `0x80` です。未使用の参照欄は 0 です。PMD3（`fc88`）で FM3EX トラックがある場合は `FM3EX tracks are unsupported in PMD3` の `<sxmml-value-error>` になります。
+. PPZ8 使用時（PMD4 のみ）は、J の先頭に `0xb4` と 8 件のリトルエンディアン 16 ビット参照欄（計 17 バイト）を置きます。使用中の PPZ8 パート本文は K（および FM3EX があればその後ろ）に順に並び、各末尾は `0x80` です。未使用の参照欄は 0 です。PMD3（`fc88`）で PPZ8 トラックがある場合は `PPZ8 tracks are unsupported in PMD3` の `<sxmml-value-error>` になります。
+. PMD4 の拡張設定は各パート本文の先頭（A では FM3EX 参照欄の後ろ、J では PPZ8 参照欄の後ろ）に置きます。空の固定パートにも出力します。命令の順序は SSG のデチューン（`0xcc 0x01`）、SSG・J・PPZ8 のエンベロープ速度（`0xc9 0x01`）、FM（FM3EX を含む）・SSG・J・PPZ8 の LFO 速度（`0xca 0x01 0xbb 0x01`）です。省略と `normal` は命令を追加しません。PMD3 ではこれら 3 キーの明示を `<sxmml-value-error>` にします。
 . R トラックは、パターン位置表（ループなしは 2 バイト、ループありは 4 バイト）に続いてリズム命令列を置き、`0xff` で終わります。L が空のときはパターン位置表も命令列も置きません。PMD4 向けでは続けて 12 バイトの領域に、2 バイトずつ最大合計 tick（65535 超は `<sxmml-error>`）、`0`、最大 loop tick（`L` がなければ `0`）、`0`、メタ情報位置表へのポインタ、固定値 `0x48 0xfe` を置きます。
-. 音色表は、FM パート A～F で参照された音色の初出順に、音色番号 1 バイトと音色データ 25 バイトを並べます。PMD4 向けは末尾に `0x00 0xff` を置き、PMD3 向けは終端を置きません。
+. 音色表は、FM パート（A～F および FM3EX）で参照された音色の初出順に、音色番号 1 バイトと音色データ 25 バイトを並べます。PMD4 向けは末尾に `0x00 0xff` を置き、PMD3 向けは終端を置きません。
 . PMD4 向けでは、最後にメタ情報を置きます。`ppzfile`・`ppsfile`・`pcmfile`・`title`・`composer`・`arranger`・`memo`（0 件以上）の順に CP932 の NUL 終端文字列を並べ、各文字列への開始位置表を `0x00 0x00` で終えます。`memo` 以外の未定義項目は空文字列（`0x00` のみ）を書き、`memo` は要素の数だけ書きます（未定義または空リストのときは書き込みも位置表エントリも置きません）。
 
-PMD3 向け（`fc88`）では、メタ情報と R トラック末尾の 12 バイトを置かず、LFO のチャンネル `B`（`invalid LFO channel`）、3 値の `evolution` LFO（`unsupported evolution LFO values in PMD3`）、3 値の `hardware` LFO（`unsupported hardware LFO values in PMD3`）、5 値・6 値のエンベロープ（`unsupported envelope values in PMD3`）を `<sxmml-value-error>` にします。
+PMD3 向け（`fc88`）では、メタ情報と R トラック末尾の 12 バイトを置かず、FM3EX トラック（`FM3EX tracks are unsupported in PMD3`）、PPZ8 トラック（`PPZ8 tracks are unsupported in PMD3`）、スロット選択（`slot mask is unsupported in PMD3`）、LFO のチャンネル `B`（`invalid LFO channel`）、3 値の `evolution` LFO（`unsupported evolution LFO values in PMD3`）、3 値の `hardware` LFO（`unsupported hardware LFO values in PMD3`）、5 値・6 値のエンベロープ（`unsupported envelope values in PMD3`）を `<sxmml-value-error>` にします。
 
 == PMD4 と PMD3 の違い（MC.EXE の生成物から）
 

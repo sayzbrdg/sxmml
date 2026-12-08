@@ -162,6 +162,9 @@
         [(is-a? obj <sxmml-pmd-hardware-lfo-delay>)
          (%pmd-hardware-lfo-delay-output obj)
          (values loop-seen? depth)]
+        [(is-a? obj <sxmml-pmd-slot-mask>)
+         (%pmd-slot-mask-output obj)
+         (values loop-seen? depth)]
         [(is-a? obj <sxmml-mml-lfo-switch>)
          (%pmd-lfo-switch-output obj)
          (values loop-seen? depth)]
@@ -279,6 +282,10 @@
             (^[]
               (%pmd-source-head-output env pmd3?)
               (%pmd-source-meta-output env pmd3?)
+              (let1 parts (sxmml-pmd-fm3ex-parts tracks)
+                (unless (null? parts)
+                  (format #t "~a#FM3Extend ~a\r\n" (if pmd3? "; " "")
+                          (string-join (map symbol->string parts) ""))))
               (let1 parts (sxmml-pmd-ppz-parts tracks)
                 (unless (null? parts)
                   (format #t "~a#PPZExtend ~a\r\n" (if pmd3? "; " "")
@@ -290,7 +297,7 @@
                        (^[_ part source track ir]
                          (when track
                            (case source
-                             [(opn) (%fm-track-output env track ir part length-output fm-voice-output)]
+                             [(opn fm3ex) (%fm-track-output env track ir part length-output fm-voice-output)]
                              [(ssg) (%ssg-track-output env track ir part length-output)]
                              [(pcm ppz8) (%pcm-track-output env track ir part length-output source)]
                              [(rhythm) (%pmd-rhythm-track-output track ir length-output)])))
@@ -497,6 +504,9 @@
 
 (define (%pmd-hardware-lfo-delay-output obj)
   (format #t "#D~d" (%pmd-value-check "hardware LFO delay" (slot-ref obj 'value) 0 255)))
+
+(define (%pmd-slot-mask-output obj)
+  (format #t "s~d" (%pmd-value-check "slot mask" (slot-ref obj 'value) 0 15)))
 
 (define (%pmd-envelope-output env obj)
   (let1 envelope (hash-table-get (slot-ref env 'envelope) (slot-ref obj 'value) #f)

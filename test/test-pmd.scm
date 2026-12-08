@@ -1121,4 +1121,251 @@
                  (track-line text 'A))))
     (remove-directory* dir)))
 
+;; PMD4 の FM3 拡張パート（fm3ex）とスロット選択（sxmml-pmd-slot-set!）(#197)
+(let1 dir (sys-mkdtemp (build-path (temporary-directory) "sxmml-pmd-fm3ex"))
+  (define (render-pmd name forms :key (mode 'pmd-source) (optimize 0) (jobs 1))
+    (let1 out (build-path dir #"~|name|.mml")
+      (parameterize ([sxmml-environment (make <sxmml-environment>)])
+        (sxmml-mode-select! mode)
+        (for-each (^[f] (eval f (interaction-environment))) forms)
+        ((slot-ref (sxmml-mode-get) 'backend)
+         (make-sxmml-output-environment (sxmml-environment)
+           :output out :optimize optimize :jobs jobs))
+        (file->string out :encoding "cp932"))))
+  (define (track-line text part)
+    (find (^[l] (string-prefix? #"~|part| " l)) (string-split text "\r\n")))
+  (define (matching-lines text rx)
+    (filter rx (string-split text "\r\n")))
+  (define op-zero '(0 0 0 0 0 0 0 0 0))
+  (define voice-v0 `(define-opn-voice v0 (6 0) ,op-zero ,op-zero ,op-zero ,op-zero))
+  (define voice-v1 `(define-opn-voice v1 (4 0) ,op-zero ,op-zero ,op-zero ,op-zero))
+  (unwind-protect
+      (begin
+        ;; 1. FM3EX トラック登録・割当・上限・:part 拒否・PPZ8 併用・PMD3 ソース
+        (let ()
+          (define (lines forms :optional (mode 'pmd-source))
+            (matching-lines (render-pmd "fm3ex-parts" forms :mode mode :optimize 0)
+                            #/^(; )?#(FM3Extend|PPZExtend)|^[XYZabc] /))
+          (define base '((define-track z :sound-source 'fm3ex)
+                         (define-track a :sound-source 'fm3ex)
+                         (define-track empty :sound-source 'fm3ex)))
+          (define (many n)
+            (append-map (^[i] (let1 id (string->symbol (format "ext~d" i))
+                                `((define-track ,id :sound-source 'fm3ex) (mml ,id "r8"))))
+                        (iota n)))
+          (test* "空のFM3EXは宣言も本文も出さない" '() (lines base))
+          (test* "FM3EXは休符も含め名前順にX・Yへ割り当てる"
+                 '("#FM3Extend XY" "X l%12r" "Y l%12o4c")
+                 (lines (append base '((mml z "o4c8") (mml a "r8")))))
+          (test* "FM3EXの3パートを使用できる" "#FM3Extend XYZ" (car (lines (many 3))))
+          (test* "FM3EXの4パート目を拒否する" (test-error <sxmml-value-error>) (lines (many 4)))
+          (test* "非空FM3EXへの:part明示指定を拒否する"
+                 (test-error <sxmml-value-error>)
+                 (lines '((define-track sub1 :part 'Z :sound-source 'fm3ex) (mml sub1 "o4c8"))))
+          (test* "空FM3EXへの:part明示指定も拒否する"
+                 (test-error <sxmml-value-error>)
+                 (lines '((define-track sub1 :part 'Z :sound-source 'fm3ex))))
+          (test* "FM3EXとPPZ8を併用できる"
+                 '("#FM3Extend XY" "#PPZExtend ab" "X l%12o4d" "Y l%12o4e" "a l%12@0o4c" "b l%24@128o4d")
+                 (lines '((define-track f1 :sound-source 'fm3ex)
+                          (define-track f2 :sound-source 'fm3ex)
+                          (define-track p1 :sound-source 'ppz8)
+                          (define-track p2 :sound-source 'ppz8)
+                          (mml f1 "o4d8") (mml f2 "o4e8")
+                          (mml p1 "@0o4c8") (mml p2 "@128o4d4"))))
+          (test* "PMD3ソースではFM3Extend宣言のみコメントにする"
+                 '("; #FM3Extend X" "X l8r")
+                 (lines (append base '((mml a "r8"))) 'pmd3-source)))
+
+        ;; sxmml-pmd-fm3ex-parts / sxmml-pmd-ppz-parts の防御的カウント
+        (let ([fm (make <sxmml-output-track> :name 'f1 :sound-source 'fm3ex)]
+              [ppz (make <sxmml-output-track> :name 'p1 :sound-source 'ppz8)])
+          (let1 tracks (append (make-list 11 #f) (list fm #f ppz))
+            (test* "sxmml-pmd-fm3ex-parts と sxmml-pmd-ppz-parts は #f を含んでも種別ごとに数える"
+                   '((X) (a))
+                   (list (sxmml-pmd-fm3ex-parts tracks)
+                         (sxmml-pmd-ppz-parts tracks)))))
+
+        ;; 2. sxmml-pmd-slot-set! の正規化と引数検査
+        (let1 text (render-pmd "slot-basic"
+                               '((sxmml-pmd-slot-set! 'C '())
+                                 (mml C "o4c8")
+                                 (sxmml-pmd-slot-set! 'C '(1))
+                                 (mml C "d8")
+                                 (sxmml-pmd-slot-set! 'C '(2))
+                                 (mml C "e8")
+                                 (sxmml-pmd-slot-set! 'C '(3))
+                                 (mml C "f8")
+                                 (sxmml-pmd-slot-set! 'C '(4))
+                                 (mml C "g8")
+                                 (sxmml-pmd-slot-set! 'C '(2 1))
+                                 (mml C "a8")
+                                 (sxmml-pmd-slot-set! 'C '(4 3))
+                                 (mml C "b8")
+                                 (sxmml-pmd-slot-set! 'C '(1 2 3 4))
+                                 (mml C "o5c8"))
+                               :optimize 0)
+          (test* "sxmml-pmd-slot-set! がスロット番号リストを s0..s15 へ変換して出力する"
+                 "C l%12s0o4cs1ds2es4fs8gs3as12bs15>c"
+                 (track-line text 'C)))
+
+        (parameterize ([sxmml-environment (make <sxmml-environment>)])
+          (sxmml-mode-select! 'pmd-source)
+          (test* "sxmml-pmd-slot-set! はシンボル以外のトラック名を値エラーにする（トラック文脈なし）"
+                 '(#t #f)
+                 (guard (e [else (list (sxmml-value-error? e) (sxmml-track-context? e))])
+                   (sxmml-pmd-slot-set! "C" '(1)) #f))
+          (test* "sxmml-pmd-slot-set! は未登録トラックを参照エラーにしトラック文脈を付ける（不正スロットより先に検査）"
+                 '(#t #t missing)
+                 (guard (e [else (list (sxmml-reference-error? e)
+                                       (sxmml-track-context? e)
+                                       (and (sxmml-track-context? e) (sxmml-track-context-track e)))])
+                   (sxmml-pmd-slot-set! 'missing 999) #f))
+          (let1 cyclic (let1 p (list 1) (set-cdr! p p) p)
+            (dolist [bad `(("整数" 3) ("ドット対" (1 . 2)) ("循環リスト" ,cyclic)
+                           ("下限未満" (0)) ("上限超過" (5)) ("非整数" (1.0))
+                           ("真偽値" (#t)) ("重複" (1 1)) ("重複後半" (2 4 2)))]
+              (test* #"sxmml-pmd-slot-set! は不正スロット指定をトラック文脈付き値エラーにする: ~(car bad)"
+                     '(#t #t C)
+                     (guard (e [else (list (sxmml-value-error? e)
+                                           (sxmml-track-context? e)
+                                           (and (sxmml-track-context? e) (sxmml-track-context-track e)))])
+                       (sxmml-pmd-slot-set! 'C (cadr bad)) #f)))))
+
+        ;; 3. 適用可能トラック・FM3EX でのハードウェア LFO・PMD3 ソース・直接不正 IR
+        (let1 text (render-pmd "slot-fm-and-hwlfo"
+                               '((define-lfo osc opna-osc '(1 5))
+                                 (define-lfo vib hardware '(3 2))
+                                 (define-track ext :sound-source 'fm3ex)
+                                 (sxmml-pmd-slot-set! 'A '(1 2))
+                                 (mml A "o4c8")
+                                 (sxmml-pmd-slot-set! 'ext '(3 4))
+                                 (mml ext "H{osc} M{vib hardware} o4d8"))
+                               :optimize 0)
+          (test* "通常 FM (A) のスロット選択と FM3EX のスロット選択＋ハードウェア LFO を出力する"
+                 '("A l%12s3o4c" "X l%12s12#1,5H3,2o4d")
+                 (list (track-line text 'A) (track-line text 'X))))
+        (dolist [case '(("SSG" ((sxmml-pmd-slot-set! 'G '(1)) (mml G "o4c8")))
+                        ("PCM" ((sxmml-pmd-slot-set! 'J '(1)) (mml J "@0o4c8")))
+                        ("PPZ8" ((define-track p1 :sound-source 'ppz8) (sxmml-pmd-slot-set! 'p1 '(1)) (mml p1 "@0o4c8")))
+                        ("リズム" ((sxmml-pmd-slot-set! 'L '(1)) (rhythm L "@b8"))))]
+          (test* #"FM 以外トラックへのスロット選択を拒否する: ~(car case)"
+                 (test-error <sxmml-value-error>)
+                 (render-pmd #"slot-nonfm-~(car case)" (cadr case) :optimize 0)))
+        (test* "pmd3-source は s<n> をそのまま出力する"
+               "A l8s3o4c"
+               (track-line (render-pmd "slot-pmd3" '((sxmml-pmd-slot-set! 'A '(1 2)) (mml A "o4c8"))
+                                       :mode 'pmd3-source :optimize 0)
+                           'A))
+        (dolist [bad '(-1 16 1.5)]
+          (test* #"pmd-source は直接 <sxmml-pmd-slot-mask> の不正値を拒否する: ~bad"
+                 (test-error <sxmml-value-error>)
+                 (parameterize ([sxmml-environment (make <sxmml-environment>)])
+                   (sxmml-mode-select! 'pmd-source)
+                   (sxmml-ir-register! (list (make <sxmml-pmd-slot-mask> :value bad)) 'A)
+                   (sxmml-pmd-source-output
+                    (make-sxmml-output-environment (sxmml-environment)
+                      :output (build-path dir #"slot-bad-~|bad|.mml") :optimize 0)))))
+
+        ;; 4. 最適化連携（Pass 1 / Pass 2 / Pass 3 / -O 4 / -O 9 / 並列 jobs=2）
+        (let ([song `(,voice-v0 ,voice-v1
+                      (define-track ext1 :sound-source 'fm3ex)
+                      (define-track ext2 :sound-source 'fm3ex)
+                      ;; 通常 A は FM3EX と無関係なので冗長 @ を削除
+                      (mml A "@{v0} o4c8 @{v0} d8")
+                      ;; C・ext1(X)・ext2(Y): 3和音(v0) -> 2和音(v1) -> 3和音(v0) 復帰
+                      ;; Y の 2 回目の @0 は保護され、音量 V100 や同値 s8 は通常どおり削減
+                      (sxmml-pmd-slot-set! 'C '(1 2))
+                      (mml C "@{v0} v100 o4c8d8 @{v1} e8f8 @{v0} v100 c8d8")
+                      (sxmml-pmd-slot-set! 'ext1 '(3))
+                      (mml ext1 "@{v0} o4c8d8")
+                      (sxmml-pmd-slot-set! 'ext1 '(3 4))
+                      (mml ext1 "@{v1} e8f8")
+                      (sxmml-pmd-slot-set! 'ext1 '(3))
+                      (mml ext1 "@{v0} c8d8")
+                      (sxmml-pmd-slot-set! 'ext2 '(4))
+                      (mml ext2 "@{v0} v100 o4c8d8")
+                      (sxmml-pmd-slot-set! 'ext2 '())
+                      (mml ext2 "r4")
+                      (sxmml-pmd-slot-set! 'ext2 '(4))
+                      (mml ext2 "@{v0} v100 c8d8"))])
+          (dolist [lv '(1 2 3 4 9)]
+            (let1 text (render-pmd #"fm3ex-opt-~|lv|" song :optimize lv)
+              (test* #"FM3EX -O ~lv で Y の復帰 @0 を保持し冗長 V100・A の冗長 @0 は整理する"
+                     (if (= lv 1)
+                       '("A l%12@0o4c@0d" "Y l%12s8@0V100o4cds0r%24s8@0V100cd")
+                       '("A l%12@0o4cd" "Y l%12s8@0V100o4cds0r%24s8@0cd"))
+                     (list (track-line text 'A) (track-line text 'Y)))))
+          (test* "FM3EX 最適化は逐次(jobs=1)と並列(jobs=2)で一致する (-O 3)"
+                 (render-pmd "fm3ex-opt-j1" song :optimize 3 :jobs 1)
+                 (render-pmd "fm3ex-opt-j2" song :optimize 3 :jobs 2))
+          (test* "FM3EX 最適化は逐次(jobs=1)と並列(jobs=2)で一致する (-O 4)"
+                 (render-pmd "fm3ex-opt4-j1" song :optimize 4 :jobs 1)
+                 (render-pmd "fm3ex-opt4-j2" song :optimize 4 :jobs 2))
+          (test* "FM3EX 最適化は逐次(jobs=1)と並列(jobs=2)で一致する (-O 9)"
+                 (render-pmd "fm3ex-opt9-j1" song :optimize 9 :jobs 1)
+                 (render-pmd "fm3ex-opt9-j2" song :optimize 9 :jobs 2)))
+
+        ;; :part 'C の別名トラックでも FM3EX 使用時は @ が保護される
+        (let1 text (render-pmd "fm3ex-alias-c"
+                               `(,voice-v0 ,voice-v1
+                                 (sxmml-track-delete! 'C)
+                                 (define-track ch3 :part 'C :sound-source 'opn)
+                                 (define-track ext :sound-source 'fm3ex)
+                                 (mml ch3 "@{v0} o4c8 @{v0} d8")
+                                 (mml ext "@{v1} o4e8 @{v1} f8"))
+                               :optimize 2)
+          (test* ":part 'C の別名トラックでも FM3EX 使用時は @ を保護する"
+                 '("C l%12@0o4c@0d" "X l%12@1o4e@1f")
+                 (list (track-line text 'C) (track-line text 'X))))
+
+        ;; FM3EX 未使用の通常 FM トラックでのスロット選択: @ 保護・s の Pass 1/2/3 最適化
+        (let1 text (render-pmd "slot-only-opt"
+                               `(,voice-v0 ,voice-v1
+                                 (sxmml-pmd-slot-set! 'A '(1))
+                                 (sxmml-pmd-slot-set! 'A '(1 2))
+                                 (mml A "@{v0} o4c8")
+                                 (sxmml-pmd-slot-set! 'A '(2 1))
+                                 (mml A "@{v0} d8")
+                                 (sxmml-pmd-slot-set! 'A '(1 2 3 4))
+                                 (mml A "@{v0} e8"))
+                               :optimize 2)
+          (test* "FM3EX 未使用でもスロット選択を含む FM トラックは @ を保護し s の連続・同値再指定を整理する"
+                 "A l%12s3@0o4c@0ds15@0e"
+                 (track-line text 'A)))
+        (let1 text (render-pmd "slot-pass1-boundary"
+                               `(,voice-v0 ,voice-v1
+                                 (sxmml-pmd-slot-set! 'A '(1 2))
+                                 (mml A "@{v0}")
+                                 (sxmml-pmd-slot-set! 'A '(1 2 3 4))
+                                 (mml A "@{v0} o4c8"))
+                               :optimize 1)
+          (test* "Pass 1 で @ が境界となり s3 @0 s15 @0 の s3 と @0 が消えない"
+                 "A l%12s3@0s15@0o4c"
+                 (track-line text 'A)))
+        (let1 text (render-pmd "slot-repeat-compress"
+                               '((sxmml-pmd-slot-set! 'A '(1 2)) (mml A "o4c8")
+                                 (sxmml-pmd-slot-set! 'A '(3 4)) (mml A "d8")
+                                 (sxmml-pmd-slot-set! 'A '(1 2)) (mml A "c8")
+                                 (sxmml-pmd-slot-set! 'A '(3 4)) (mml A "d8")
+                                 (sxmml-pmd-slot-set! 'A '(1 2)) (mml A "c8")
+                                 (sxmml-pmd-slot-set! 'A '(3 4)) (mml A "d8"))
+                               :optimize 3)
+          (test* "スロット選択を含む反復列が -O 3 で圧縮される"
+                 "A l%12[s3o4cs12d]3"
+                 (track-line text 'A)))
+
+        ;; sxmml-pmd-ir-optimize 単独呼び出しでの自動保護
+        (let ([ir (list (make <sxmml-pmd-slot-mask> :value 3)
+                        (make <sxmml-mml-voice> :value 'v0)
+                        (make <sxmml-mml-note> :value 48 :ticks 12)
+                        (make <sxmml-pmd-slot-mask> :value 15)
+                        (make <sxmml-mml-voice> :value 'v0)
+                        (make <sxmml-mml-note> :value 50 :ticks 12))])
+          (dolist [lv '(1 2 3 4 9)]
+            (test* #"sxmml-pmd-ir-optimize 単独呼び出し(-O ~lv)でも <sxmml-pmd-slot-mask> を含む IR の @ を保護する"
+                   2
+                   (count (cut is-a? <> <sxmml-mml-voice>) (sxmml-pmd-ir-optimize ir lv))))))
+    (remove-directory* dir)))
+
 (test-end :exit-on-failure #t)

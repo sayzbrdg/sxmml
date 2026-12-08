@@ -162,7 +162,43 @@
                            (track-bytes bin3-data 1)
                            (let ([muc (file->string out-muc)])
                              (and (boolean (#/H5,3,2o4cH5,0,0dH5,3,2ey\$22,\$00 f/ muc))
-                                  (boolean (#/B .*H5,3,2o4cH5,0,0d/ muc)))))))))
+                                  (boolean (#/B .*H5,3,2o4cH5,0,0d/ muc))))))))
+
+        ;; PMD4 FM3EX と sxmml-pmd-slot-set! を .sxl ソースから直接使用して sxlc で変換できる
+        (let* ([source (build-path workdir "fm3ex.sxl")]
+               [out-pmd (build-path workdir "fm3ex.mml")]
+               [out-bin (build-path workdir "fm3ex.m")])
+          (call-with-output-file source
+            (^[p]
+              (display "(define-opn-voice v0 (6 0) (0 0 0 0 0 0 0 0 0) (0 0 0 0 0 0 0 0 0) (0 0 0 0 0 0 0 0 0) (0 0 0 0 0 0 0 0 0))\n" p)
+              (display "(define-opn-voice v1 (4 0) (0 0 0 0 0 0 0 0 0) (0 0 0 0 0 0 0 0 0) (0 0 0 0 0 0 0 0 0) (0 0 0 0 0 0 0 0 0))\n" p)
+              (display "(define-track (fm3a fm3b) :sound-source 'fm3ex :volume-delta 4)\n" p)
+              (display "(sxmml-pmd-slot-set! 'C '(1 2))\n" p)
+              (display "(mml C \"@{v0} o4c8d8 @{v1} e8f8 @{v0} c8d8\")\n" p)
+              (display "(sxmml-pmd-slot-set! 'fm3a '(3))\n" p)
+              (display "(mml fm3a \"@{v0} o4c8d8\")\n" p)
+              (display "(sxmml-pmd-slot-set! 'fm3a '(3 4))\n" p)
+              (display "(mml fm3a \"@{v1} e8f8\")\n" p)
+              (display "(sxmml-pmd-slot-set! 'fm3a '(3))\n" p)
+              (display "(mml fm3a \"@{v0} c8d8\")\n" p)
+              (display "(sxmml-pmd-slot-set! 'fm3b '(4))\n" p)
+              (display "(mml fm3b \"@{v0} o4c8d8\")\n" p)
+              (display "(sxmml-pmd-slot-set! 'fm3b '())\n" p)
+              (display "(mml fm3b \"r4\")\n" p)
+              (display "(sxmml-pmd-slot-set! 'fm3b '(4))\n" p)
+              (display "(mml fm3b \"@{v0} c8d8\")\n" p)))
+          (let ([r-pmd (run-sxlc source "-m" "pmd" "-O" "2" "-o" out-pmd)]
+                [r-bin (run-sxlc source "-m" "pmd-binary" "-O" "2" "-o" out-bin)])
+            (test* "sxlc で FM3EX と sxmml-pmd-slot-set! を pmd-source / pmd-binary へ -O 2 変換できる"
+                   '(0 0 #t #t #t #t)
+                   (let ([text (file->string out-pmd)]
+                         [bin (file->bytevector out-bin)])
+                     (list (car r-pmd)
+                           (car r-bin)
+                           (boolean (#/#FM3Extend XY/ text))
+                           (boolean (#/Y l%12s8@0o4cds0r%24s8@0cd/ text))
+                           (= (u8vector-ref bin 27) #xc6)
+                           (> (u8vector-length bin) 80)))))))
       )
     (remove-directory* workdir)))
 

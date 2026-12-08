@@ -3,7 +3,7 @@
 
 この索引は、sxmml を保守・改修する際に内部定義を名前から探すためのものです。動作環境は Gauche 0.9.15 です。内部の名前は MML 記述者向け API を示しません。公開機能の使い方は xref:../sxmml-reference-manual.adoc[MML 記述者向けリファレンス]、MML 文字列の記法は xref:../sxmml-mml-manual.adoc[MML コマンドマニュアル]を参照してください。
 
-モジュール直下の手続き 441 件、クラス 72 件、マクロ 16 件、合計 529 件を掲載します。 `sxmml.backend.pmd-binary` は公開名 4 件だけを掲載し、内部定義は xref:pmd-binary.adoc[本文]に概要だけを記します。`sxmml.scm` は各モジュールを継承し、独自の直下定義はありません。`sxmml.backend.pmd-binary` の `initialize`、`sxmml.form` の `report-additional-condition`、`sxmml.backend.pmd` の `sxmml-ir-setting-key`・`sxmml-ir-state-key` のメソッドは、手続き件数へ重複計上しません。局所関数と `sxlc` の直下定義は範囲外です。呼び出せない表（ハッシュ表やリスト）は対象外です。
+モジュール直下の手続き 445 件、クラス 73 件、マクロ 16 件、合計 534 件を掲載します。 `sxmml.backend.pmd-binary` は公開名 4 件だけを掲載し、内部定義は xref:pmd-binary.adoc[本文]に概要だけを記します。`sxmml.scm` は各モジュールを継承し、独自の直下定義はありません。`sxmml.backend.pmd-binary` の `initialize`、`sxmml.form` の `report-additional-condition`、`sxmml.backend.pmd` の `sxmml-ir-setting-key`・`sxmml-ir-state-key` のメソッドは、手続き件数へ重複計上しません。局所関数と `sxlc` の直下定義は範囲外です。呼び出せない表（ハッシュ表やリスト）は対象外です。
 
 識別子の命名と改名の判断は xref:naming-conventions.adoc[命名規約]を参照してください。
 
@@ -31,8 +31,8 @@
 |xref:mucom88-source.adoc[`sxmml.backend.mucom88-source`] |MUCOM88のMML生成 |12
 |xref:nsdlib-source.adoc[`sxmml.backend.nsdlib`] |トラックとIRの準備 |5
 |xref:nsdlib-source.adoc[`sxmml.backend.nsdlib-source`] |NSD.LibのMML生成 |8
-|xref:pmd.adoc[`sxmml.backend.pmd`] |PMD共通規則・初期設定・最適化選択 |24
-|xref:pmd-source.adoc[`sxmml.backend.pmd-source`] |PMD向けMML生成 |56
+|xref:pmd.adoc[`sxmml.backend.pmd`] |PMD共通規則・初期設定・最適化選択 |28
+|xref:pmd-source.adoc[`sxmml.backend.pmd-source`] |PMD向けMML生成 |57
 |xref:pmd-binary.adoc[`sxmml.backend.pmd-binary`] |PMD バイナリ生成（公開名のみ） |4
 |===
 
@@ -198,6 +198,7 @@
 |`%pmd-lfo-switch-output` |`sxmml.backend.pmd-source` |手続き・非公開 |xref:pmd-source.adoc#ref-pmd-source-internal-pmd-lfo-switch-output[項目へ]
 |`%pmd-loop-output` |`sxmml.backend.pmd-source` |手続き・非公開 |xref:pmd-source.adoc#ref-pmd-source-internal-pmd-loop-output[項目へ]
 |`%pmd-noise-freq-output` |`sxmml.backend.pmd-source` |手続き・非公開 |xref:pmd-source.adoc#ref-pmd-source-internal-pmd-noise-freq-output[項目へ]
+|`%pmd-non-voice-target?` |`sxmml.backend.pmd` |手続き・非公開 |xref:pmd.adoc#ref-pmd-internal-pmd-non-voice-target-p[項目へ]
 |`%pmd-note-check` |`sxmml.backend.pmd-source` |手続き・非公開 |xref:pmd-source.adoc#ref-pmd-source-internal-pmd-note-check[項目へ]
 |`%pmd-note-output!` |`sxmml.backend.pmd-source` |手続き・非公開 |xref:pmd-source.adoc#ref-pmd-source-internal-pmd-note-output[項目へ]
 |`%pmd-output-switch-output` |`sxmml.backend.pmd-source` |手続き・非公開 |xref:pmd-source.adoc#ref-pmd-source-internal-pmd-output-switch-output[項目へ]
@@ -218,6 +219,7 @@
 |`%pmd-rhythm-track-output` |`sxmml.backend.pmd-source` |手続き・非公開 |xref:pmd-source.adoc#ref-pmd-source-internal-pmd-rhythm-track-output[項目へ]
 |`%pmd-rhythm-volume-change-output` |`sxmml.backend.pmd-source` |手続き・非公開 |xref:pmd-source.adoc#ref-pmd-source-internal-pmd-rhythm-volume-change-output[項目へ]
 |`%pmd-rhythm-volume-output` |`sxmml.backend.pmd-source` |手続き・非公開 |xref:pmd-source.adoc#ref-pmd-source-internal-pmd-rhythm-volume-output[項目へ]
+|`%pmd-slot-mask-output` |`sxmml.backend.pmd-source` |手続き・非公開 |xref:pmd-source.adoc#ref-pmd-source-internal-pmd-slot-mask-output[項目へ]
 |`%pmd-source-head-output` |`sxmml.backend.pmd-source` |手続き・非公開 |xref:pmd-source.adoc#ref-pmd-source-internal-pmd-source-head-output[項目へ]
 |`%pmd-source-meta-output` |`sxmml.backend.pmd-source` |手続き・非公開 |xref:pmd-source.adoc#ref-pmd-source-internal-pmd-source-meta-output[項目へ]
 |`%pmd-source-output` |`sxmml.backend.pmd-source` |手続き・非公開 |xref:pmd-source.adoc#ref-pmd-source-internal-pmd-source-output[項目へ]
@@ -369,6 +371,7 @@
 |`<sxmml-pmd-hardware-lfo-delay>` |`sxmml.backend.pmd` |クラス・公開 |xref:pmd.adoc#ref-pmd-class-sxmml-pmd-hardware-lfo-delay[項目へ]
 |`<sxmml-pmd-hardware-lfo>` |`sxmml.backend.pmd` |クラス・公開 |xref:pmd.adoc#ref-pmd-class-sxmml-pmd-hardware-lfo[項目へ]
 |`<sxmml-pmd-lfo-evolution>` |`sxmml.backend.pmd` |クラス・公開 |xref:pmd.adoc#ref-pmd-class-sxmml-pmd-lfo-evolution[項目へ]
+|`<sxmml-pmd-slot-mask>` |`sxmml.backend.pmd` |クラス・公開 |xref:pmd.adoc#ref-pmd-class-sxmml-pmd-slot-mask[項目へ]
 |`<sxmml-pmd-track-environment>` |`sxmml.backend.pmd-source` |クラス・非公開 |xref:pmd-source.adoc#ref-pmd-source-class-sxmml-pmd-track-environment[項目へ]
 |`<sxmml-reference-error>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-reference-error[項目へ]
 |`<sxmml-rhythm-dump>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-rhythm-dump[項目へ]
@@ -539,6 +542,7 @@
 |`sxmml-pmd-envelope-values` |`sxmml.backend.pmd` |手続き・公開 |xref:pmd.adoc#ref-pmd-sxmml-pmd-envelope-values[項目へ]
 |`sxmml-pmd-extended-settings` |`sxmml.backend.pmd` |手続き・公開 |xref:pmd.adoc#ref-pmd-sxmml-pmd-extended-settings[項目へ]
 |`sxmml-pmd-fm-voice-number!` |`sxmml.backend.pmd` |手続き・公開 |xref:pmd.adoc#ref-pmd-sxmml-pmd-fm-voice-number-bang[項目へ]
+|`sxmml-pmd-fm3ex-parts` |`sxmml.backend.pmd` |手続き・公開 |xref:pmd.adoc#ref-pmd-sxmml-pmd-fm3ex-parts[項目へ]
 |`sxmml-pmd-for-each-fm-voice` |`sxmml.backend.pmd` |手続き・公開 |xref:pmd.adoc#ref-pmd-sxmml-pmd-for-each-fm-voice[項目へ]
 |`sxmml-pmd-for-each-track-ir` |`sxmml.backend.pmd` |手続き・公開 |xref:pmd.adoc#ref-pmd-sxmml-pmd-for-each-track-ir[項目へ]
 |`sxmml-pmd-hardware-lfo-values` |`sxmml.backend.pmd` |手続き・公開 |xref:pmd.adoc#ref-pmd-sxmml-pmd-hardware-lfo-values[項目へ]
@@ -551,6 +555,7 @@
 |`sxmml-pmd-pcm-voice-number` |`sxmml.backend.pmd` |手続き・公開 |xref:pmd.adoc#ref-pmd-sxmml-pmd-pcm-voice-number[項目へ]
 |`sxmml-pmd-ppz-parts` |`sxmml.backend.pmd` |手続き・公開 |xref:pmd.adoc#ref-pmd-sxmml-pmd-ppz-parts[項目へ]
 |`sxmml-pmd-setup!` |`sxmml.backend.pmd` |手続き・公開 |xref:pmd.adoc#ref-pmd-sxmml-pmd-setup-bang[項目へ]
+|`sxmml-pmd-slot-set!` |`sxmml.backend.pmd` |手続き・公開 |xref:pmd.adoc#ref-pmd-sxmml-pmd-slot-set-bang[項目へ]
 |`sxmml-pmd-source-output` |`sxmml.backend.pmd-source` |手続き・公開 |xref:pmd-source.adoc#ref-pmd-source-sxmml-pmd-source-output[項目へ]
 |`sxmml-pmd3-binary-output` |`sxmml.backend.pmd-binary` |手続き・公開 |xref:pmd-binary.adoc#ref-pmd-binary-sxmml-pmd3-binary-output[項目へ]
 |`sxmml-pmd3-source-output` |`sxmml.backend.pmd-source` |手続き・公開 |xref:pmd-source.adoc#ref-pmd-source-sxmml-pmd3-source-output[項目へ]

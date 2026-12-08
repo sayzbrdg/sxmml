@@ -94,8 +94,9 @@
   (unless (slot-ref env 'output)
     (error <sxmml-value-error> "output file is not specified"))
   (let* ([tracks (sxmml-pmd-output-tracks-select env 'pmd-binary)]
+         [fm3ex-count (length (sxmml-pmd-fm3ex-parts tracks))]
          [ppz-count (length (sxmml-pmd-ppz-parts tracks))]
-         [sections (+ 13 ppz-count)]
+         [sections (+ 13 fm3ex-count ppz-count)]
          [settings (sxmml-pmd-extended-settings (slot-ref env 'metadata))]
          [fm-prefix (%pmd-initial-commands settings 'opn)]
          [ssg-prefix (%pmd-initial-commands settings 'ssg)]
@@ -111,6 +112,8 @@
       (+ start (u8vector-length commands)))
     (when (and (eq? mode 'fc88) (pair? settings))
       (errorf <sxmml-value-error> "unsupported setting in PMD3: ~a" (caar settings)))
+    (when (and (positive? fm3ex-count) (eq? mode 'fc88))
+      (error <sxmml-value-error> "FM3EX tracks are unsupported in PMD3"))
     (when (and (positive? ppz-count) (eq? mode 'fc88))
       (error <sxmml-value-error> "PPZ8 tracks are unsupported in PMD3"))
     (u8vector-set! (slot-ref work 'head) 0 (slot-ref work 'head-length))
@@ -120,7 +123,11 @@
        (parameterize ([%pmd-section (format #f "track ~a" part)])
          (let1 header-offset (* 2 (+ i 1))
            (case source
-             [(opn) (%fm-track-u8vector-set! work i header-offset ir (write-prefix! i 0 fm-prefix))]
+             [(opn)
+              (when (and (zero? i) (positive? fm3ex-count))
+                (u8vector-set! (vector-ref (slot-ref work 'track) 0) 0 #xc6))
+              (%fm-track-u8vector-set! work i header-offset ir
+                                       (write-prefix! i (if (and (zero? i) (positive? fm3ex-count)) 7 0) fm-prefix))]
              [(ssg) (%ssg-track-u8vector-set! work i header-offset ir (write-prefix! i 0 ssg-prefix))]
              [(pcm)
               (when (positive? ppz-count)
@@ -131,10 +138,17 @@
               (set! rhythm ir)
               (set! rhythm-loop? (boolean (find (cut is-a? <> <sxmml-mml-loop>) ir)))
               (%pmd-rhythm-deploy-track-u8vector-set! work rhythm-loop? ir)]
-             [(ppz8)
-              ;; K の直後に各 PPZ8 本文を書き、その先頭を J の参照表に登録する。
+             [(fm3ex)
+              ;; K の直後に各 FM3EX 本文を書き、その先頭を A の参照表に登録する。
               (receive (lo hi) (%short->le-bytes (slot-ref work 'offset))
-                (let ([j (vector-ref (slot-ref work 'track) 9)] [entry (+ 1 (* 2 (- i 11)))])
+                (let ([a (vector-ref (slot-ref work 'track) 0)] [entry (+ 1 (* 2 (- i 11)))])
+                  (u8vector-set! a entry lo)
+                  (u8vector-set! a (+ entry 1) hi)))
+              (%fm-track-u8vector-set! work i #f ir (write-prefix! i 0 fm-prefix))]
+             [(ppz8)
+              ;; FM3EX（あれば）の直後に各 PPZ8 本文を書き、その先頭を J の参照表に登録する。
+              (receive (lo hi) (%short->le-bytes (slot-ref work 'offset))
+                (let ([j (vector-ref (slot-ref work 'track) 9)] [entry (+ 1 (* 2 (- i 11 fm3ex-count)))])
                   (u8vector-set! j entry lo)
                   (u8vector-set! j (+ entry 1) hi)))
               (%pcm-track-u8vector-set! work i #f ir source (write-prefix! i 0 pcm-prefix))]))))
@@ -179,6 +193,7 @@
     (%size-check (+ overall-offset track-offset))
     (if (null? rest)
       (begin
+        (%size-check (+ overall-offset track-offset 1))
         (u8vector-set! u8vec track-offset #x80)
         (vector-set! (slot-ref work 'track-length) index (+ track-offset 1))
         (slot-set! work 'offset (+ overall-offset track-offset 1))
@@ -233,6 +248,8 @@
            (values (%pmd-hardware-lfo-set! u8vec track-offset obj) loop-seen? repeat-stack)]
           [(is-a? obj <sxmml-pmd-hardware-lfo-delay>)
            (values (%pmd-hardware-lfo-delay-set! work u8vec track-offset obj) loop-seen? repeat-stack)]
+          [(is-a? obj <sxmml-pmd-slot-mask>)
+           (values (%pmd-slot-mask-set! work u8vec track-offset obj) loop-seen? repeat-stack)]
           [(is-a? obj <sxmml-mml-lfo-switch>)
            (values (%pmd-lfo-switch-set! work u8vec track-offset obj) loop-seen? repeat-stack)]
           [(or (is-a? obj <sxmml-mml-lfo>) (is-a? obj <sxmml-pmd-lfo-evolution>))
@@ -610,6 +627,16 @@
       (errorf <sxmml-value-error> "invalid hardware LFO delay: ~s (expected an integer from 0 to 255)" delay))
     (u8vector-set! u8vec offset #xe4)
     (u8vector-set! u8vec (+ offset 1) delay)
+    (+ offset 2)))
+
+(define (%pmd-slot-mask-set! work u8vec offset obj)
+  (when (eq? (slot-ref work 'mode) 'fc88)
+    (error <sxmml-value-error> "slot mask is unsupported in PMD3"))
+  (let1 mask (slot-ref obj 'value)
+    (unless (and (exact-integer? mask) (<= 0 mask 15))
+      (errorf <sxmml-value-error> "invalid slot mask: ~s (expected an integer from 0 to 15)" mask))
+    (u8vector-set! u8vec offset #xcf)
+    (u8vector-set! u8vec (+ offset 1) (ash mask 4))
     (+ offset 2)))
 
 (define (%pmd-envelope-set! work u8vec offset obj)
