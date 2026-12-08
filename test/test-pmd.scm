@@ -564,6 +564,12 @@
                    (g-line (pmd-text "opt-evolution-repeat"
                                      '((define-lfo EV2 evolution (list 3 6))
                                        (mml G "o4M{EV2 A}c8M{EV2 A}c8M{EV2 A}c8M{EV2 A}c8"))
+                                     'pmd-source :repeat)))
+            (test* "repeat compression folds mixed omitted and explicit A evolution commands"
+                   "G l%12[MD3,6o4c]4"
+                   (g-line (pmd-text "opt-evolution-repeat-mixed-ch"
+                                     '((define-lfo 1 evolution (list 3 6))
+                                       (mml G "o4M1c8M{1 A}c8M1c8M{1 A}c8"))
                                      'pmd-source :repeat))))
           (let* ([env (make <sxmml-output-environment>)]
                  [_ (hash-table-put! (slot-ref env 'lfo) 'L1 (make <sxmml-lfo> :id 'L1 :type 'default :value '(1 2 3 4)))]
@@ -582,7 +588,38 @@
                          (class-of (list-ref prepared 3))
                          (slot-ref (list-ref prepared 1) 'value)
                          (slot-ref (list-ref prepared 1) 'channel)
-                         (is-a? (list-ref prepared 1) <sxmml-mml-lfo>)))))
+                         (is-a? (list-ref prepared 1) <sxmml-mml-lfo>))))
+          (let* ([<custom-lfo> (make <class> :supers (list <sxmml-mml-lfo>)
+                                     :slots '((tag :init-keyword :tag) (unset)))]
+                 [env (make <sxmml-output-environment>)]
+                 [_ (hash-table-put! (slot-ref env 'lfo) 'L1 (make <sxmml-lfo> :id 'L1 :type 'default :value '(1 2 3 4)))]
+                 [_ (hash-table-put! (slot-ref env 'lfo) 'EV1 (make <sxmml-lfo> :id 'EV1 :type 'evolution :value '(3 6)))]
+                 [orig-lfo (make <sxmml-mml-lfo> :value 'L1 :channel #f)]
+                 [orig-sw (make <sxmml-mml-lfo-switch> :value #f :channel #f)]
+                 [orig-ev (make <sxmml-mml-lfo> :value 'EV1 :channel #f)]
+                 [orig-direct-ev (make <sxmml-pmd-lfo-evolution> :value 'EV1 :channel #f)]
+                 [orig-custom (make <custom-lfo> :value 'L1 :channel #f :tag 'keep)]
+                 [orig-bad (make <sxmml-mml-lfo-switch> :value #t :channel 'C)]
+                 [ir (list orig-lfo orig-sw orig-ev orig-direct-ev orig-custom orig-bad)]
+                 [prepared (sxmml-pmd-ir-prepare ir env)])
+            (test* "sxmml-pmd-ir-prepare normalizes omitted channel #f to A non-destructively"
+                   (list 'A 'A 'A 'A 'A 'C
+                         #f #f #f #f #f
+                         <custom-lfo> 'keep #f)
+                   (list (slot-ref (list-ref prepared 0) 'channel)
+                         (slot-ref (list-ref prepared 1) 'channel)
+                         (slot-ref (list-ref prepared 2) 'channel)
+                         (slot-ref (list-ref prepared 3) 'channel)
+                         (slot-ref (list-ref prepared 4) 'channel)
+                         (slot-ref (list-ref prepared 5) 'channel)
+                         (slot-ref orig-lfo 'channel)
+                         (slot-ref orig-sw 'channel)
+                         (slot-ref orig-ev 'channel)
+                         (slot-ref orig-direct-ev 'channel)
+                         (slot-ref orig-custom 'channel)
+                         (class-of (list-ref prepared 4))
+                         (slot-ref (list-ref prepared 4) 'tag)
+                         (slot-bound? (list-ref prepared 4) 'unset)))))
         ;; PMD が使うメタデータは、title などが文字列、memo が文字列か文字列のリストで、
         ;; それ以外は書くときにキーと値を示して失敗する (#13)
         (dolist [case `(("title-number" pmd-source ((define-metadata title 1))
