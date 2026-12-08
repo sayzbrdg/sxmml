@@ -202,21 +202,19 @@
 
 (define (sxmml-mucom88-ir-prepare ir)
   (let1 tree (%repeat-sequence ir)
-    (cond [(any (^[obj] (and (is-a? obj <sxmml-mml-lfo-command>)
-                             (not (%hardware-lfo-command? obj))))
-                ir)
-           (let ()
-             (define (normalize-tree nodes)
-               (map (^[node]
-                      (match node
-                        [('repeat start front escape back end)
-                         (list 'repeat start (normalize-tree front) escape (normalize-tree back) end)]
-                        [obj (if (is-a? obj <sxmml-mml-lfo-command>) (%canonical-lfo obj) obj)]))
-                    nodes))
-             (%flatten-repeat-tree (%lfo-resolve (normalize-tree tree))))]
-          [(any (cut is-a? <> <sxmml-mml-lfo-command>) ir)
-           (map (^[obj] (if (is-a? obj <sxmml-mml-lfo-command>) (%canonical-lfo obj) obj)) ir)]
-          [else ir])))
+    (if (any (^[obj] (and (is-a? obj <sxmml-mml-lfo-command>)
+                          (not (%hardware-lfo-command? obj))))
+             ir)
+      (let ()
+        (define (normalize-tree nodes)
+          (map (^[node]
+                 (match node
+                   [('repeat start front escape back end)
+                    (list 'repeat start (normalize-tree front) escape (normalize-tree back) end)]
+                   [obj (if (is-a? obj <sxmml-mml-lfo-command>) (%canonical-lfo obj) obj)]))
+               nodes))
+        (%flatten-repeat-tree (%lfo-resolve (normalize-tree tree))))
+      ir)))
 
 (define (%with-track-context track thunk)
   (guard (e [(and (sxmml-error? e) (not (sxmml-track-context? e)))

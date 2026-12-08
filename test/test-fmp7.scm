@@ -262,4 +262,25 @@
                (map (^[s] (list (slot-ref s 'channel) (slot-ref s 'suffix)))
                     (filter (cut is-a? <> <sxmml-fmp7-lfo-set>) ir)))))
 
+;; ir-prepare の冪等性とスイッチのみ IR の正規化・不正チャンネル拒否
+(let* ([first (sxmml-fmp7-ir-prepare (compile-ir "Mf M0 c8 Mt d8"))]
+       [second (sxmml-fmp7-ir-prepare first)])
+  (test* "sxmml-fmp7-ir-prepareは2回連続呼び出しでも同じLFOセット・スイッチを保つ"
+         (map (^[o] (if (is-a? o <sxmml-fmp7-lfo-set>)
+                      (list 'lfo-set (slot-ref o 'value) (slot-ref o 'channel) (slot-ref o 'suffix))
+                      (class-of o)))
+              first)
+         (map (^[o] (if (is-a? o <sxmml-fmp7-lfo-set>)
+                      (list 'lfo-set (slot-ref o 'value) (slot-ref o 'channel) (slot-ref o 'suffix))
+                      (class-of o)))
+              second)))
+(let1 ir (sxmml-fmp7-ir-prepare (compile-ir "Mf c8 Mt d8"))
+  (test* "スイッチのみのIRでも省略チャンネルがAへ正規化される"
+         '((A #f) (A #t))
+         (map (^[o] (list (slot-ref o 'channel) (slot-ref o 'value)))
+              (filter (cut is-a? <> <sxmml-mml-lfo-switch>) ir))))
+(test* "スイッチのみのIRでも不正チャンネルEはエラーになる"
+       (test-error <sxmml-value-error>)
+       (sxmml-fmp7-ir-prepare (compile-ir "Mf{E} c8")))
+
 (test-end :exit-on-failure #t)

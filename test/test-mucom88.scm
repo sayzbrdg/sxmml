@@ -493,6 +493,35 @@
                            (class-of n)))
                    via-fallback)))))
 
+  ;; ir-prepare の冪等性とスイッチのみ IR の正規化・不正チャンネル拒否
+  (with-mucom-env
+   (^[]
+     (fm-setup)
+     (mml G "Mf M0 c8 Mt d8")
+     (let* ([raw (sxmml-ir-flatten (slot-ref (sxmml-track-get 'G) 'compiled-data))]
+            [first (sxmml-mucom88-ir-prepare raw)]
+            [second (sxmml-mucom88-ir-prepare first)])
+       (test* "sxmml-mucom88-ir-prepareは2回連続呼び出しでも同じLFOセット・スイッチを保つ"
+              (map (^[o] (if (is-a? o <sxmml-mucom88-lfo-set>)
+                           (list 'lfo-set (slot-ref o 'value) (slot-ref o 'channel) (slot-ref o 'enabled))
+                           (class-of o)))
+                   first)
+              (map (^[o] (if (is-a? o <sxmml-mucom88-lfo-set>)
+                           (list 'lfo-set (slot-ref o 'value) (slot-ref o 'channel) (slot-ref o 'enabled))
+                           (class-of o)))
+                   second)))))
+  (with-mucom-env
+   (^[]
+     (mml G "Mf c8 Mt d8")
+     (let1 ir (sxmml-mucom88-ir-prepare (sxmml-ir-flatten (slot-ref (sxmml-track-get 'G) 'compiled-data)))
+       (test* "スイッチのみのIRでも省略チャンネルがAへ正規化される"
+              '((A #f) (A #t))
+              (map (^[o] (list (slot-ref o 'channel) (slot-ref o 'value)))
+                   (filter (cut is-a? <> <sxmml-mml-lfo-switch>) ir))))))
+  (test* "スイッチのみのIRでも不正チャンネルBはエラーになる"
+         (test-error <sxmml-value-error>)
+         (sxmml-mucom88-ir-prepare (list (make <sxmml-mml-lfo-switch> :value #f :channel 'B))))
+
   ;; 脱出付き反復・1回反復・入れ子反復・-O 2 後の @ 切替 yTL 再出力
   (let1 nodes (prepare-track fm-setup 'G 'ssg "[K2 c8 : K0 d8]2 c8")
     (test* "状態不変な脱出付き反復は維持し後続は脱出時の移調(K2)を引き継ぐ"
