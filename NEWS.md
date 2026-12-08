@@ -2,6 +2,8 @@
 
 ## 未リリース
 
+- FMP7・MUCOM88 バックエンドのソフトウェア LFO 到達状態解析と最適化方針を統一した。両バックエンドの前処理（`sxmml-fmp7-ir-prepare`・`sxmml-mucom88-ir-prepare`）で最適化前に到達状態解析および同一時刻内の先頭スイッチ吸収（他設定・他チャンネル・ハードウェア LFO 跨ぎ対応）を行って専用 IR（`<sxmml-fmp7-lfo-set>`・`<sxmml-mucom88-lfo-set>`）へ解決し、MUCOM88 の Pass 1・Pass 2 フィルタを `<sxmml-mml-lfo-command>` 全体除外へ統一した。これにより、MUCOM88 の同一時刻スイッチ重複を含む反復での `-O 1` 以上エラーや、FMP7・MUCOM88 の `-O 3` 以上での反復圧縮による到達状態曖昧エラーを解消した。あわせて FMP7 の内部手続き `sxmml-fmp7-lfo-output-prepare` を廃止し、MUCOM88 で状態変化を伴う反復内の曖昧な単独 `M` も FMP7・PMD ハードウェア LFO と同じく値エラーに統一した（#248）。
+
 - 共通最適化器の第 2 段階（`sxmml-ir-remove-redundant-settings` / `-O 2` 以上）で、移調（`K`・`K*`）と出力選択（`P`）の状態追跡および不要な再指定の除去に対応した（#249）。
 
 - PMD バックエンドの前処理（`sxmml-pmd-ir-prepare`）で、ソフトウェア LFO（`evolution` を含む）の省略チャンネル（`#f`）を `'A` へ正規化するようにした。同一トラック内でチャンネル省略表記（`M1`・`Mt`・`Mf`）と明示 `A`（`M{L1 A}`・`Mt{A}`・`Mf{A}`）を混在させた際に `-O 2` 以上で再指定が誤削除される不具合を修正し、`evolution` 混在表記も `-O 3` 以上で同一命令として反復圧縮されるようにした（#247）。

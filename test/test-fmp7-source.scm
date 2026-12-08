@@ -134,6 +134,20 @@
                     "Lo4c#12MPV8,2,1,24,0,1,0SP1" "/MPV8,2,1,24,0,1,0SP0o4d#12SP1"))
         (test* "反復で有効・無効が混在する単独M" (test-error <sxmml-value-error>)
                (render 'opn "Mf[M0 c8 Mt d8]2" lfo-setup))
+        (for-each (^[level]
+                    (test* #"O~level で M0 c8 Mf d8 反復圧縮が ON/OFF 状態を保って出力される" #t
+                           (has (render 'opn "M0 c8 Mf d8 M0 c8 Mf d8 M0 c8 Mf d8" lfo-setup level)
+                                (if (< level 3)
+                                  "MPV8,2,1,24,0,1,0o4c#12SP0o4d#12MPV8,2,1,24,0,1,0SP0o4c#12SP0o4d#12MPV8,2,1,24,0,1,0SP0o4c#12SP0o4d#12"
+                                  "MPV8,2,1,24,0,1,0[o4c#12SP0o4d#12/MPV8,2,1,24,0,1,0SP0]3"))))
+                  '(0 3 4 9))
+        (test* "案B: 同一時刻の別設定・別チャンネル跨ぎと複数スイッチの出力" #t
+               (and (has (render 'opn "Mf [M0 v8 Mt c8]2" lfo-setup 0)
+                         "SP0[MPV8,2,1,24,0,1,0SP1v8o4c#12]2")
+                    (has (render 'opn "M{0 A} M{1 B} Mt{A} Mt{B} c8" lfo-setup 0)
+                         "MPV8,2,1,24,0,1,0SP1MQV0,1,2,3,0,1,0SQ1o4c#12")
+                    (has (render 'opn "M0 Mf Mt c8" lfo-setup 0)
+                         "MPV8,2,1,24,0,1,0SP0SP1o4c#12")))
         (test* "LFOの速度0" (test-error <sxmml-value-error>) (render 'ssg "M0" (^[] (define-lfo 0 '(0 0 1 24)))))
         (test* "未定義のLFO" (test-error <sxmml-reference-error>) (render 'ssg "M0"))
         (test* "未対応のLFOチャネル" (test-error <sxmml-value-error>) (render 'ssg "M{0 E}" lfo-setup))

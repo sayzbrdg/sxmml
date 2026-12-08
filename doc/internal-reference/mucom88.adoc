@@ -3,7 +3,7 @@
 
 MUCOM88 向けのソース生成（xref:mucom88-source.adoc[`sxmml.backend.mucom88-source`]）で使う、既定トラック設定、一括改名、トラック選択、反復検査と最適化選択、FM 音色採番、値域検査、および FM `yTL`・移調・リズム 7 値音量・LFO 到達状態の解析を提供します。
 
-実装は link:../../sxmml/backend/mucom88.scm[mucom88.scm] にあります。このモジュールは 34 手続きと 1 クラス（計 35 件）を定義し、16 手続きと 1 クラスを公開します。呼び出せない定数表（`%mucom88-parts`・`%mucom88-repeat-depth-max`・`%mucom88-fm-voice-max`・`%rhythm-volume-slots`）は索引の掲載対象外です。
+実装は link:../../sxmml/backend/mucom88.scm[mucom88.scm] にあります。このモジュールは 35 手続きと 2 クラス（計 37 件）を定義し、16 手続きと 2 クラスを公開します。呼び出せない定数表（`%mucom88-parts`・`%mucom88-repeat-depth-max`・`%mucom88-fm-voice-max`・`%rhythm-volume-slots`）は索引の掲載対象外です。
 
 == トラック設定と選択
 
@@ -27,12 +27,12 @@ PMD モードと同一の 11 トラック構成（`A`～`F`: `opn`・`volume-del
 [[ref-mucom88-sxmml-mucom88-ir-prepare]]
 === `(sxmml-mucom88-ir-prepare ir)`
 
-`%repeat-sequence` で反復構造・回数（1～255）・入れ子上限（16 段）・`L` の位置を検査したうえで、`<sxmml-mml-lfo-command>` のチャンネルを検査し、`#f` を `'A` へ正規化した IR 列を非破壊で返します。`'A`・`'hardware`・`#f` 以外のチャンネルは `<sxmml-value-error>` です。
+`%repeat-sequence` で反復構造・回数（1～255）・入れ子上限（16 段）・`L` の位置を検査したうえで、`<sxmml-mml-lfo-command>` のチャンネルを検査し、`#f` を `'A` へ正規化します。ソフトウェア LFO 命令（`channel != 'hardware`）が含まれる場合は木上で `%lfo-resolve` による到達状態解析・同一時刻内の先頭スイッチ吸収・`<sxmml-mucom88-lfo-set>` 化を行い、`%flatten-repeat-tree` で元の反復区切りを保った平坦な IR 列へ戻して返します（`'A`・`'hardware`・`#f` 以外のチャンネルは `<sxmml-value-error>`）。
 
 [[ref-mucom88-sxmml-mucom88-ir-optimize]]
 === `(sxmml-mucom88-ir-optimize ir level :optional (track-name #f))`
 
-`sxmml-mucom88-ir-prepare` で反復検査と LFO チャンネル正規化を行ったうえで、整数の最適化レベル `level` に応じた最適化を行います。Pass 1・Pass 2 の両方に `%mucom88-optimize-target?` を渡し、`<sxmml-mml-hardware-lfo>` と `channel = 'hardware` の `<sxmml-mml-lfo-command>` を整理・冗長除去の対象外として順序と出現回数を保持します。`0` 以下は正規化後の列そのまま、`1` は局所整理、`2` は基本組合せ、`3` は反復圧縮（`max-depth 16`）、`9` は全幅探索（`max-depth 16`、3,072 要素超で警告）、`9` を除く `4` 以上は展開付き反復圧縮（`max-depth 16`）です。
+`sxmml-mucom88-ir-prepare` で反復検査・LFO チャンネル正規化・ソフトウェア LFO 解決を行ったうえで、整数の最適化レベル `level` に応じた最適化を行います。Pass 1・Pass 2 の両方に `%mucom88-optimize-target?` を渡し、`<sxmml-mml-hardware-lfo>` と `<sxmml-mml-lfo-command>` 全体（ソフトウェア・ハードウェア）を整理・冗長除去の対象外として順序と出現回数を保持します。`0` 以下は前処理後の列そのまま、`1` は局所整理、`2` は基本組合せ、`3` は反復圧縮（`max-depth 16`）、`9` は全幅探索（`max-depth 16`、3,072 要素超で警告）、`9` を除く `4` 以上は展開付き反復圧縮（`max-depth 16`）です。
 
 [[ref-mucom88-sxmml-mucom88-for-each-track-ir]]
 === `(sxmml-mucom88-for-each-track-ir emit tracks env)`
@@ -46,10 +46,13 @@ PMD モードと同一の 11 トラック構成（`A`～`F`: `opn`・`volume-del
 `obj` が `<sxmml-mml-lfo-command>` かつ `channel` が `'hardware` であれば真を返します。
 
 [[ref-mucom88-internal-mucom88-optimize-target-p]]`(%mucom88-optimize-target? obj)`::
-MUCOM88 最適化の Pass 1・Pass 2 対象フィルタです。`<sxmml-mml-hardware-lfo>` または `%hardware-lfo-command?` が真のオブジェクトには `#f`、それ以外には `#t` を返します。
+MUCOM88 最適化の Pass 1・Pass 2 対象フィルタです。`<sxmml-mml-hardware-lfo>` または `<sxmml-mml-lfo-command>`（ソフトウェア・ハードウェア双方）には `#f`、それ以外には `#t` を返します。
 
 [[ref-mucom88-internal-canonical-lfo]]`(%canonical-lfo obj)`::
 `<sxmml-mml-lfo-command>` のチャンネルを検査し、`#f` の場合は非破壊コピーを作成して `'A` に正規化します。`'A` と `'hardware` はそのまま返し、それ以外は `<sxmml-value-error>` です。
+
+[[ref-mucom88-internal-flatten-repeat-tree]]`(%flatten-repeat-tree nodes)`::
+`(repeat start front escape back end)` ノードを含む木 `nodes` を、元の `<sxmml-mml-repeat-start>`・`<sxmml-mml-repeat-break>`・`<sxmml-mml-repeat-end>` オブジェクトを保った平坦な IR リストへ戻します。
 
 [[ref-mucom88-internal-repeat-sequence]]`(%repeat-sequence ir)`::
 平坦な IR 列の有限反復・回数（1～255）・入れ子深さ（最大 16 段）・`L` 位置（反復内不可・重複不可）を検査し、`(repeat start front escape back end)` を含む木を返します。
@@ -117,10 +120,21 @@ MUCOM88 最適化の Pass 1・Pass 2 対象フィルタです。`<sxmml-mml-hard
 
 == 状態解決と LFO 到達状態解析
 
+[[ref-mucom88-class-lfo-set]]
+=== `<sxmml-mucom88-lfo-set>`
+
+親クラスは `<sxmml-mml-track-setting>` です。最適化前に到達状態と同一時刻内の先頭スイッチ吸収を解決した MUCOM88 ソフトウェア LFO 設定命令を表します。
+
+* `value`（親クラス継承）: LFO 定義 ID
+* `channel`（`:channel`、既定値 `'A`）: 正規化済みチャンネル（`'A`）
+* `enabled`（`:enabled`、既定値 `#t`）: 実行後の有効状態（`#f` のとき出力側で `MF0` を補う）
+
+`sxmml-ir-setting-key`・`sxmml-ir-state-key` には未登録のため Pass 1 の境界かつ Pass 2 の対象外となり、Pass 3 では C 拡張の全スロット比較により `enabled` の違いが区別されます。
+
 [[ref-mucom88-sxmml-mucom88-track-prepare]]
 === `(sxmml-mucom88-track-prepare env track source ir :optional (default-osc-speed #f))`
 
-1 トラック分の IR 列を `%repeat-sequence` で検査しつつ木を構築し、LFO 命令が含まれる場合は木内の `<sxmml-mml-lfo-command>` を `%canonical-lfo` で検査・正規化します。続いて非 FM トラック（`source` が `'opn` 以外）にハードウェア LFO 命令が含まれていれば `<sxmml-value-error>` を送出します。そのうえで `%state-resolve`（`default-osc-speed` を引き渡す）により状態解決・ハードウェア LFO 解決・変動有限反復の展開を行い、ソフトウェア LFO（`channel != 'hardware`）が存在する場合のみ `%lfo-annotate` を適用した注釈付きノード列を返します。
+1 トラック分の IR 列を `%repeat-sequence` で検査しつつ木を構築し、LFO 命令が含まれる場合は木内の `<sxmml-mml-lfo-command>` を `%canonical-lfo` で検査・正規化します。続いて非 FM トラック（`source` が `'opn` 以外）にハードウェア LFO 命令が含まれていれば `<sxmml-value-error>` を送出します。`sxmml-mucom88-ir-prepare` を通さずに未解決のソフトウェア `<sxmml-mml-lfo>`（`channel != 'hardware`）が直接渡された場合は、`%state-resolve` の直前で `%lfo-resolve` を適用します。そのうえで `%state-resolve`（`default-osc-speed` を引き渡す）により状態解決・ハードウェア LFO 解決・変動有限反復の展開を行った注釈付きノード列を返します。
 
 [[ref-mucom88-internal-lfo-after]]`(%lfo-after effect state)`::
 LFO 区間効果（0:変化なし、1:無効、2:有効）を状態へ適用します。
@@ -129,10 +143,10 @@ LFO 区間効果（0:変化なし、1:無効、2:有効）を状態へ適用し�
 2 つの LFO 到達状態の和集合（ビット論理和）を返します。
 
 [[ref-mucom88-internal-lfo-region]]`(%lfo-region nodes)`::
-ノード列のソフトウェア LFO 区間効果と注釈生成手続きの対を返します。直後に続く同一チャンネルのスイッチ命令は 1 つの `(lfo-set setting enabled switch)` へまとめ、曖昧な到達状態の単独 `M` は `<sxmml-value-error>` にします。
+ノード列のソフトウェア LFO 区間効果と解決済みノード列生成手続きの対を返します。`channel = 'hardware` の命令は効果 `0` として素通りさせます。各ソフトウェア `<sxmml-mml-lfo>` は同一時刻内の `<sxmml-mml-setting>`（同一チャンネルの `<sxmml-mml-lfo>` を除く）を跨いで最初に見つかった同一チャンネルの `<sxmml-mml-lfo-switch>` のみを吸収し（間の別設定や 2 個目以降のスイッチは元の位置に保持）、`<sxmml-mucom88-lfo-set>` へ変換します。曖昧な到達状態の単独 `M` は `<sxmml-value-error>` にします。
 
-[[ref-mucom88-internal-lfo-annotate]]`(%lfo-annotate nodes)`::
-初期状態を有効（`2`）として `L` の前後へ `%lfo-region` を適用します。
+[[ref-mucom88-internal-lfo-resolve]]`(%lfo-resolve nodes)`::
+初期状態を有効（`2`）として `L` の前後へ `%lfo-region` を適用し、ソフトウェア `<sxmml-mml-lfo>` を `<sxmml-mucom88-lfo-set>` へ変換した木を返します。
 
 [[ref-mucom88-internal-carrier-slots]]`(%carrier-slots al)`::
 OPN アルゴリズム `al`（0～7）に対応するキャリアオペレータ番号（1～4）のリストを返します。

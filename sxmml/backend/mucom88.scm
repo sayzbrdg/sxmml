@@ -34,7 +34,8 @@
   (use sxmml.environment)
   (use sxmml.voice)
   (use sxmml.optimizer)
-  (export sxmml-mucom88-setup! sxmml-mucom88-tracks-rename-native!
+  (export <sxmml-mucom88-lfo-set>
+          sxmml-mucom88-setup! sxmml-mucom88-tracks-rename-native!
           sxmml-mucom88-tracks-select sxmml-mucom88-ir-prepare
           sxmml-mucom88-ir-optimize sxmml-mucom88-for-each-track-ir
           sxmml-mucom88-default-osc-speed sxmml-mucom88-track-prepare
@@ -43,6 +44,12 @@
           sxmml-mucom88-hardware-osc-values sxmml-mucom88-hardware-lfo-values
           sxmml-mucom88-envelope-values sxmml-mucom88-metadata-entries))
 (select-module sxmml.backend.mucom88)
+
+;; 最適化前の到達状態解析で解決した MUCOM88 ソフトウェア LFO 設定命令。
+;; sxmml-ir-setting-key / sxmml-ir-state-key には登録しない（Pass 1 境界かつ Pass 2 対象外）。
+(define-class <sxmml-mucom88-lfo-set> (<sxmml-mml-track-setting>)
+  ([channel :init-keyword :channel :init-value 'A]
+   [enabled :init-keyword :enabled :init-value #t]))
 
 ;; (PMD互換パート名 MUCOM88出力パート名 音源種別 既定volume-delta)
 (define %mucom88-parts
@@ -161,11 +168,11 @@
   (and (is-a? obj <sxmml-mml-lfo-command>)
        (eq? (slot-ref obj 'channel) 'hardware)))
 
-;; MUCOM88 では共有レジスタ 0x22 に作用する H および channel=hardware の LFO 命令を
+;; MUCOM88 では共有レジスタ 0x22 に作用する H および LFO 関連命令全体（ソフトウェア・ハードウェア）を
 ;; Pass 1（順序並べ替え・畳み込み）と Pass 2（冗長除去）の両方の対象外とする。
 (define (%mucom88-optimize-target? obj)
   (not (or (is-a? obj <sxmml-mml-hardware-lfo>)
-           (%hardware-lfo-command? obj))))
+           (is-a? obj <sxmml-mml-lfo-command>))))
 
 (define (%canonical-lfo obj)
   (let1 ch (slot-ref obj 'channel)
@@ -181,11 +188,35 @@
           [(memq ch '(A hardware)) obj]
           [else (errorf <sxmml-value-error> "invalid MUCOM88 LFO channel: ~s (expected #f, A or hardware)" ch)])))
 
+(define (%flatten-repeat-tree nodes)
+  (define (collect xs rev)
+    (let loop ([rest xs] [acc rev])
+      (cond [(null? rest) acc]
+            [(and (pair? (car rest)) (eq? (caar rest) 'repeat))
+             (match-let1 ('repeat start front escape back end) (car rest)
+               (let* ([acc1 (collect front (cons start acc))]
+                      [acc2 (if escape (collect back (cons escape acc1)) acc1)])
+                 (loop (cdr rest) (cons end acc2))))]
+            [else (loop (cdr rest) (cons (car rest) acc))])))
+  (reverse! (collect nodes '())))
+
 (define (sxmml-mucom88-ir-prepare ir)
-  (%repeat-sequence ir)
-  (if (any (cut is-a? <> <sxmml-mml-lfo-command>) ir)
-    (map (^[obj] (if (is-a? obj <sxmml-mml-lfo-command>) (%canonical-lfo obj) obj)) ir)
-    ir))
+  (let1 tree (%repeat-sequence ir)
+    (cond [(any (^[obj] (and (is-a? obj <sxmml-mml-lfo-command>)
+                             (not (%hardware-lfo-command? obj))))
+                ir)
+           (let ()
+             (define (normalize-tree nodes)
+               (map (^[node]
+                      (match node
+                        [('repeat start front escape back end)
+                         (list 'repeat start (normalize-tree front) escape (normalize-tree back) end)]
+                        [obj (if (is-a? obj <sxmml-mml-lfo-command>) (%canonical-lfo obj) obj)]))
+                    nodes))
+             (%flatten-repeat-tree (%lfo-resolve (normalize-tree tree))))]
+          [(any (cut is-a? <> <sxmml-mml-lfo-command>) ir)
+           (map (^[obj] (if (is-a? obj <sxmml-mml-lfo-command>) (%canonical-lfo obj) obj)) ir)]
+          [else ir])))
 
 (define (%with-track-context track thunk)
   (guard (e [(and (sxmml-error? e) (not (sxmml-track-context? e)))
@@ -454,24 +485,40 @@
           (^[s]
             (when (and (eqv? s 3) (not switch))
               (error <sxmml-value-error> "ambiguous MUCOM88 LFO switch state"))
-            (list 'lfo-set obj (eqv? s 2) switch))))
+            (make <sxmml-mucom88-lfo-set>
+              :value (slot-ref obj 'value)
+              :channel (slot-ref obj 'channel)
+              :enabled (if switch (boolean (slot-ref switch 'value)) (eqv? s 2))))))
+  ;; 同一時刻内の <sxmml-mml-setting>（同一チャンネルの <sxmml-mml-lfo> を除く）を跨ぎ、
+  ;; 最初に見つかった同一チャンネルの <sxmml-mml-lfo-switch> のみを吸収して返す。
+  (define (extract-paired-switch ch rest)
+    (let scan ([xs rest] [skipped '()])
+      (cond [(null? xs) (values #f rest)]
+            [(pair? (car xs)) (values #f rest)]
+            [(and (is-a? (car xs) <sxmml-mml-lfo-switch>)
+                  (eq? (slot-ref (car xs) 'channel) ch))
+             (values (car xs) (append-reverse skipped (cdr xs)))]
+            [(and (is-a? (car xs) <sxmml-mml-setting>)
+                  (not (and (is-a? (car xs) <sxmml-mml-lfo>)
+                            (eq? (slot-ref (car xs) 'channel) ch))))
+             (scan (cdr xs) (cons (car xs) skipped))]
+            [else (values #f rest)])))
   (let loop ([xs nodes] [acc '()])
     (match xs
       [() (sequence (reverse! acc))]
       [(('repeat start f escape b end) . rest)
        (loop rest (cons (repeat-region start f escape b end) acc))]
       [(obj . rest)
-       (cond [(is-a? obj <sxmml-mml-lfo-switch>)
+       (cond [(and (is-a? obj <sxmml-mml-lfo-switch>)
+                   (not (%hardware-lfo-command? obj)))
               (loop rest (cons (cons (switch-effect obj) (^_ obj)) acc))]
-             [(is-a? obj <sxmml-mml-lfo>)
-              (let1 paired (and (pair? rest)
-                                (is-a? (car rest) <sxmml-mml-lfo-switch>)
-                                (eq? (slot-ref (car rest) 'channel) (slot-ref obj 'channel))
-                                (car rest))
-                (loop (if paired (cdr rest) rest) (cons (setting obj paired) acc)))]
+             [(and (is-a? obj <sxmml-mml-lfo>)
+                   (not (%hardware-lfo-command? obj)))
+              (receive (paired next-rest) (extract-paired-switch (slot-ref obj 'channel) rest)
+                (loop next-rest (cons (setting obj paired) acc)))]
              [else (loop rest (cons (cons 0 (^_ obj)) acc))])])))
 
-(define (%lfo-annotate nodes)
+(define (%lfo-resolve nodes)
   (receive (prefix tail) (break (cut is-a? <> <sxmml-mml-loop>) nodes)
     (let* ([first (%lfo-region prefix)] [initial 2]
            [head ((cdr first) initial)])
@@ -802,18 +849,19 @@
    (^[]
      (let* ([tree (%repeat-sequence ir)]
             [has-lfo? (any (cut is-a? <> <sxmml-mml-lfo-command>) ir)]
-            [normalized-tree (if has-lfo? (normalize-tree tree) tree)])
+            [normalized-tree (if has-lfo? (normalize-tree tree) tree)]
+            [has-unresolved-soft-lfo?
+             (any (^[obj] (and (is-a? obj <sxmml-mml-lfo>)
+                               (not (%hardware-lfo-command? obj))))
+                  ir)])
        (when (and (not (eq? source 'opn))
                   (any (^[obj] (or (is-a? obj <sxmml-mml-hardware-lfo>)
                                    (%hardware-lfo-command? obj)))
                        ir))
          (errorf <sxmml-value-error>
                  "hardware LFO is only supported on FM (opn) tracks (got ~s)" source))
-       (let1 resolved (%state-resolve env source normalized-tree default-osc-speed)
-         (if (and has-lfo?
-                  (memq source '(opn ssg pcm))
-                  (any (^[obj] (and (is-a? obj <sxmml-mml-lfo-command>)
-                                    (not (%hardware-lfo-command? obj))))
-                       ir))
-           (%lfo-annotate resolved)
-           resolved))))))
+       (%state-resolve env source
+                       (if has-unresolved-soft-lfo?
+                         (%lfo-resolve normalized-tree)
+                         normalized-tree)
+                       default-osc-speed)))))

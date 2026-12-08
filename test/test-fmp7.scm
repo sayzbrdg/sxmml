@@ -75,10 +75,14 @@
          (ir-summary o1)))
 
 (let* ([lfo-ir (compile-ir "M0 Mf M1 Mt c8")]
-       [lfo-o1 (sxmml-fmp7-ir-optimize lfo-ir 1)])
+       [lfo-o1 (sxmml-fmp7-ir-optimize lfo-ir 1)]
+       [sep-ir (compile-ir "M0 c8 Mf d8 M1 e8 Mt f8")]
+       [sep-o1 (sxmml-fmp7-ir-optimize sep-ir 1)])
   (test* "O1はLFO設定とスイッチの順序・個数を保つ"
-         (map class-of lfo-ir)
-         (map class-of lfo-o1)))
+         (list (list <sxmml-fmp7-lfo-set> <sxmml-fmp7-lfo-set> <sxmml-mml-note>)
+               (list <sxmml-fmp7-lfo-set> <sxmml-mml-note> <sxmml-mml-lfo-switch> <sxmml-mml-note>
+                     <sxmml-fmp7-lfo-set> <sxmml-mml-note> <sxmml-mml-lfo-switch> <sxmml-mml-note>))
+         (list (map class-of lfo-o1) (map class-of sep-o1))))
 
 (let* ([barrier-ir (compile-ir "v80 M0 v*10 c8")]
        [barrier-o1 (sxmml-fmp7-ir-optimize barrier-ir 1)]
@@ -86,10 +90,10 @@
        [after-o1 (sxmml-fmp7-ir-optimize after-ir 1)])
   (test* "O1はLFOを跨ぐ設定合成を行わずLFO後の連続設定は合成する"
          (list (list (cons <sxmml-mml-volume> 80)
-                     (cons <sxmml-mml-lfo> '|0|)
+                     (cons <sxmml-fmp7-lfo-set> '|0|)
                      (cons <sxmml-mml-volume-change> 10)
                      (cons <sxmml-mml-note> 48))
-               (list (cons <sxmml-mml-lfo> '|0|)
+               (list (cons <sxmml-fmp7-lfo-set> '|0|)
                      (cons <sxmml-mml-volume> 90)
                      (cons <sxmml-mml-note> 48)))
          (list (ir-summary barrier-o1) (ir-summary after-o1))))
@@ -149,13 +153,15 @@
          (list (length o4) (length o9) (ir-summary o9))))
 
 ;; フィルタ無しだと Pass 1 で M0 M1 が畳まれ、Pass 2 で重複 M0 / Mf が除去される列で
-;; O3 / O4 / O9 のすべてで LFO 5 命令が保護されることを確認する
-(let* ([ir (compile-ir "[v80 @0 p128 M0 M1 c8 M0 d8 Mf e8 Mf f8]2")])
+;; O3 / O4 / O9 のすべてで LFO 6 命令（先頭 Mf + 反復内 5 命令）が保護されることを確認する
+(let* ([ir (compile-ir "Mf [v80 @0 p128 M0 M1 c8 M0 d8 Mf e8 Mf f8]2")])
   (for-each (^[level]
               (let* ([opt (sxmml-fmp7-ir-optimize ir level 'lead)]
-                     [lfo-count (count (cut is-a? <> <sxmml-mml-lfo-command>) opt)])
+                     [lfo-count (count (^[o] (or (is-a? o <sxmml-fmp7-lfo-set>)
+                                                 (is-a? o <sxmml-mml-lfo-switch>)))
+                                       opt)])
                 (test* #"O~level で反復を含むLFO命令がフィルタにより保護される"
-                       5 lfo-count)))
+                       6 lfo-count)))
             '(3 4 9)))
 
 ;; O9 の第 2 候補（展開→基本整理→圧縮）が選ばれるケースで、
@@ -168,17 +174,12 @@
                (count (cut is-a? <> <sxmml-mml-volume>) o9)
                (count (cut is-a? <> <sxmml-mml-voice>) o9)
                (count (cut is-a? <> <sxmml-mml-pan>) o9)
-               (count (cut is-a? <> <sxmml-mml-lfo>) o9))))
+               (count (cut is-a? <> <sxmml-fmp7-lfo-set>) o9))))
 
 (define (lfo-settings phrase :optional (level 0))
-  (define (settings nodes)
-    (append-map (match-lambda
-                  [('repeat _ front _ back _) (append (settings front) (settings back))]
-                  [('lfo-set _ enabled switch)
-                   (list (if switch (if (slot-ref switch 'value) 'on 'off) enabled))]
-                  [_ '()])
-                nodes))
-  (settings (sxmml-fmp7-lfo-output-prepare (sxmml-fmp7-ir-optimize (compile-ir phrase) level))))
+  (filter-map (^[obj] (and (is-a? obj <sxmml-fmp7-lfo-set>)
+                           (list (slot-ref obj 'channel) (slot-ref obj 'suffix))))
+              (sxmml-fmp7-ir-optimize (compile-ir phrase) level)))
 
 (for-each (^[phrase expected]
             (test* phrase expected (lfo-settings phrase 0))
@@ -186,6 +187,79 @@
             (test* #"~phrase (O2)" expected (lfo-settings phrase 2)))
           '("Mf M0 c8 Mt" "Mf[c8 M0Mtd8]2" "M0Mt[c8 d8 M1]2" "M0Mf[c8 Mtd8]2"
             "Mf[M0 c8 Mt d8]2" "Mf L c8 M0Mt d8" "Mf[c8:M0d8Mt]2")
-          (list '(#f) '(on) '(on #t) '(off) (test-error <sxmml-value-error>) '(on) '(#f)))
+          (list '((A 0)) '((A 1)) '((A 1) (A #f)) '((A 0))
+                (test-error <sxmml-value-error>) '((A 1)) '((A 0))))
+
+;; 課題 3: O3/O4/O9 の反復圧縮でも ON/OFF 到達状態別の <sxmml-fmp7-lfo-set> が区別されエラーにならない
+(let1 ir (compile-ir "M0 c8 Mf d8 M0 c8 Mf d8 M0 c8 Mf d8")
+  (for-each (^[level]
+              (let* ([opt (sxmml-fmp7-ir-optimize ir level 'lead)]
+                     [sets (filter (cut is-a? <> <sxmml-fmp7-lfo-set>) opt)])
+                (test* #"O~level で M0 c8 Mf d8 反復圧縮が ON/OFF 状態を区別して成功する"
+                       '(#t (#f 0))
+                       (list (boolean (any (cut is-a? <> <sxmml-mml-repeat-start>) opt))
+                             (map (cut slot-ref <> 'suffix) sets)))))
+            '(3 4 9)))
+
+;; 単独 Mf 保護: <sxmml-fmp7-lfo-set> の暗黙 ON / 吸収済み Mt 後に後続 Mf が誤削除されない
+(let* ([ir (compile-ir "Mf c8 M0 Mt d8 Mf e8")]
+       [o2 (sxmml-fmp7-ir-optimize ir 2)])
+  (test* "O2はLFOセット後の単独Mfを誤削除しない"
+         '((A 1) (#f #f))
+         (list (let1 s (find (cut is-a? <> <sxmml-fmp7-lfo-set>) o2)
+                 (list (slot-ref s 'channel) (slot-ref s 'suffix)))
+               (map (cut slot-ref <> 'value)
+                    (filter (cut is-a? <> <sxmml-mml-lfo-switch>) o2)))))
+
+;; 案 B: 同一時刻内の先頭スイッチ吸収とホワイトリスト境界
+(let1 ir (sxmml-fmp7-ir-prepare (compile-ir "Mf [M0 v8 Mt c8]2"))
+  (test* "案B: 同一時刻内の別設定(v8)を跨いで先頭スイッチを吸収し間の設定を保持する"
+         '((A 1) 8 1)
+         (list (let1 s (find (cut is-a? <> <sxmml-fmp7-lfo-set>) ir)
+                 (list (slot-ref s 'channel) (slot-ref s 'suffix)))
+               (slot-ref (find (cut is-a? <> <sxmml-mml-volume>) ir) 'value)
+               (count (cut is-a? <> <sxmml-mml-lfo-switch>) ir))))
+
+(let1 ir (sxmml-fmp7-ir-prepare (compile-ir "M{0 A} M{1 B} Mt{A} Mt{B} c8"))
+  (test* "案B: 別チャンネルのLFO定義を跨いで同一チャンネルのスイッチをそれぞれ吸収する"
+         '((|0| A 1) (|1| B 1) 0)
+         (append (map (^[s] (list (slot-ref s 'value) (slot-ref s 'channel) (slot-ref s 'suffix)))
+                      (filter (cut is-a? <> <sxmml-fmp7-lfo-set>) ir))
+                 (list (count (cut is-a? <> <sxmml-mml-lfo-switch>) ir)))))
+
+(let1 ir (sxmml-fmp7-ir-prepare (compile-ir "M0 M1 Mt c8"))
+  (test* "案B: 同一チャンネルの別Mで探索を停止し後続M1のみがMtを吸収する"
+         '((|0| A #f) (|1| A 1) 0)
+         (append (map (^[s] (list (slot-ref s 'value) (slot-ref s 'channel) (slot-ref s 'suffix)))
+                      (filter (cut is-a? <> <sxmml-fmp7-lfo-set>) ir))
+                 (list (count (cut is-a? <> <sxmml-mml-lfo-switch>) ir)))))
+
+(let1 ir (sxmml-fmp7-ir-prepare (compile-ir "M0 Mf Mt c8"))
+  (test* "案B: 同一時刻にスイッチが2個ある場合は先頭1個のみ吸収し2個目を残す"
+         '((|0| A 0) (#t))
+         (list (let1 s (find (cut is-a? <> <sxmml-fmp7-lfo-set>) ir)
+                 (list (slot-ref s 'value) (slot-ref s 'channel) (slot-ref s 'suffix)))
+               (map (cut slot-ref <> 'value)
+                    (filter (cut is-a? <> <sxmml-mml-lfo-switch>) ir)))))
+
+(let* ([unknown (make <sxmml-mml> :value 'dummy)]
+       [raw (list (make <sxmml-mml-lfo> :value '|0| :channel #f)
+                  unknown
+                  (make <sxmml-mml-lfo-switch> :value #f :channel #f)
+                  (make <sxmml-mml-note> :value 48 :ticks 12))]
+       [ir (sxmml-fmp7-ir-prepare raw)])
+  (test* "案B: <sxmml-mml-setting>でない未知IRを跨いでスイッチを吸収しない"
+         '((A #f) (#f))
+         (list (let1 s (find (cut is-a? <> <sxmml-fmp7-lfo-set>) ir)
+                 (list (slot-ref s 'channel) (slot-ref s 'suffix)))
+               (map (cut slot-ref <> 'value)
+                    (filter (cut is-a? <> <sxmml-mml-lfo-switch>) ir)))))
+
+(let1 ir (sxmml-fmp7-ir-prepare (compile-ir "[c8 : M0 d8]1"))
+  (test* "1回反復の未到達脱出部のMも<sxmml-fmp7-lfo-set>へ変換する"
+         '(0 ((A 0)))
+         (list (count (cut is-a? <> <sxmml-mml-lfo>) ir)
+               (map (^[s] (list (slot-ref s 'channel) (slot-ref s 'suffix)))
+                    (filter (cut is-a? <> <sxmml-fmp7-lfo-set>) ir)))))
 
 (test-end :exit-on-failure #t)

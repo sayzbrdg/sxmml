@@ -309,7 +309,7 @@
   (test* "1回反復の未到達脱出部に不正LFOチャネルがあってもエラー" (test-error <sxmml-value-error>)
          (prepare-track fm-setup 'G 'ssg "[c8 : M{0 B} d8]1"))
 
-  ;; LFO チャンネル正規化（#f -> A）と -O 2 最適化の整合
+  ;; LFO チャンネル正規化（#f -> A）と最適化の整合
   (with-mucom-env
    (^[]
      (fm-setup)
@@ -317,9 +317,12 @@
      (let* ([raw (sxmml-ir-flatten (slot-ref (sxmml-track-get 'G) 'compiled-data))]
             [norm (sxmml-mucom88-ir-prepare raw)]
             [opt (sxmml-mucom88-ir-optimize raw 2)])
-       (test* "ir-prepareは元IRを破壊せず#fをAへ正規化する" '(#f A)
-              (list (slot-ref (car raw) 'channel) (slot-ref (car norm) 'channel)))
-       (test* "O2でMfとMt{A}の混在から末尾Mfを誤削除しない" '(#f #t #f)
+       (test* "ir-prepareは元IRを破壊せず#fをAへ正規化してLFOセットへ解決する"
+              '(#f A #f)
+              (list (slot-ref (car raw) 'channel)
+                    (slot-ref (car norm) 'channel)
+                    (slot-ref (car norm) 'enabled)))
+       (test* "O2でM0 Mf吸収後の単独Mt{A}と末尾Mfを誤削除しない" '(#t #f)
               (map (cut slot-ref <> 'value)
                    (filter (cut is-a? <> <sxmml-mml-lfo-switch>) opt))))))
   (with-mucom-env
@@ -329,27 +332,166 @@
      (let* ([raw (sxmml-ir-flatten (slot-ref (sxmml-track-get 'G) 'compiled-data))]
             [opt (sxmml-mucom88-ir-optimize raw 2)])
        (test* "O2でM0とM{1 A}の混在から末尾M0を誤削除しない" '(|0| |1| |0|)
-              (filter-map (^[o] (and (is-a? o <sxmml-mml-lfo>)
+              (filter-map (^[o] (and (is-a? o <sxmml-mucom88-lfo-set>)
                                      (slot-ref o 'value)))
                           opt)))))
 
-  ;; 展開される有限反復内の LFO と移調を挟んだ M+Mt ペア統合
-  (let1 nodes (prepare-track fm-setup 'G 'ssg "Mf [M0 c8 Mt d8 K*2]2")
-    (test* "状態変化で展開される反復内のLFO到達状態が各周回で解決される"
-           '((lfo-set |0| #f #f) (lfo-set |0| #t #f))
-           (filter-map (match-lambda
-                         [('lfo-set obj enabled paired)
-                          (list 'lfo-set (slot-ref obj 'value) enabled (boolean paired))]
-                         [_ #f])
-                       nodes)))
+  ;; 最適化前解決への統一: 反復で ON/OFF が曖昧な単独 M は後段の展開有無によらずエラー
+  (test* "状態変化を伴う反復でもON/OFFが曖昧な単独Mはエラー（FMP7・PMD HW LFOと統一）"
+         (test-error <sxmml-value-error>)
+         (prepare-track fm-setup 'G 'ssg "Mf [M0 c8 Mt d8 K*2]2"))
   (let1 nodes (prepare-track fm-setup 'G 'ssg "Mf M0 K1 Mt c8")
-    (test* "K1消去後に隣接したM0とMtがペア統合される"
-           '((lfo-set |0| #f #t))
-           (filter-map (match-lambda
-                         [('lfo-set obj enabled paired)
-                          (list 'lfo-set (slot-ref obj 'value) enabled (and paired (slot-ref paired 'value)))]
-                         [_ #f])
+    (test* "案B: 同一時刻のK1を跨いでM0とMtが<sxmml-mucom88-lfo-set>へ統合される"
+           '((|0| A #t))
+           (filter-map (^[n] (and (is-a? n <sxmml-mucom88-lfo-set>)
+                                  (list (slot-ref n 'value) (slot-ref n 'channel) (slot-ref n 'enabled))))
                        nodes)))
+
+  ;; 課題 2: 同一時刻内にスイッチが重複する反復でも -O 0〜-O 4, -O 9 すべて成功する
+  (for-each
+   (^[level]
+     (with-mucom-env
+      (^[]
+        (fm-setup)
+        (mml G "Mf [M0 Mt v8 Mf c8 Mt]2")
+        (let* ([out (make-sxmml-output-environment (sxmml-environment) :output #f :optimize level)]
+               [track (hash-table-get (slot-ref out 'track) 'G)]
+               [opt (sxmml-mucom88-ir-optimize (slot-ref track 'ir) level 'G)]
+               [nodes (sxmml-mucom88-track-prepare out track 'ssg opt)])
+          (test* #"O~level で Mf [M0 Mt v8 Mf c8 Mt]2 がエラーにならず解決される"
+                 #t
+                 (pair? nodes))))))
+   '(0 1 2 3 4 9))
+
+  ;; 課題 3: -O 3/-O 4/-O 9 の反復圧縮でも ON/OFF 到達状態別の <sxmml-mucom88-lfo-set> が区別される
+  (for-each
+   (^[level]
+     (with-mucom-env
+      (^[]
+        (fm-setup)
+        (mml G "M0 c8 Mt d8 M1 e8 Mf f8 M0 c8 Mt d8 M1 e8 Mf f8 M0 c8 Mt d8 M1 e8 Mf f8")
+        (let* ([out (make-sxmml-output-environment (sxmml-environment) :output #f :optimize level)]
+               [track (hash-table-get (slot-ref out 'track) 'G)]
+               [opt (sxmml-mucom88-ir-optimize (slot-ref track 'ir) level 'G)]
+               [sets (filter (cut is-a? <> <sxmml-mucom88-lfo-set>) opt)])
+          (test* #"O~level で反復圧縮されたソフトLFO列がON/OFF状態を区別して成功する"
+                 '(#t ((|0| #t) (|1| #t) (|0| #f)))
+                 (list (boolean (any (cut is-a? <> <sxmml-mml-repeat-start>) opt))
+                       (map (^[s] (list (slot-ref s 'value) (slot-ref s 'enabled))) sets)))))))
+   '(3 4 9))
+
+  ;; 単独 Mf 保護と Pass 1 境界
+  (with-mucom-env
+   (^[]
+     (fm-setup)
+     (mml G "Mf c8 M0 Mt d8 Mf e8")
+     (let* ([raw (sxmml-ir-flatten (slot-ref (sxmml-track-get 'G) 'compiled-data))]
+            [opt (sxmml-mucom88-ir-optimize raw 2)])
+       (test* "O2はLFOセット後の単独Mfを誤削除しない"
+              '((|0| #t) (#f #f))
+              (list (let1 s (find (cut is-a? <> <sxmml-mucom88-lfo-set>) opt)
+                      (list (slot-ref s 'value) (slot-ref s 'enabled)))
+                    (map (cut slot-ref <> 'value)
+                         (filter (cut is-a? <> <sxmml-mml-lfo-switch>) opt)))))))
+  (with-mucom-env
+   (^[]
+     (fm-setup)
+     (mml G "v8 M0 v*2 c8")
+     (let* ([raw (sxmml-ir-flatten (slot-ref (sxmml-track-get 'G) 'compiled-data))]
+            [opt (sxmml-mucom88-ir-optimize raw 1)])
+       (test* "O1は<sxmml-mucom88-lfo-set>を境界として前後の音量設定を合成しない"
+              (list <sxmml-mml-volume> <sxmml-mucom88-lfo-set> <sxmml-mml-volume-change> <sxmml-mml-note>)
+              (map class-of opt)))))
+  (with-mucom-env
+   (^[]
+     (fm-setup)
+     (mml G "Mf [M0 v8 Mt v*2 Mf c8 Mt]2")
+     (let* ([raw (sxmml-ir-flatten (slot-ref (sxmml-track-get 'G) 'compiled-data))]
+            [opt (sxmml-mucom88-ir-optimize raw 1)])
+       (test* "案BでMt吸収後に隣接したv8とv*2はO1でv10へ合成される"
+              '(10)
+              (map (cut slot-ref <> 'value)
+                   (filter (cut is-a? <> <sxmml-mml-volume>) opt))))))
+
+  ;; 案 B の境界ケース（同一 ch 停止・複数スイッチ・未知 IR・n=1 未到達脱出部・HW LFO 素通り）
+  (with-mucom-env
+   (^[]
+     (fm-setup)
+     (mml G "M0 M1 Mt c8")
+     (let1 ir (sxmml-mucom88-ir-prepare (sxmml-ir-flatten (slot-ref (sxmml-track-get 'G) 'compiled-data)))
+       (test* "案B: 同一チャンネルの別Mで探索を停止し後続M1のみがMtを吸収する"
+              '(((|0| #t) (|1| #t)) 0)
+              (list (map (^[s] (list (slot-ref s 'value) (slot-ref s 'enabled)))
+                         (filter (cut is-a? <> <sxmml-mucom88-lfo-set>) ir))
+                    (count (cut is-a? <> <sxmml-mml-lfo-switch>) ir))))))
+  (with-mucom-env
+   (^[]
+     (fm-setup)
+     (mml G "M0 Mf Mt c8")
+     (let1 ir (sxmml-mucom88-ir-prepare (sxmml-ir-flatten (slot-ref (sxmml-track-get 'G) 'compiled-data)))
+       (test* "案B: 同一時刻にスイッチが2個ある場合は先頭1個のみ吸収し2個目を残す"
+              '((|0| #f) (#t))
+              (list (let1 s (find (cut is-a? <> <sxmml-mucom88-lfo-set>) ir)
+                      (list (slot-ref s 'value) (slot-ref s 'enabled)))
+                    (map (cut slot-ref <> 'value)
+                         (filter (cut is-a? <> <sxmml-mml-lfo-switch>) ir)))))))
+  (let* ([unknown (make <sxmml-mml> :value 'dummy)]
+         [raw (list (make <sxmml-mml-lfo> :value '|0| :channel #f)
+                    unknown
+                    (make <sxmml-mml-lfo-switch> :value #f :channel #f)
+                    (make <sxmml-mml-note> :value 48 :ticks 12))]
+         [ir (sxmml-mucom88-ir-prepare raw)])
+    (test* "案B: <sxmml-mml-setting>でない未知IRを跨いでスイッチを吸収しない"
+           '((|0| #t) (#f))
+           (list (let1 s (find (cut is-a? <> <sxmml-mucom88-lfo-set>) ir)
+                   (list (slot-ref s 'value) (slot-ref s 'enabled)))
+                 (map (cut slot-ref <> 'value)
+                      (filter (cut is-a? <> <sxmml-mml-lfo-switch>) ir)))))
+  (with-mucom-env
+   (^[]
+     (fm-setup)
+     (mml G "[c8 : M0 d8]1")
+     (let1 ir (sxmml-mucom88-ir-prepare (sxmml-ir-flatten (slot-ref (sxmml-track-get 'G) 'compiled-data)))
+       (test* "1回反復の未到達脱出部のMも<sxmml-mucom88-lfo-set>へ変換する"
+              '(0 ((|0| #f)))
+              (list (count (cut is-a? <> <sxmml-mml-lfo>) ir)
+                    (map (^[s] (list (slot-ref s 'value) (slot-ref s 'enabled)))
+                         (filter (cut is-a? <> <sxmml-mucom88-lfo-set>) ir)))))))
+  (with-mucom-env
+   (^[]
+     (fm-setup)
+     (define-lfo osc5 opna-osc '(1 5))
+     (define-lfo vib hardware '(3 2))
+     (mml A "H{osc5} M0 M{vib hardware} Mt c8")
+     (let* ([raw (sxmml-ir-flatten (slot-ref (sxmml-track-get 'A) 'compiled-data))]
+            [ir (sxmml-mucom88-ir-prepare raw)])
+       (test* "案B: ハードウェアLFO(channel=hardware)を跨いでソフトLFOスイッチを吸収しHW LFOは保持する"
+              '(((|0| #t)) (vib) 0)
+              (list (map (^[s] (list (slot-ref s 'value) (slot-ref s 'enabled)))
+                         (filter (cut is-a? <> <sxmml-mucom88-lfo-set>) ir))
+                    (filter-map (^[o] (and (is-a? o <sxmml-mml-lfo>)
+                                           (eq? (slot-ref o 'channel) 'hardware)
+                                           (slot-ref o 'value)))
+                                ir)
+                    (count (cut is-a? <> <sxmml-mml-lfo-switch>) ir))))))
+  (with-mucom-env
+   (^[]
+     (fm-setup)
+     (mml G "Mf M0 c8 Mt d8")
+     (let* ([out (make-sxmml-output-environment (sxmml-environment) :output #f :optimize 0)]
+            [track (hash-table-get (slot-ref out 'track) 'G)]
+            [raw (slot-ref track 'ir)]
+            [via-prepare (sxmml-mucom88-track-prepare out track 'ssg (sxmml-mucom88-ir-prepare raw))]
+            [via-fallback (sxmml-mucom88-track-prepare out track 'ssg raw)])
+       (test* "track-prepareの未準備IRフォールバックがir-prepare経由と同一結果を返す"
+              (map (^[n] (if (is-a? n <sxmml-mucom88-lfo-set>)
+                           (list 'lfo-set (slot-ref n 'value) (slot-ref n 'enabled))
+                           (class-of n)))
+                   via-prepare)
+              (map (^[n] (if (is-a? n <sxmml-mucom88-lfo-set>)
+                           (list 'lfo-set (slot-ref n 'value) (slot-ref n 'enabled))
+                           (class-of n)))
+                   via-fallback)))))
 
   ;; 脱出付き反復・1回反復・入れ子反復・-O 2 後の @ 切替 yTL 再出力
   (let1 nodes (prepare-track fm-setup 'G 'ssg "[K2 c8 : K0 d8]2 c8")
@@ -726,7 +868,9 @@
     (test* "ソフトLFOのM0とMf{hardware}が隣接しても誤ってペアにならない"
            '(#t (hw-lfo 5 0 0))
            (let1 nodes (prepare "M0 Mf{hardware} c8" 5)
-             (list (boolean (any (match-lambda [('lfo-set _ #t #f) #t] [_ #f]) nodes))
+             (list (boolean (any (^[n] (and (is-a? n <sxmml-mucom88-lfo-set>)
+                                            (slot-ref n 'enabled)))
+                                 nodes))
                    (find (match-lambda [('hw-lfo . _) #t] [_ #f]) nodes))))
     (test* "M{vib1 hardware}とソフトLFOのMfが隣接しても誤ってペアにならない"
            '((hw-lfo 5 3 2) #t)

@@ -5,7 +5,7 @@ FMP7 向けのソース生成（xref:fmp7-source.adoc[`sxmml.backend.fmp7-source
 
 すべての手続きは明示された出力環境や IR 列を受け取り、現在の登録環境を参照せず、入力を変更しません。
 
-実装は link:../../sxmml/backend/fmp7.scm[fmp7.scm] にあります。このモジュールは 19 手続きを定義し、8 手続きを公開します。呼び出せない定数・リスト（`%fmp7-repeat-depth-max`・`%channels`・`%keep`）は索引の掲載対象外です。
+実装は link:../../sxmml/backend/fmp7.scm[fmp7.scm] にあります。このモジュールは 20 手続きと 1 クラス（計 21 件）を定義し、7 手続きと 1 クラスを公開します。呼び出せない定数・リスト（`%fmp7-repeat-depth-max`・`%channels`・`%keep`）は索引の掲載対象外です。
 
 == パート割り当て
 
@@ -29,7 +29,7 @@ FMP7 向けのソース生成（xref:fmp7-source.adoc[`sxmml.backend.fmp7-source
 [[ref-fmp7-sxmml-fmp7-ir-prepare]]
 === `(sxmml-fmp7-ir-prepare ir)`
 
-IR 列 `ir` に対して `%repeat-sequence` で反復構造と `L` の位置を検査し、`<sxmml-mml-lfo-command>` の省略チャンネルを `A` に正規化した平坦な IR 列を返します。逐次・並列の双方で共通の前処理として使います。`<sxmml-mml-lfo-command>` を含まない列は元の `ir` をそのまま返します。
+IR 列 `ir` に対して `%repeat-sequence` で反復構造と `L` の位置を検査し、`<sxmml-mml-lfo-command>` を含む場合は木上で `%canonical-lfo` によるチャンネル正規化（`#f` → `'A`）と `%lfo-resolve` による到達状態解析・同一時刻内の先頭スイッチ吸収・`<sxmml-fmp7-lfo-set>` 化を行い、`%flatten-repeat-tree` で元の反復区切りを保った平坦な IR 列へ戻して返します。逐次・並列の双方で共通の前処理として使います。`<sxmml-mml-lfo-command>` を含まない列は元の `ir` をそのまま返します。
 
 [[ref-fmp7-sxmml-fmp7-ir-optimize]]
 === `(sxmml-fmp7-ir-optimize ir level :optional (track-name #f))`
@@ -65,18 +65,25 @@ IR 列 `ir` に対して `%repeat-sequence` で反復構造と `L` の位置を�
 [[ref-fmp7-internal-canonical-lfo]]`(%canonical-lfo obj)`::
 `<sxmml-mml-lfo-command>` オブジェクト `obj` の `channel` を正規化します。`channel` が `#f` のときは同じクラスのインスタンスへ束縛済みインスタンススロットを浅くコピーし、`channel` を `'A` にしたオブジェクトを返します。`A`・`B`・`C`・`D` はそのまま返し、それ以外は `<sxmml-value-error>`（`invalid LFO channel`）になります。
 
+[[ref-fmp7-internal-flatten-repeat-tree]]`(%flatten-repeat-tree nodes)`::
+`(repeat start front escape back end)` ノードを含む木 `nodes` を、元の `<sxmml-mml-repeat-start>`・`<sxmml-mml-repeat-break>`・`<sxmml-mml-repeat-end>` オブジェクトを保った平坦な IR リストへ戻します。
+
 == LFO の到達状態解析
 
-FMP7 では LFO 定義コマンド（`M<ch>V...`）を実行するとそのチャンネルの LFO が有効になるため、無効状態のまま定義だけを変更する場合は直後に停止命令（`S<ch>0`）を補う必要があります。この節の手続きは反復と `L` を通る到達状態を解析し、各 LFO 設定命令へ注釈を付けます。
+FMP7 では LFO 定義コマンド（`M<ch>V...`）を実行するとそのチャンネルの LFO が有効になるため、無効状態のまま定義だけを変更する場合は直後に停止命令（`S<ch>0`）を補う必要があります。この節のクラスと手続きは最適化前（`sxmml-fmp7-ir-prepare`）に反復と `L` を通る到達状態を解析し、各 `<sxmml-mml-lfo>` を `<sxmml-fmp7-lfo-set>` へ変換します。
 
 4 チャンネル（`A`・`B`・`C`・`D`）それぞれの状態は整数ビットで表します。効果では `0` が変更なし、`1` が無効、`2` が有効を意味します。到達状態では `1` が無効のみ、`2` が有効のみ、`3` が両方の可能性あり、`#f` が未到達の区間を表します。初期状態は全チャンネル有効の `'(2 2 2 2)` です。
 
-[[ref-fmp7-sxmml-fmp7-lfo-output-prepare]]
-=== `(sxmml-fmp7-lfo-output-prepare ir)`
+[[ref-fmp7-class-sxmml-fmp7-lfo-set]]
+=== `<sxmml-fmp7-lfo-set>`
 
-IR 列 `ir` を `%repeat-sequence` で木に変換し、`L` より前と `L` 以降に分けて `%lfo-region` で到達状態を解析した注釈付きノード列を返します。
+親クラスは `<sxmml-mml-track-setting>` です。最適化前に到達状態と同一時刻内の先頭スイッチ吸収を解決した FMP7 ソフトウェア LFO 設定命令を表します。
 
-各 LFO 設定は `(lfo-set setting enabled switch)` に変換します。`enabled` は到達時の有効状態（真偽値）、`switch` は直後に続く同一チャンネルの `<sxmml-mml-lfo-switch>`（対になるスイッチがなければ `#f`）です。到達状態が曖昧（`3`）で直後のスイッチもない場合は `<sxmml-value-error>`（`ambiguous LFO switch state`）になります。
+* `value`（親クラス継承）: LFO 定義 ID
+* `channel`（`:channel`、既定値 `'A`）: 正規化済みチャンネル（`'A`・`'B`・`'C`・`'D`）
+* `suffix`（`:suffix`、既定値 `#f`）: 直後に出力するスイッチ指定（`#f`: 付加なし、`0`: `S<ch>0`、`1`: `S<ch>1`）
+
+`sxmml-ir-setting-key`・`sxmml-ir-state-key` には未登録のため Pass 1 の境界かつ Pass 2 の対象外となり、Pass 3 では C 拡張の全スロット比較により `suffix` の違いが区別されます。
 
 [[ref-fmp7-internal-after]]`(%after effect state)`::
 区間効果 `effect` を入口状態 `state` へ適用した出口状態を返します。`state` が `#f` のときは `#f` を返します。
@@ -85,7 +92,10 @@ IR 列 `ir` を `%repeat-sequence` で木に変換し、`L` より前と `L` 以
 二つの到達状態 `a`・`b` の和集合（チャンネルごとのビット論理和）を返します。片方が `#f` のときはもう片方を返します。
 
 [[ref-fmp7-internal-lfo-region]]`(%lfo-region nodes)`::
-ノード列 `nodes` に対する `(区間効果 . 入口状態から注釈付きノード列を作る手続き)` の対を返します。有限反復では前半・脱出後半の区間効果を合成し、初回と 2 周目以降の入口状態を合流して本文を注釈します。直後に同一チャンネルの `<sxmml-mml-lfo-switch>` がある `<sxmml-mml-lfo>` は 1 つの `lfo-set` にまとめます。
+ノード列 `nodes` に対する `(区間効果 . 入口状態から解決済みノード列を作る手続き)` の対を返します。有限反復では前半・脱出後半の区間効果を合成し、初回と 2 周目以降の入口状態を合流して本文を変換します。各 `<sxmml-mml-lfo>` は同一時刻内の `<sxmml-mml-setting>`（同一チャンネルの `<sxmml-mml-lfo>` を除く）を跨いで最初に見つかった同一チャンネルの `<sxmml-mml-lfo-switch>` のみを吸収し（間の別設定や 2 個目以降のスイッチは元の位置に保持）、`<sxmml-fmp7-lfo-set>` へ変換します。到達状態が曖昧（`3`）で吸収するスイッチもない場合は `<sxmml-value-error>`（`ambiguous LFO switch state`）になります。
+
+[[ref-fmp7-internal-lfo-resolve]]`(%lfo-resolve nodes)`::
+反復木 `nodes` を `L` の前後に分け、初期状態 `'(2 2 2 2)` で `%lfo-region` を適用して全 `<sxmml-mml-lfo>` を `<sxmml-fmp7-lfo-set>` へ変換した木を返します。
 
 == 定義の検査と PCM 参照解決
 

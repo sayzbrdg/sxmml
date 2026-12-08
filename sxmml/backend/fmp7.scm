@@ -3,10 +3,17 @@
   (use util.match)
   (use sxmml.classes)
   (use sxmml.optimizer)
-  (export sxmml-fmp7-ir-prepare sxmml-fmp7-tracks-prepare sxmml-fmp7-ir-optimize
-          sxmml-fmp7-for-each-track-ir sxmml-fmp7-lfo-output-prepare
+  (export <sxmml-fmp7-lfo-set>
+          sxmml-fmp7-ir-prepare sxmml-fmp7-tracks-prepare sxmml-fmp7-ir-optimize
+          sxmml-fmp7-for-each-track-ir
           sxmml-fmp7-lfo-values sxmml-fmp7-envelope-values sxmml-fmp7-pcm-reference-resolve))
 (select-module sxmml.backend.fmp7)
+
+;; 最適化前の到達状態解析で解決した FMP7 ソフトウェア LFO 設定命令。
+;; sxmml-ir-setting-key / sxmml-ir-state-key には登録しない（Pass 1 境界かつ Pass 2 対象外）。
+(define-class <sxmml-fmp7-lfo-set> (<sxmml-mml-track-setting>)
+  ([channel :init-keyword :channel :init-value 'A]
+   [suffix :init-keyword :suffix :init-value #f]))
 
 (define (%part-name part)
   (let1 name (and (symbol? part) (symbol->string part))
@@ -100,11 +107,31 @@
           [(memq ch '(A B C D)) obj]
           [else (errorf <sxmml-value-error> "invalid LFO channel: ~s (expected A, B, C or D)" ch)])))
 
+(define (%flatten-repeat-tree nodes)
+  (define (collect xs rev)
+    (let loop ([rest xs] [acc rev])
+      (cond [(null? rest) acc]
+            [(and (pair? (car rest)) (eq? (caar rest) 'repeat))
+             (match-let1 ('repeat start front escape back end) (car rest)
+               (let* ([acc1 (collect front (cons start acc))]
+                      [acc2 (if escape (collect back (cons escape acc1)) acc1)])
+                 (loop (cdr rest) (cons end acc2))))]
+            [else (loop (cdr rest) (cons (car rest) acc))])))
+  (reverse! (collect nodes '())))
+
 (define (sxmml-fmp7-ir-prepare ir)
-  (%repeat-sequence ir)
-  (if (any (cut is-a? <> <sxmml-mml-lfo-command>) ir)
-    (map (^[obj] (if (is-a? obj <sxmml-mml-lfo-command>) (%canonical-lfo obj) obj)) ir)
-    ir))
+  (let1 tree (%repeat-sequence ir)
+    (if (any (cut is-a? <> <sxmml-mml-lfo-command>) ir)
+      (let ()
+        (define (normalize-tree nodes)
+          (map (^[node]
+                 (match node
+                   [('repeat start front escape back end)
+                    (list 'repeat start (normalize-tree front) escape (normalize-tree back) end)]
+                   [obj (if (is-a? obj <sxmml-mml-lfo-command>) (%canonical-lfo obj) obj)]))
+               nodes))
+        (%flatten-repeat-tree (%lfo-resolve (normalize-tree tree))))
+      ir)))
 
 (define %fmp7-repeat-depth-max 32)
 
@@ -232,13 +259,33 @@
     (map (^[ch] (if (eq? ch (slot-ref obj 'channel))
                   (if (slot-ref obj 'value) 2 1) 0)) %channels))
   (define (setting obj switch)
-    (let1 index (list-index (cut eq? <> (slot-ref obj 'channel)) %channels)
+    (let* ([ch (slot-ref obj 'channel)]
+           [index (list-index (cut eq? <> ch) %channels)])
       (cons (if switch (switch-effect switch) %keep)
             (^[s]
               (let1 state (and s (list-ref s index))
                 (when (and (eqv? state 3) (not switch))
-                  (errorf <sxmml-value-error> "ambiguous LFO switch state: ~a" (slot-ref obj 'channel)))
-                (list 'lfo-set obj (eqv? state 2) switch))))))
+                  (errorf <sxmml-value-error> "ambiguous LFO switch state: ~a" ch))
+                (make <sxmml-fmp7-lfo-set>
+                  :value (slot-ref obj 'value)
+                  :channel ch
+                  :suffix (cond [switch (if (slot-ref switch 'value) 1 0)]
+                                [(eqv? state 2) #f]
+                                [else 0])))))))
+  ;; 同一時刻内の <sxmml-mml-setting>（同一チャンネルの <sxmml-mml-lfo> を除く）を跨ぎ、
+  ;; 最初に見つかった同一チャンネルの <sxmml-mml-lfo-switch> のみを吸収して返す。
+  (define (extract-paired-switch ch rest)
+    (let scan ([xs rest] [skipped '()])
+      (cond [(null? xs) (values #f rest)]
+            [(pair? (car xs)) (values #f rest)]
+            [(and (is-a? (car xs) <sxmml-mml-lfo-switch>)
+                  (eq? (slot-ref (car xs) 'channel) ch))
+             (values (car xs) (append-reverse skipped (cdr xs)))]
+            [(and (is-a? (car xs) <sxmml-mml-setting>)
+                  (not (and (is-a? (car xs) <sxmml-mml-lfo>)
+                            (eq? (slot-ref (car xs) 'channel) ch))))
+             (scan (cdr xs) (cons (car xs) skipped))]
+            [else (values #f rest)])))
   (let loop ([xs nodes] [acc '()])
     (match xs
       [() (sequence (reverse! acc))]
@@ -248,20 +295,18 @@
        (cond [(is-a? obj <sxmml-mml-lfo-switch>)
               (loop rest (cons (cons (switch-effect obj) (^_ obj)) acc))]
              [(is-a? obj <sxmml-mml-lfo>)
-              (let1 paired (and (pair? rest) (is-a? (car rest) <sxmml-mml-lfo-switch>)
-                                (eq? (slot-ref obj 'channel) (slot-ref (car rest) 'channel))
-                                (car rest))
-                (loop (if paired (cdr rest) rest) (cons (setting obj paired) acc)))]
+              (receive (paired next-rest) (extract-paired-switch (slot-ref obj 'channel) rest)
+                (loop next-rest (cons (setting obj paired) acc)))]
              [else (loop rest (cons (cons %keep (^_ obj)) acc))])])))
 
-(define (sxmml-fmp7-lfo-output-prepare ir)
-  (let1 nodes (%repeat-sequence ir)
-    (receive (prefix tail) (break (cut is-a? <> <sxmml-mml-loop>) nodes)
-      (let* ([first (%lfo-region prefix)] [initial '(2 2 2 2)]
-             [head ((cdr first) initial)])
-        (if (null? tail) head
-            (let* ([cycle (%lfo-region tail)] [entry (%after (car first) initial)])
-              (append! head ((cdr cycle) (%join entry (%after (car cycle) entry))))))))))
+(define (%lfo-resolve nodes)
+  (receive (prefix tail) (break (cut is-a? <> <sxmml-mml-loop>) nodes)
+    (let* ([first (%lfo-region prefix)] [initial '(2 2 2 2)]
+           [head ((cdr first) initial)])
+      (if (null? tail) head
+          (let* ([cycle (%lfo-region (cdr tail))]
+                 [entry (%after (car first) initial)])
+            (append! head (cons (car tail) ((cdr cycle) (%join entry (%after (car cycle) entry))))))))))
 
 (define (%bounded label value low high)
   (unless (and (exact-integer? value) (<= low value high))

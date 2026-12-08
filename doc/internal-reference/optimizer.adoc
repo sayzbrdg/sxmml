@@ -63,8 +63,8 @@ IR オブジェクト `obj` が相対変更コマンド（`<sxmml-mml-volume-cha
 |`<sxmml-mml-detune>` |track-setting |`'detune` |`#f` |`'detune` |
 |`<sxmml-mml-voice>` |track-setting |`'voice` |`#f` |`'voice` |PMD の FM3EX・スロット選択時はフィルタ除外
 |`<sxmml-mml-pan>` |track-setting |`'pan` |`#f` |`'pan` |
-|`<sxmml-mml-lfo>` |track-setting |`(lfo . ch)` |`#f` |`(lfo . ch)` |FMP7 は全 ch 除外、MUCOM88 は `hardware` のみ除外
-|`<sxmml-mml-lfo-switch>` |track-setting |`(lfo-switch . ch)` |`#f` |`(lfo-switch . ch)` |同上
+|`<sxmml-mml-lfo>` |track-setting |`(lfo . ch)` |`#f` |`(lfo . ch)` |FMP7・MUCOM88 は全 ch 除外（ソフト LFO は `ir-prepare` で専用 IR 化）
+|`<sxmml-mml-lfo-switch>` |track-setting |`(lfo-switch . ch)` |`#f` |`(lfo-switch . ch)` |FMP7・MUCOM88 は全 ch 除外
 |`<sxmml-mml-envelope>` |track-setting |`'envelope` |`#f` |`'envelope` |
 |`<sxmml-mml-output-switch>` |track-setting |`'output-switch` |`#f` |`'output-switch` |
 |`<sxmml-rhythm-volume>` |track-setting |`'rhythm-volume` |`#f` |`'rhythm-volume` |7 スロット独立追跡、Pass 2 部分削減あり
@@ -77,6 +77,8 @@ IR オブジェクト `obj` が相対変更コマンド（`<sxmml-mml-volume-cha
 |`<sxmml-pmd-hardware-lfo>`（PMD 固有） |track-setting |`'pmd-hardware-lfo` |`#f` |`'pmd-hardware-lfo` |`sxmml-pmd-ir-prepare` で解決後に最適化
 |`<sxmml-pmd-hardware-lfo-delay>`（PMD 固有） |track-setting |`'pmd-hardware-lfo-delay` |`#f` |`'pmd-hardware-lfo-delay` |同上
 |`<sxmml-pmd-slot-mask>`（PMD 固有） |track-setting |`'pmd-slot-mask` |`#f` |`'pmd-slot-mask` |含むトラックで `<sxmml-mml-voice>` を保護
+|`<sxmml-fmp7-lfo-set>`（FMP7 固有） |track-setting |`#f` |`#f` |`#f` |`sxmml-fmp7-ir-prepare` で解決、Pass 1 境界かつ Pass 2 対象外、Pass 3 で `suffix` 別に区別
+|`<sxmml-mucom88-lfo-set>`（MUCOM88 固有） |track-setting |`#f` |`#f` |`#f` |`sxmml-mucom88-ir-prepare` で解決、Pass 1 境界かつ Pass 2 対象外、Pass 3 で `enabled` 別に区別
 |===
 
 === バックエンド別のフック・保護実装対応表
@@ -90,15 +92,15 @@ IR オブジェクト `obj` が相対変更コマンド（`<sxmml-mml-volume-cha
 |32
 |なし（`pmd-source` 出力時に隣接する `H`＋`#D` を統合）
 |FMP7（xref:fmp7.adoc[`sxmml.backend.fmp7`]）
-|`sxmml-fmp7-ir-prepare`: 反復構造検査、`channel = #f` → `'A` 正規化
+|`sxmml-fmp7-ir-prepare`: 反復構造検査、`channel = #f` → `'A` 正規化、ソフトウェア LFO 到達状態解析・同一時刻内先頭スイッチ吸収・`<sxmml-fmp7-lfo-set>` 化
 |全トラックで `%fmp7-optimize-target?`（`<sxmml-mml-lfo-command>` 全体除外）
 |32
-|`sxmml-fmp7-lfo-output-prepare`: LFO 到達状態解析・`S<ch>0` 補完用の注釈付与・隣接スイッチ統合（`fmp7-source` で出力、link:https://github.com/sayzbrdg/sxmml/issues/248[issue #248]）
+|なし（`fmp7-source` が平坦 IR をそのまま 1 パス出力）
 |MUCOM88（xref:mucom88.adoc[`sxmml.backend.mucom88`]）
-|`sxmml-mucom88-ir-prepare`: 反復構造・16 段上限検査、`channel = #f` → `'A` 正規化（別に未最適化 IR から `sxmml-mucom88-default-osc-speed` を算出）
-|全トラックで `%mucom88-optimize-target?`（`<sxmml-mml-hardware-lfo>` と `channel = 'hardware` の `<sxmml-mml-lfo-command>` を除外。ソフト LFO は現行対象：link:https://github.com/sayzbrdg/sxmml/issues/248[issue #248]）
+|`sxmml-mucom88-ir-prepare`: 反復構造・16 段上限検査、`channel = #f` → `'A` 正規化、ソフトウェア LFO 到達状態解析・同一時刻内先頭スイッチ吸収・`<sxmml-mucom88-lfo-set>` 化（別に未最適化 IR から `sxmml-mucom88-default-osc-speed` を算出）
+|全トラックで `%mucom88-optimize-target?`（`<sxmml-mml-hardware-lfo>` と `<sxmml-mml-lfo-command>` 全体を除外）
 |16
-|`sxmml-mucom88-track-prepare`: FM `yTL`・移調・リズム 7 値音量・HW LFO 解決と非収束有限反復の展開、ソフト LFO `%lfo-annotate`（link:https://github.com/sayzbrdg/sxmml/issues/248[issue #248]）
+|`sxmml-mucom88-track-prepare`: FM `yTL`・移調・リズム 7 値音量・HW LFO 解決と非収束有限反復の展開（未準備のソフトウェア `<sxmml-mml-lfo>` が直接渡された場合は `%state-resolve` 直前でフォールバック解決）
 |NSD.Lib（xref:nsdlib-source.adoc[`sxmml.backend.nsdlib` / `sxmml.backend.nsdlib-source`]）
 |最適化器を呼び出さない
 |なし

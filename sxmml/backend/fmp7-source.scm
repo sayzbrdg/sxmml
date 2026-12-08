@@ -81,17 +81,16 @@
     (format #t "S~a~d" (%channel obj) (if (v obj) 1 0)))
   (define (emit obj)
     (cond
-     [(pair? obj)
-      (match obj
-        [('repeat _ front escape back end)
-         (display "[") (for-each emit front)
-         (when escape (display "/") (for-each emit back))
-         (format #t "]~d" (v end))]
-        [('lfo-set setting enabled paired)
-         (let1 data (sxmml-fmp7-lfo-values (%lookup (slot-ref env 'lfo) (v setting) "LFO"))
-           (format #t "M~aV~a" (%channel setting) (%csv data)))
-         (cond [paired (switch paired)] [(not enabled) (format #t "S~a0" (%channel setting))])])]
+     [(is-a? obj <sxmml-fmp7-lfo-set>)
+      (let ([data (sxmml-fmp7-lfo-values (%lookup (slot-ref env 'lfo) (v obj) "LFO"))]
+            [ch (%channel obj)]
+            [suffix (slot-ref obj 'suffix)])
+        (format #t "M~aV~a" ch (%csv data))
+        (when suffix (format #t "S~a~d" ch suffix)))]
      [(is-a? obj <sxmml-mml-lfo-switch>) (switch obj)]
+     [(is-a? obj <sxmml-mml-repeat-start>) (display "[")]
+     [(is-a? obj <sxmml-mml-repeat-break>) (display "/")]
+     [(is-a? obj <sxmml-mml-repeat-end>) (format #t "]~d" (%integer "repeat count" (v obj) 1 255))]
      [(is-a? obj <sxmml-mml-rest>) (format #t "r#~d" (ticks obj))]
      [(is-a? obj <sxmml-mml-portamento>)
       (match (v obj)
@@ -120,7 +119,7 @@
      [(and (eq? kind 'ssg) (is-a? obj <sxmml-mml-noise-frequency>)) (command "w" obj 0 31)]
      [else (errorf <sxmml-value-error> "unsupported FMP7 ~a command: ~s" kind obj)]))
   (format #t "'~a " part)
-  (for-each emit (sxmml-fmp7-lfo-output-prepare ir))
+  (for-each emit ir)
   (display "\r\n"))
 
 (define (sxmml-fmp7-source-output env)
