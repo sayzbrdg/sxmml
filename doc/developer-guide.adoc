@@ -102,7 +102,7 @@ pmd-source の対応済み命令・定義は、公開されている link:https:
 |変更種別 |調査の入口 |確認する結果
 |MML 構文・音長 |`sxmml/mml.scm`、`sxmml/command.scm`、`sxmml/classes.scm` |通常・リズム双方の解析結果、tick、生成行、失敗条件
 |マクロ・オブジェクト加工 |`sxmml/compiler.scm`、`sxmml/processor.scm`、`sxmml/environment.scm` |反復・echo・delay の登録列と文脈、各バックエンドの出力
-|最適化 |`sxmml/optimizer.scm`、`sxmml/repeat-tree.scm`、`sxmml/backend/pmd.scm` |水準別のオブジェクト数と列、生成物、xref:verification.adoc#q-01-音楽的な意味の保持[Q-01 の検証方法] で比較できる範囲。サイズ・オブジェクト数・時間は <<最適化の水準の比較,最適化の水準の比較>> で測る
+|最適化 |`sxmml/optimizer.scm`、`sxmml/repeat-tree.scm`、`src/lib/`、`sxmml/backend/pmd.scm`、`sxmml/backend/fmp7.scm`、`sxmml/backend/mucom88.scm` |水準別のオブジェクト数と列、生成物、xref:behavior-spec.adoc#最適化で保護する範囲と割り切る範囲[保護・割り切り基準]との整合、xref:verification.adoc#q-01-音楽的な意味の保持[Q-01 の検証方法] で比較できる範囲。サイズ・オブジェクト数・時間は <<最適化の水準の比較,最適化の水準の比較>> で測る
 |CLI・出力先 |`src/sxlc.in`、`sxmml/environment.scm`、`sxmml/output.scm` |実際の生成先、表示、`-c` に渡す名前、モード優先関係
 |バックエンド出力 |`sxmml/backend/pmd*.scm`、`fmp7*.scm`、`mucom88*.scm`、`nsdlib*.scm` |各形式のパート・音源割当、LFO・状態解決、符号化、生成物と失敗時の既存ファイル保護
 |配布 |`configure`、`package.scm`、`Makefile.in`、`tools/distcheck.sh` |生成物、テストログ、ステージングの配置、man ページの有無。`tools/distcheck.sh` で xref:release-guide.adoc#配布前の確認[配布前の確認] を行う
@@ -150,7 +150,7 @@ O4                      104 94.5%          11       0.02       0.75
 * 整列化・最適化は入力 IR を変更しない。登録中の IR、出力用の IR 列、最適化結果の間でオブジェクトを共有でき、完全な複製やインスタンス同一性は保証しない。共有 IR を再編集する処理は、変更が及ぶ範囲を複製する。バックエンドも同じ規約に従う。
 * 再生成する IR は、原型のクラスと変更対象以外のインスタンススロットの値・未束縛状態を保持する。浅いコピーのため値自体は共有できる。合成の原型に選ばれなかった IR や、削除・上書きされた IR の付加情報の保存は保証しない。
 * クラスへの所属に基づいて処理を選ぶときは `is-a?`、複合した型制約の検査には `of-type?` を使う。状態の鍵は命令の意味を表すシンボルとし、クラスオブジェクトと区別する。同一クラスの比較は `class-of` の結果を `equal?` で比較する。
-* 具体的な IR クラスの派生は、対応する既知の命令の最適化規則に従う。既知の特殊化は親より先に扱う。独自の効果に親の規則を適用できない場合は共通基底から定義する。
+* 具体的な IR クラスの派生は、対応する既知の命令の最適化規則に従う。既知の特殊化は親より先に扱う。独自の効果に親の規則を適用できない場合は共通基底から定義する。最適化で保護する範囲と割り切る範囲の判断は xref:behavior-spec.adoc#最適化で保護する範囲と割り切る範囲[外部動作仕様] および xref:internal-reference/optimizer.adoc#最適化対象と保護の実装対応[最適化の内部リファレンス] の基準に従う。
 * 作業用バッファの更新など、責務に応じた破壊的更新を認める。局所的な計算については、次節の参照透過性を基本とする。
 * 検査は担当する層で行う。共通登録での検査に加え、手作り IR を受け取れるバックエンドは出力上の要求を検査する。記述の整理に伴って検査責務や診断の優先順位を暗黙に変更しない。
 

@@ -2,6 +2,8 @@
 
 ## 未リリース
 
+- 共通最適化器と全バックエンド（PMD・FMP7・MUCOM88・NSD.Lib）を横断して、最適化で保護する範囲と割り切る範囲の判断基準および一覧表を `doc/behavior-spec.adoc` と `doc/internal-reference/optimizer.adoc` へ整備し、あわせて `doc/sxlc.1.md`・`doc/sxmml-reference-manual.adoc`・`doc/developer-guide.adoc`・`doc/verification.adoc`・`doc/architecture.adoc` の関連記述と古い記述を更新した（#243）。
+
 - PMD バックエンドの `:sound-source 'ppz8` トラックでも、`:sound-source 'fm3ex` と揃えて `:part` の明示指定（空トラックを含む）を `<sxmml-value-error>` で拒否するようにした（#244）。
 
 - PMD4 の FM3 拡張パート（`:sound-source 'fm3ex`、非空トラックを名前昇順で最大 3 本 `X`～`Z` へ自動割当、`:part` 指定不可）とスロット選択手続き `sxmml-pmd-slot-set!`（1～4 の重複なしリストで `s0`～`s15` を指定、全 FM トラックで利用可能、IR クラス `<sxmml-pmd-slot-mask>`）に対応した。`pmd-source` は `#FM3Extend` と `s<n>` を、`pmd-binary` は A パート先頭の `0xC6` 参照表（7 バイト）・K 直後の FM3EX 本文（PPZ8 より前）・`0xCF` スロットマスク命令を出力し、`pmd3-binary` では FM3EX とスロット選択を値エラーで拒否する。最適化器（`-O 1` 以上）では FM3EX 使用時の C・拡張パートおよびスロット選択を含む FM トラックで音色指定（`@`）を保護し、`emacs/sxmml-mode.el` にも `sxmml-pmd-slot-set!` の構文強調・ElDoc を追加した（#197）。

@@ -37,7 +37,7 @@ flowchart LR
 |箇所 |責務 |主な入出力・依存
 |link:../src/sxlc.in[`sxlc`] |引数解析、モード設定、ソースの `load`、最適化水準の設定、バックエンド呼び出し、情報表示、任意の後処理 |`sxmml` と `sxmml.backend.*` を使用。ソースファイル・生成先・外部プロセスを扱う
 |link:../sxmml.scm[`sxmml.scm`] |基本 10 モジュールを `extend` して `sxmml` を構成 |`sxmml.form`・`sxmml.native`・`sxmml.repeat-tree` および `sxmml.backend.*` は継承対象に含めない
-|link:../sxmml/classes.scm[`sxmml/classes.scm`] |環境、出力準備、トラック文脈、MML・リズムオブジェクト、最適化文脈、音色等のクラスとエラー・文脈コンディション型 |他モジュールが共有するデータ構造とエラー型を定義
+|link:../sxmml/classes.scm[`sxmml/classes.scm`] |環境、出力準備、トラック文脈、MML・リズムオブジェクト、音色等のクラスとエラー・文脈コンディション型 |他モジュールが共有するデータ構造とエラー型を定義
 |link:../sxmml/environment.scm[`sxmml/environment.scm`] |環境・ソース名のパラメータ、モード登録表と選択、利用者設定・既定出力先・メタデータ・LFO・エンベロープ・トラックの登録と参照 |環境内の表とトラック文脈を更新
 |link:../sxmml/command.scm[`sxmml/command.scm`] |明示的な文脈の更新、音高・音長の計算、IR 生成と tick 集計 |解釈済みの値を受け、IR・`#f`・数値を返す。PEG・登録環境には依存しない
 |link:../sxmml/mml.scm[`sxmml/mml.scm`] |通常 MML とリズム MML の PEG パーサー、コマンドから中間オブジェクトへの変換 |文脈をパラメータで束縛して共通層へ渡す。既知の値エラーは `<sxmml-mml-syntax-error>` に変換
@@ -45,7 +45,7 @@ flowchart LR
 |link:../sxmml/processor.scm[`sxmml/processor.scm`] |`mml-repeat`・`mml-echo`・`mml-delay` による解析結果の加工・登録 |反復は共通コマンド層で IR を直接構築し、echo・delay はコンパイル結果を加工。書式は xref:sxmml-reference-manual.adoc[MML 記述者向けリファレンス] を参照
 |link:../sxmml/voice.scm[`sxmml/voice.scm`] |OPN・OPM・PCM・波形メモリの音色定義を検査・正規化して環境へ登録 |種類別音色表（`voice`）の検索・更新と定義マクロを提供
 |link:../sxmml/output.scm[`sxmml/output.scm`] |登録環境から全トラックの平坦化済み IR と集計を準備 |最適化せず、登録環境を変更しない
-|link:../sxmml/optimizer.scm[`sxmml/optimizer.scm`] |平坦な IR 列を個別変換・標準組合せ・並列反復圧縮で最適化 |公開 10 手続きは入力を変更せず、登録環境・バックエンドを参照しない
+|link:../sxmml/optimizer.scm[`sxmml/optimizer.scm`] |平坦な IR 列を個別変換・標準組合せ・並列反復圧縮で最適化 |公開 13 手続きは入力を変更せず、登録環境・バックエンドを参照しない
 |link:../sxmml/repeat-tree.scm[`sxmml/repeat-tree.scm`] |同値比較できる要素列を最小費用の局所反復木へ圧縮 |sxmml のクラスに依存しない。`sxmml.optimizer` が使用
 |link:../sxmml/native.scm[`sxmml/native.scm`]、link:../src/lib/[`src/lib/`] |Gauche と必須 C 拡張の接続。C コアは LCP・区間 DP・全体連結・圧縮木復元を担当 |汎用コアは IR を知らず C の比較関数を使う。IR 固定比較は CiSE が持つ
 |link:../sxmml/util.scm[`sxmml/util.scm`] |BPM から PMD 向け Timer B 値への計算 |PMD バックエンドが使用

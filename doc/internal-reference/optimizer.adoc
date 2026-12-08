@@ -32,6 +32,80 @@ IR オブジェクト `obj` が相対変更コマンド（`<sxmml-mml-volume-cha
 
 状態追跡（第 2 パス）における設定キーを返す 1 引数ジェネリック関数です。`<sxmml-mml-shared-setting>`（テンポ・ノイズ周波数など音源・全体共有設定）は既定で `#f` を返し、さらに `%state-object-key` 側で `<sxmml-mml-shared-setting>` 自体を明示的に除外するため、派生クラスであっても構造上第 2 パスの除去対象外となります。リズム系では `<sxmml-rhythm-pan>` に `'rhythm-pan`、`<sxmml-rhythm-volume>` および全体相対値 `value` スロットが `#f` の `<sxmml-rhythm-volume-change>` に `'rhythm-volume` を返します（`value` スロットが非 `#f` の `<sxmml-rhythm-volume-change>` には `#f` を返します）。
 
+[[最適化対象と保護の実装対応]]
+== 最適化対象と保護の実装対応
+
+利用者向けの判断基準（保護する範囲・割り切る範囲の原則）と回避方法は xref:../behavior-spec.adoc#最適化で保護する範囲と割り切る範囲[外部動作仕様] を参照してください。本節では、その基準を実現する内部クラス設計・ジェネリック関数・バックエンド別フックの対応を示します。
+
+=== 保護の実装手段の選び方
+
+* **複数トラック共有設定**: `<sxmml-mml-shared-setting>` を継承して定義します。`%state-object-key` が構造上 Pass 2 から除外します。
+* **親規則を適用できない独自 IR**: 具象 IR クラスから派生せず `<sxmml-mml-track-setting>` 等の抽象基底から定義し、`sxmml-ir-setting-key`・`sxmml-ir-state-key` を未登録のままにすることで Pass 1 の境界かつ Pass 2 の対象外として保護します（例: `<sxmml-pmd-lfo-evolution>`）。
+* **バックエンド固有・条件付きの除外**: 曲やトラックの条件・命令種別に応じて Pass 1・Pass 2 から一時的に除外する場合は、`:local-target?`・`:state-target?`（`-O 9` は位置引数）へ述語フィルタを渡します（例: `%pmd-non-voice-target?`・`%fmp7-optimize-target?`・`%mucom88-optimize-target?`）。
+* **同一実体の表記正規化と事前解決**: 省略値の正規化や反復を跨ぐ到達状態解決が必要な場合は、最適化前の準備手続き（`ir-prepare`）で処理します。
+
+=== IR クラス別の最適化属性対応表
+
+[cols="2,1,2,1,2,3",options="header"]
+|===
+|IR クラス |基底スコープ |Pass 1 (`setting-key`) |相対 |Pass 2 (`state-key`) |備考
+|`<sxmml-mml-note>`・`<sxmml-mml-portamento>`・`<sxmml-rhythm-emit>` |timed |`#f` |`#f` |`#f` |Pass 1 境界
+|`<sxmml-mml-rest>` |timed |`#f` |`#f` |`#f` |Pass 1 境界、`sxmml-ir-merge-rests` で隣接結合
+|`<sxmml-mml-tie>` |control |`#f` |`#f` |`#f` |Pass 1 境界、Pass 3 で直前非ブロック要素と原子化
+|`<sxmml-mml-loop>` |control |`#f` |`#f` |`#f` |Pass 1 境界、Pass 2 合流点、Pass 3 バリア
+|`<sxmml-mml-repeat-start>` / `-break` / `-end` |control |`#f` |`#f` |`#f` |Pass 1 境界、Pass 2 構造化、Pass 3 ブロック・2 個目以降 `:` はバリア
+|`<sxmml-rhythm-dump>` |control |`#f` |`#f` |`#f` |Pass 1 境界
+|`<sxmml-mml-volume>` |track-setting |`'volume` |`#f` |`'volume` |
+|`<sxmml-mml-volume-change>` |track-setting |`'volume` |`#t` |`'volume` |クランプなし線形加算、命令自体は Pass 2 で保持
+|`<sxmml-mml-gate-time>` |track-setting |`'gate-time` |`#f` |`'gate-time` |
+|`<sxmml-mml-transpose>` |track-setting |`'transpose` |`#f` |`#f` |Pass 2 未登録（link:https://github.com/sayzbrdg/sxmml/issues/249[issue #249]）
+|`<sxmml-mml-transpose-change>` |track-setting |`'transpose` |`#t` |`#f` |Pass 2 未登録（link:https://github.com/sayzbrdg/sxmml/issues/249[issue #249]）
+|`<sxmml-mml-detune>` |track-setting |`'detune` |`#f` |`'detune` |
+|`<sxmml-mml-voice>` |track-setting |`'voice` |`#f` |`'voice` |PMD の FM3EX・スロット選択時はフィルタ除外
+|`<sxmml-mml-pan>` |track-setting |`'pan` |`#f` |`'pan` |
+|`<sxmml-mml-lfo>` |track-setting |`(lfo . ch)` |`#f` |`(lfo . ch)` |FMP7 は全 ch 除外、MUCOM88 は `hardware` のみ除外
+|`<sxmml-mml-lfo-switch>` |track-setting |`(lfo-switch . ch)` |`#f` |`(lfo-switch . ch)` |同上
+|`<sxmml-mml-envelope>` |track-setting |`'envelope` |`#f` |`'envelope` |
+|`<sxmml-mml-output-switch>` |track-setting |`'output-switch` |`#f` |`#f` |Pass 2 未登録（link:https://github.com/sayzbrdg/sxmml/issues/249[issue #249]）
+|`<sxmml-rhythm-volume>` |track-setting |`'rhythm-volume` |`#f` |`'rhythm-volume` |7 スロット独立追跡、Pass 2 部分削減あり
+|`<sxmml-rhythm-volume-change>` |track-setting |`value=#f`: `'rhythm-volume` / 非 `#f`: `#f` |`#t` |`value=#f`: `'rhythm-volume` / 非 `#f`: `#f` |`value` 非 `#f` は Pass 1 境界、Pass 2 で対象スロット状態破棄
+|`<sxmml-rhythm-pan>` |track-setting |`'rhythm-pan` |`#f` |`'rhythm-pan` |楽器別独立追跡、Pass 2 部分削減あり
+|`<sxmml-mml-tempo>` / `<sxmml-mml-tempo-absolute>` |shared-setting |`'tempo` |`#f` |`#f`（構造上除外） |Pass 1 では同キー `'tempo` で上書き
+|`<sxmml-mml-noise-frequency>` |shared-setting |`'noise-frequency` |`#f` |`#f`（構造上除外） |
+|`<sxmml-mml-hardware-lfo>` |shared-setting |`'hardware-lfo` |`#f` |`#f`（構造上除外） |MUCOM88 は Pass 1 からもフィルタ除外
+|`<sxmml-pmd-lfo-evolution>`（PMD 固有） |track-setting |`#f` |`#f` |`#f` |2 値指定時の 3 値目引き継ぎ保護のため未登録
+|`<sxmml-pmd-hardware-lfo>`（PMD 固有） |track-setting |`'pmd-hardware-lfo` |`#f` |`'pmd-hardware-lfo` |`sxmml-pmd-ir-prepare` で解決後に最適化
+|`<sxmml-pmd-hardware-lfo-delay>`（PMD 固有） |track-setting |`'pmd-hardware-lfo-delay` |`#f` |`'pmd-hardware-lfo-delay` |同上
+|`<sxmml-pmd-slot-mask>`（PMD 固有） |track-setting |`'pmd-slot-mask` |`#f` |`'pmd-slot-mask` |含むトラックで `<sxmml-mml-voice>` を保護
+|===
+
+=== バックエンド別のフック・保護実装対応表
+
+[cols="1,2,2,1,2",options="header"]
+|===
+|バックエンド |事前解決・正規化 (`ir-prepare`) |Pass 1 / Pass 2 フィルタ (`:target?`) |`max-depth` |後段の展開・状態解決
+|PMD（xref:pmd.adoc[`sxmml.backend.pmd`]）
+|`sxmml-pmd-ir-prepare`: 非 FM の HW LFO・スロット拒否、`channel = 'hardware` を `%pmd-resolve-hardware-lfo` で解決、`evolution` を `<sxmml-pmd-lfo-evolution>` 化（※`channel = #f` → `'A` 正規化は未対応：link:https://github.com/sayzbrdg/sxmml/issues/247[issue #247]）
+|FM3EX 使用時のパート `C`・`fm3ex` パート、および `<sxmml-pmd-slot-mask>` を含むトラックのみ `%pmd-non-voice-target?`（`<sxmml-mml-voice>` 除外）
+|32
+|なし（`pmd-source` 出力時に隣接する `H`＋`#D` を統合）
+|FMP7（xref:fmp7.adoc[`sxmml.backend.fmp7`]）
+|`sxmml-fmp7-ir-prepare`: 反復構造検査、`channel = #f` → `'A` 正規化
+|全トラックで `%fmp7-optimize-target?`（`<sxmml-mml-lfo-command>` 全体除外）
+|32
+|`sxmml-fmp7-lfo-output-prepare`: LFO 到達状態解析・`S<ch>0` 補完用の注釈付与・隣接スイッチ統合（`fmp7-source` で出力、link:https://github.com/sayzbrdg/sxmml/issues/248[issue #248]）
+|MUCOM88（xref:mucom88.adoc[`sxmml.backend.mucom88`]）
+|`sxmml-mucom88-ir-prepare`: 反復構造・16 段上限検査、`channel = #f` → `'A` 正規化（別に未最適化 IR から `sxmml-mucom88-default-osc-speed` を算出）
+|全トラックで `%mucom88-optimize-target?`（`<sxmml-mml-hardware-lfo>` と `channel = 'hardware` の `<sxmml-mml-lfo-command>` を除外。ソフト LFO は現行対象：link:https://github.com/sayzbrdg/sxmml/issues/248[issue #248]）
+|16
+|`sxmml-mucom88-track-prepare`: FM `yTL`・移調・リズム 7 値音量・HW LFO 解決と非収束有限反復の展開、ソフト LFO `%lfo-annotate`（link:https://github.com/sayzbrdg/sxmml/issues/248[issue #248]）
+|NSD.Lib（xref:nsdlib-source.adoc[`sxmml.backend.nsdlib` / `sxmml.backend.nsdlib-source`]）
+|最適化器を呼び出さない
+|なし
+|—
+|`sxmml-nsdlib-sequence-prepare`: 反復構造化・LFO 到達状態解析（`nsdlib-source` 出力時に 1 回反復を展開）
+|===
+
 == 基本の最適化手続き
 
 [[ref-optimizer-sxmml-ir-optimize-local]]
@@ -92,7 +166,7 @@ IR オブジェクト `obj` が相対変更コマンド（`<sxmml-mml-volume-cha
 展開から始めた結果の IR 数が少ない場合はそちらを返します。同数の場合は、基本の組み合わせから始めた結果を返します。
 
 `L` を含む反復と、同じ段に複数の `:` がある反復は展開対象から外します。
-`notify` には一引数の手続きを指定できます。一回の呼び出しで、探索要素数が3,072を超える最初の区間について、その要素数を渡します。PMD・MUCOM88 はレベル9でこの手続きを使い、トラック名を含む警告を出します。`max-depth`（既定32）は反復の入れ子上限です。
+`notify` には一引数の手続きを指定できます。一回の呼び出しで、探索要素数が3,072を超える最初の区間について、その要素数を渡します。PMD・FMP7・MUCOM88 はレベル9でこの手続きを使い、トラック名を含む警告を出します。`max-depth`（既定32）は反復の入れ子上限です。
 
 == トラック単位の並列処理
 
