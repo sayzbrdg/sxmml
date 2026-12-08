@@ -58,15 +58,15 @@ IR オブジェクト `obj` が相対変更コマンド（`<sxmml-mml-volume-cha
 |`<sxmml-mml-volume>` |track-setting |`'volume` |`#f` |`'volume` |
 |`<sxmml-mml-volume-change>` |track-setting |`'volume` |`#t` |`'volume` |クランプなし線形加算、命令自体は Pass 2 で保持
 |`<sxmml-mml-gate-time>` |track-setting |`'gate-time` |`#f` |`'gate-time` |
-|`<sxmml-mml-transpose>` |track-setting |`'transpose` |`#f` |`#f` |Pass 2 未登録（link:https://github.com/sayzbrdg/sxmml/issues/249[issue #249]）
-|`<sxmml-mml-transpose-change>` |track-setting |`'transpose` |`#t` |`#f` |Pass 2 未登録（link:https://github.com/sayzbrdg/sxmml/issues/249[issue #249]）
+|`<sxmml-mml-transpose>` |track-setting |`'transpose` |`#f` |`'transpose` |
+|`<sxmml-mml-transpose-change>` |track-setting |`'transpose` |`#t` |`'transpose` |クランプなし線形加算、命令自体は Pass 2 で保持
 |`<sxmml-mml-detune>` |track-setting |`'detune` |`#f` |`'detune` |
 |`<sxmml-mml-voice>` |track-setting |`'voice` |`#f` |`'voice` |PMD の FM3EX・スロット選択時はフィルタ除外
 |`<sxmml-mml-pan>` |track-setting |`'pan` |`#f` |`'pan` |
 |`<sxmml-mml-lfo>` |track-setting |`(lfo . ch)` |`#f` |`(lfo . ch)` |FMP7 は全 ch 除外、MUCOM88 は `hardware` のみ除外
 |`<sxmml-mml-lfo-switch>` |track-setting |`(lfo-switch . ch)` |`#f` |`(lfo-switch . ch)` |同上
 |`<sxmml-mml-envelope>` |track-setting |`'envelope` |`#f` |`'envelope` |
-|`<sxmml-mml-output-switch>` |track-setting |`'output-switch` |`#f` |`#f` |Pass 2 未登録（link:https://github.com/sayzbrdg/sxmml/issues/249[issue #249]）
+|`<sxmml-mml-output-switch>` |track-setting |`'output-switch` |`#f` |`'output-switch` |
 |`<sxmml-rhythm-volume>` |track-setting |`'rhythm-volume` |`#f` |`'rhythm-volume` |7 スロット独立追跡、Pass 2 部分削減あり
 |`<sxmml-rhythm-volume-change>` |track-setting |`value=#f`: `'rhythm-volume` / 非 `#f`: `#f` |`#t` |`value=#f`: `'rhythm-volume` / 非 `#f`: `#f` |`value` 非 `#f` は Pass 1 境界、Pass 2 で対象スロット状態破棄
 |`<sxmml-rhythm-pan>` |track-setting |`'rhythm-pan` |`#f` |`'rhythm-pan` |楽器別独立追跡、Pass 2 部分削減あり
@@ -255,7 +255,7 @@ IR オブジェクト `obj` が相対変更コマンド（`<sxmml-mml-volume-cha
 [[ref-optimizer-class-state-effect]]
 === `<state-effect>`
 
-設定を上書きする値（`kind` が `'set`）、相対変化の差分（`'relative`）、または状態破棄（`'unknown`）を保持する record 型です。効果表に項目がなければ変化はありません。相対変化を追跡する設定は通常音量と楽器別リズム音量です。
+設定を上書きする値（`kind` が `'set`）、相対変化の差分（`'relative`）、または状態破棄（`'unknown`）を保持する record 型です。効果表に項目がなければ変化はありません。相対変化を追跡する設定は通常音量、移調、楽器別リズム音量です。
 
 * [[ref-optimizer-internal-make-state-effect]]`(%make-state-effect kind value)`
 * [[ref-optimizer-internal-state-effect-p]]`(%state-effect? obj)`

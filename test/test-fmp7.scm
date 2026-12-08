@@ -108,6 +108,21 @@
                24)
          (list (ir-summary o2) (slot-ref (last o2) 'ticks))))
 
+(let* ([ir (compile-ir "K2 P1 c8 K2 P1 d8 K*1 e8 K3 P1 f8 K2 P3 g8")]
+       [o2 (sxmml-fmp7-ir-optimize ir 2)])
+  (test* "O2は移調と出力選択の冗長再指定を除去し必要な再指定を保持する"
+         (list (cons <sxmml-mml-transpose> 2)
+               (cons <sxmml-mml-output-switch> 1)
+               (cons <sxmml-mml-note> 48)
+               (cons <sxmml-mml-note> 50)
+               (cons <sxmml-mml-transpose-change> 1)
+               (cons <sxmml-mml-note> 52)
+               (cons <sxmml-mml-note> 53)
+               (cons <sxmml-mml-transpose> 2)
+               (cons <sxmml-mml-output-switch> 3)
+               (cons <sxmml-mml-note> 55))
+         (ir-summary o2)))
+
 (let* ([lfo-ir (compile-ir "M0 c8 M0 d8 Mf e8 Mf f8")]
        [lfo-o2 (sxmml-fmp7-ir-optimize lfo-ir 2)])
   (test* "O2はLFO設定とスイッチを冗長除去しない"

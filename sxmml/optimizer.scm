@@ -109,6 +109,8 @@
   (and (not (slot-ref obj 'value)) 'rhythm-volume))
 (define-method sxmml-ir-state-key ((obj <sxmml-mml-volume>)) 'volume)
 (define-method sxmml-ir-state-key ((obj <sxmml-mml-volume-change>)) 'volume)
+(define-method sxmml-ir-state-key ((obj <sxmml-mml-transpose>)) 'transpose)
+(define-method sxmml-ir-state-key ((obj <sxmml-mml-transpose-change>)) 'transpose)
 (define-method sxmml-ir-state-key ((obj <sxmml-mml-lfo>))
   (cons 'lfo (slot-ref obj 'channel)))
 (define-method sxmml-ir-state-key ((obj <sxmml-mml-lfo-switch>))
@@ -118,6 +120,7 @@
 (define-method sxmml-ir-state-key ((obj <sxmml-mml-pan>)) 'pan)
 (define-method sxmml-ir-state-key ((obj <sxmml-mml-detune>)) 'detune)
 (define-method sxmml-ir-state-key ((obj <sxmml-mml-envelope>)) 'envelope)
+(define-method sxmml-ir-state-key ((obj <sxmml-mml-output-switch>)) 'output-switch)
 
 (define (%target-predicate-check label pred)
   (unless (or (not pred) (procedure? pred))

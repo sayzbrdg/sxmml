@@ -115,6 +115,34 @@
   (test* "重複したLはエラー" (test-error <sxmml-value-error>)
          (sxmml-mucom88-ir-optimize (list (make <sxmml-mml-loop>) (make <sxmml-mml-loop>)) 0)))
 
+;; 4b. Pass 2 での移調・出力選択の状態追跡 (#249)
+(parameterize ([sxmml-environment (make <sxmml-environment>)])
+  (sxmml-mucom88-setup!)
+  (mml G "K2 P1 c8 K2 P1 d8 K*1 e8 K3 P1 f8 K2 P3 g8")
+  (let* ([out (make-sxmml-output-environment (sxmml-environment) :output #f :optimize 0)]
+         [track (hash-table-get (slot-ref out 'track) 'G)]
+         [o0 (sxmml-mucom88-ir-optimize (slot-ref track 'ir) 0)]
+         [o2 (sxmml-mucom88-ir-optimize (slot-ref track 'ir) 2)]
+         [summarize (^[nodes]
+                      (map (^[o] (cons (class-of o) (slot-ref o 'value))) nodes))])
+    (test* "MUCOM88 -O 2 は冗長な移調・出力選択を除去し必要な再指定を保持する"
+           (list (cons <sxmml-mml-transpose> 2)
+                 (cons <sxmml-mml-output-switch> 1)
+                 (cons <sxmml-mml-note> 48)
+                 (cons <sxmml-mml-note> 50)
+                 (cons <sxmml-mml-transpose-change> 1)
+                 (cons <sxmml-mml-note> 52)
+                 (cons <sxmml-mml-note> 53)
+                 (cons <sxmml-mml-transpose> 2)
+                 (cons <sxmml-mml-output-switch> 3)
+                 (cons <sxmml-mml-note> 55))
+           (summarize o2))
+    (test* "MUCOM88 の移調解決後の音符列が -O 0 と -O 2 で一致する"
+           (summarize (filter (cut is-a? <> <sxmml-mml-note>)
+                              (sxmml-mucom88-track-prepare out track 'ssg o0)))
+           (summarize (filter (cut is-a? <> <sxmml-mml-note>)
+                              (sxmml-mucom88-track-prepare out track 'ssg o2))))))
+
 ;; 5. FM音色採番（1..32、33個目でエラー）
 (let ()
   (define (op tl) (list 31 10 0 7 1 tl 0 1 0))
