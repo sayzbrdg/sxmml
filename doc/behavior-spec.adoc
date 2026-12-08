@@ -114,7 +114,7 @@ PMD・FMP7・MUCOM88 の `-O 9` は、基本整理（局所整理・状態追跡
 
 `define-lfo`・`define-envelope` は `++(define-lfo id [type] value)++`・`++(define-envelope id [type] value)++` の形を取り、名前・種類はリテラル、種類の省略時は `default` とする。標準の `list`・`quote`・`quasiquote` による値の式と変数参照を一度評価して登録する。識別は綴りではなく束縛を比較するため、例えば利用者が `list` を 1 に束縛した `(list 2 3 4)` は旧書式として扱う。
 
-旧書式は各要素を評価してリストにまとめ、展開時に `++warning: /home/user/song.sxl:12: (define-lfo L1 (value ...)) is deprecated; use (list value ...)++` の形式で標準エラー出力へ警告する。エンベロープも同様である。位置がなければ位置だけを省き、実行のたびに警告を繰り返さない。警告自体は成否を変えない。一般の手続き呼び出し形も移行期間中は旧書式になるため、計算には登録手続きを使う。廃止時期は未定である。
+旧書式は各要素を評価してリストにまとめ、展開時に `++warning: /home/user/song.sxl:12: (define-lfo L1 (value ...)) is deprecated; use (list value ...)++` の形式で標準エラー出力へ警告する。エンベロープも同様である。位置がなければ位置だけを省き、実行のたびに警告を繰り返さない。警告自体は成否を変えない。一般の手続き呼び出し形も移行期間中は旧書式になるため、計算には登録手続きを使う。v1.0.0 で廃止予定である。
 
 両登録手続きは、空リストを含むプロパーリストだけを受け付け、未使用の定義も登録時に外形を検査する。違反は `invalid LFO values: L1 is 17 (expected a proper list)` や `invalid envelope values: E1 is (1 . 2) (expected a proper list)` の値エラーとなり、登録済みの値は変更しない。マクロ経由では定義位置を付け、CLI は終了値 1 で報告する。
 

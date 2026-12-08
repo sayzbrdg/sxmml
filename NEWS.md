@@ -1,66 +1,47 @@
 # 変更履歴
 
-## 未リリース
+## v0.8.0
 
-- FMP7・MUCOM88 バックエンドのソフトウェア LFO 到達状態解析と最適化方針を統一した。両バックエンドの前処理（`sxmml-fmp7-ir-prepare`・`sxmml-mucom88-ir-prepare`）で最適化前に到達状態解析および同一時刻内の先頭スイッチ吸収（他設定・他チャンネル・ハードウェア LFO 跨ぎ対応）を行って専用 IR（`<sxmml-fmp7-lfo-set>`・`<sxmml-mucom88-lfo-set>`）へ解決し、MUCOM88 の Pass 1・Pass 2 フィルタを `<sxmml-mml-lfo-command>` 全体除外へ統一した。これにより、MUCOM88 の同一時刻スイッチ重複を含む反復での `-O 1` 以上エラーや、FMP7・MUCOM88 の `-O 3` 以上での反復圧縮による到達状態曖昧エラーを解消した。あわせて FMP7 の内部手続き `sxmml-fmp7-lfo-output-prepare` を廃止し、MUCOM88 で状態変化を伴う反復内の曖昧な単独 `M` も FMP7・PMD ハードウェア LFO と同じく値エラーに統一した（#248）。
+MUCOM88・NSD.Lib 向けバックエンドの追加、PMD4 の拡張機能（PPZ8・FM3 拡張・スロット選択・`MD`/`MDB`・曲単位拡張設定）およびハードウェア LFO への対応、最適化器の拡充と並列化、Emacs 用 `sxmml-mode` の同梱を行った版である。互換性のない変更および v1.0.0 での廃止予定を含む。
 
-- 共通最適化器の第 2 段階（`sxmml-ir-remove-redundant-settings` / `-O 2` 以上）で、移調（`K`・`K*`）と出力選択（`P`）の状態追跡および不要な再指定の除去に対応した（#249）。
+### 互換性のない変更・廃止予定
 
-- PMD バックエンドの前処理（`sxmml-pmd-ir-prepare`）で、ソフトウェア LFO（`evolution` を含む）の省略チャンネル（`#f`）を `'A` へ正規化するようにした。同一トラック内でチャンネル省略表記（`M1`・`Mt`・`Mf`）と明示 `A`（`M{L1 A}`・`Mt{A}`・`Mf{A}`）を混在させた際に `-O 2` 以上で再指定が誤削除される不具合を修正し、`evolution` 混在表記も `-O 3` 以上で同一命令として反復圧縮されるようにした（#247）。
+- `define-lfo`・`define-envelope` の旧括弧枠書式（v0.7.0 で非推奨警告を導入）は **v1.0.0 で廃止予定**とする。v1.0.0 以降は値の位置を任意の Scheme 式として扱うため、`list`・quote・準 quote・変数参照または登録手続き（`sxmml-lfo-set!`・`sxmml-envelope-set!`）へ移行すること（#159）。
+- `pmd-source` と `pmd-binary` は、出力する FM 音色指定の初出順に 0 から番号を割り当てる方式へ変更した。未使用定義を追加しても番号は変わらず、256 音色の上限は実際に参照する種類数に適用する。パートの内容や最適化水準によって番号が変わる。全定義を辞書順に採番する公開手続き `sxmml-pmd-voice-number-table-compute` を削除した（#180）。
+- PMD バックエンドの `:sound-source 'ppz8`・`:sound-source 'fm3ex` トラックでは、`:part` の明示指定（空トラックを含む）を `<sxmml-value-error>` で拒否するようにした（#197・#244）。
+- PMD3 向けの通常トラックとリズムの K 行では、既定音長を分母で出力するように変更した。整数の分母に換算できない場合は変換エラーになる。
+- ソースディレクトリでビルドした直後のコマンド配置先を `./build/sxlc` に変更し、ネイティブ拡張とその中間ファイルも `build/` に生成するようにした。
+- 内部 IR クラス・内部手続きを整理した。生成元が存在しない `<sxmml-mml-nop>` と旧未使用 4 クラス、および FMP7 の内部手続き `sxmml-fmp7-lfo-output-prepare` を廃止した。また、抽象基底クラス（`<sxmml-mml-timed>`・`<sxmml-mml-control>`・`<sxmml-mml-setting>`・`<sxmml-mml-track-setting>`・`<sxmml-mml-shared-setting>`・`<sxmml-mml-lfo-command>`）およびリズム停止用 `<sxmml-rhythm-dump>` を導入し、`sxmml.optimizer` の Pass 1・Pass 2 を 1 引数ジェネリック関数（`sxmml-ir-setting-key`・`sxmml-ir-relative-setting?`・`sxmml-ir-state-key`）ベースへ移行した（#226・#236・#248）。
 
-- 共通最適化器と全バックエンド（PMD・FMP7・MUCOM88・NSD.Lib）を横断して、最適化で保護する範囲と割り切る範囲の判断基準および一覧表を `doc/behavior-spec.adoc` と `doc/internal-reference/optimizer.adoc` へ整備し、あわせて `doc/sxlc.1.md`・`doc/sxmml-reference-manual.adoc`・`doc/developer-guide.adoc`・`doc/verification.adoc`・`doc/architecture.adoc` の関連記述と古い記述を更新した（#243）。
+### 追加・変更
 
-- PMD バックエンドの `:sound-source 'ppz8` トラックでも、`:sound-source 'fm3ex` と揃えて `:part` の明示指定（空トラックを含む）を `<sxmml-value-error>` で拒否するようにした（#244）。
-
-- PMD4 の FM3 拡張パート（`:sound-source 'fm3ex`、非空トラックを名前昇順で最大 3 本 `X`～`Z` へ自動割当、`:part` 指定不可）とスロット選択手続き `sxmml-pmd-slot-set!`（1～4 の重複なしリストで `s0`～`s15` を指定、全 FM トラックで利用可能、IR クラス `<sxmml-pmd-slot-mask>`）に対応した。`pmd-source` は `#FM3Extend` と `s<n>` を、`pmd-binary` は A パート先頭の `0xC6` 参照表（7 バイト）・K 直後の FM3EX 本文（PPZ8 より前）・`0xCF` スロットマスク命令を出力し、`pmd3-binary` では FM3EX とスロット選択を値エラーで拒否する。最適化器（`-O 1` 以上）では FM3EX 使用時の C・拡張パートおよびスロット選択を含む FM トラックで音色指定（`@`）を保護し、`emacs/sxmml-mode.el` にも `sxmml-pmd-slot-set!` の構文強調・ElDoc を追加した（#197）。
-
-- 最適化器の第 2 段階（`sxmml-ir-remove-redundant-settings` / `-O 2` 以上）で、リズム全体音量（`V`）・楽器別音量（`vb`～`vi`、相対変更 `)`/`(` の追跡を含む）・楽器別パン（`pb`～`pi`）を全体および楽器ごとに独立して追跡し、不要な再指定の削除と複数楽器命令の部分削減（例：`vb8 vs9 @bs8 v{bs}8 @bs8` の 2 回目を `vs8` に削減）を行うように拡張した（#150）。
-
-- FMP7 バックエンドで最適化器フィルタ（`:local-target?` / `:state-target?`）を用いて、LFO 関連命令（`M`・`Mt`・`Mf`）を対象外としたうえで `-O 1`（局所整理）・`-O 2`（冗長設定除去・休符結合）および `-O 9`（全幅探索による 2 候補比較・`-j` 並列対応）に対応した（#237）。
-
-- Emacs 用の `sxmml-mode` で、sxmml のマクロ・手続き・キーワード引数に対する構文強調（font-lock）の拡張、`scheme-indent-function` によるインデント設定、および ElDoc 対応（ミニバッファでの書式・要約表示と `*eldoc*` バッファでの詳細表示）を追加した。
-
-- 生成元が存在しない `<sxmml-mml-nop>` クラスを廃止・削除し、コア層（`sxmml.mml`・`sxmml.voice`・`sxmml.optimizer`）および NSD.Lib バックエンド（`sxmml.backend.nsdlib-source`）の未使用内部定義・冗長条件・到達不能分岐を整理した（#236）。
-
-- PMD・MUCOM88 バックエンドの到達不能経路・重複検査・過剰ガードを整理した。PMD 下流（`pmd-source`・`pmd-binary`）の到達不能な非 FM ハードウェア LFO ガードと `source` スロット・リズム `mode` 無意味代入・相対音量の二重レンジ検証・孤立コメントを削除し、MUCOM88 では `%state-resolve` の到達不能分岐・`%lfo-check-channel`・無限ループ `L` の無意味な 3 巡目検査および準備処理の重複実行を削減した（#235）。
-
-- MUCOM88 バックエンドの有限反復維持判定を 1 周目・2 周目の出力および終了状態の不動点比較へ改善した。入口で未設定だった FM 音色・音量（`yTL`）・移調・リズム音量・ハードウェア LFO を反復先頭で絶対設定する反復（脱出節付き `n = 2`・`n >= 3` を含む）が不要に展開されず維持されるようになり、あわせて `node-equal?` が `<sxmml-rhythm-emit>` の楽器差を無視する潜在不具合を修正した（#229）。
-
-- MUCOM88 バックエンドのリズムダンプ出力（`y$10,$<80+mask> `）の末尾に空白を付け、直後のリズム発音 `c` 等が 16 進リテラルの一部として吸収される不具合を修正した（#230）。
-
+- Open MUCOM88（v1.7 準拠）向けのモード `mucom88` を追加した。CP932・CRLF の `.muc` を出力する。既定トラック構成は PMD モードと同じ 11 トラックとし、`sxmml-mucom88-tracks-rename-native!` で MUCOM88 のパート名へ一括変更できる。FM の音量指定（0～127）は音色のアルゴリズムと基準 TL に応じて `yTL` で出力し、移調・リズム 7 値音量・リズムダンプ（`y$10,$<80+mask> `）・有限反復の不動点維持判定、および `-O 0`～`-O 4`・`-O 9`（入れ子上限 16 段、`-j` 並列対応）に対応する（#222・#229・#230）。
+- NSD.Lib 向けのモード `nsdlib` を追加した。APU・FDS・VRC6 用の UTF-8 MML を `.nsd` に出力する。`define-waveform` で FDS 用の一周期の波形を登録でき、トラックで最も多く登録された音長を既定音長として同音長の指定を省略する。
 - ハードウェア LFO に対応した（MUCOM88・PMD4・PMD3 の FM トラック）。音源共有の発振器設定コマンド `H数値` / `H{名前}`（新 IR `<sxmml-mml-hardware-lfo>`、定義種別 `opna-osc`）とパート別感度適用 `M{名前 hardware}` / `Mt{hardware}` / `Mf{hardware}`（定義種別 `hardware`、2 値 `(pms ams)`、PMD4 では 3 値 `(pms ams delay)` も可）の 2 層モデルを導入し、ソフトウェア LFO との併用に対応する。MUCOM88 では `y$22,$<08|speed>`・`y$22,$00` および統合 `H<speed>,<pms>,<ams>` の出力と他トラックからの単一 `speed` 自動補完に対応し、PMD では `pmd-source` で `#1,<speed>`・`#0`・`H<pms>,<ams>[,<delay>]`・`#D<delay>`、`pmd-binary` で `0xE0`・`0xE1`・`0xE4` を出力する（`pmd3-binary` は 3 値の `hardware` を値エラーで拒否し、FMP7・NSD.Lib では `<sxmml-mml-hardware-lfo>` を値エラーで拒否する）（#223）。
-
+- PMD4 の FM3 拡張パート（`:sound-source 'fm3ex`、非空トラックを名前昇順で最大 3 本 `X`～`Z` へ自動割当）とスロット選択手続き `sxmml-pmd-slot-set!`（1～4 の重複なしリストで `s0`～`s15` を指定、全 FM トラックで利用可能、IR クラス `<sxmml-pmd-slot-mask>`）に対応した。`pmd-source` は `#FM3Extend` と `s<n>` を、`pmd-binary` は A パート先頭の `0xC6` 参照表（7 バイト）・K 直後の FM3EX 本文（PPZ8 より前）・`0xCF` スロットマスク命令を出力し、`pmd3-binary` では FM3EX とスロット選択を値エラーで拒否する。最適化器（`-O 1` 以上）では FM3EX 使用時の C・拡張パートおよびスロット選択を含む FM トラックで音色指定（`@`）を保護する（#197）。
+- PMD4 で PPZ8 の演奏トラックを最大 8 本使えるようにした（#198）。
+- PMD の `MD`・`MDB` コマンド（LFO の深さの時間的変化）に対応した。`define-lfo` の種類に `evolution`（1～3 値、1 値は 2 値目を 0 とみなす）を指定して `M` コマンドから参照できる。3 値指定は PMD4 向けとし、PMD3 バイナリでの 3 値や、PMD バイナリでの値 1 が 0 の 3 値はエラーになる（#217）。
+- PMD4 のデチューン、エンベロープ速度、LFO 速度の通常・拡張設定を曲単位で指定できるようにした（#200）。
+- Emacs 用の `sxmml-mode` を同梱した。曲ごと・コンパイルごとのバックエンド・最適化レベルおよび `sxlc -D` タイプ値（`sxmml-type-settings`・`sxmml-select-type` / `C-c C-t`）の切り替え、生成物のプレイヤー再生、マクロ・手続き・キーワード引数の構文強調（font-lock）、インデント設定、ElDoc 表示に対応する。
 - OPN・OPM の FM 音色パラメータ（オペレータごとの振幅変調有効ビット、0～1）の項目名表記を、エラーメッセージ・ドキュメントともに `AMS` から `AM` へ統一した（#224）。
 
-- 内部 IR クラスの継承階層を整理し、時間消費・制御・パート局所設定・音源共有設定・LFO の抽象基底クラス（`<sxmml-mml-timed>`・`<sxmml-mml-control>`・`<sxmml-mml-setting>`・`<sxmml-mml-track-setting>`・`<sxmml-mml-shared-setting>`・`<sxmml-mml-lfo-command>`）およびリズム停止用の `<sxmml-rhythm-dump>` を導入するとともに、未使用の旧 4 クラスを削除した。また `sxmml.optimizer` の Pass 1・Pass 2 を 1 引数ジェネリック関数（`sxmml-ir-setting-key`・`sxmml-ir-relative-setting?`・`sxmml-ir-state-key`）ベースへ移行し、共有設定を構造上 Pass 2 対象外としたうえで対象フィルタ引数を追加した（#226）。
+### 最適化の改善
 
-- Open MUCOM88（v1.7 準拠）向けのモード `mucom88` を追加した。CP932・CRLF の `.muc` を出力する。既定トラック構成は PMD モードと同じ 11 トラックとし、`sxmml-mucom88-tracks-rename-native!` で MUCOM88 のパート名へ一括変更できる。FM の音量指定（0～127）は音色のアルゴリズムと基準 TL に応じて `yTL` で出力し、`-O 0`～`-O 4`・`-O 9`（入れ子上限 16 段、`-j` 並列対応）に対応する（#222）。
-
-- Emacs 用の `sxmml-mode` で、`sxlc -D` に渡すタイプ値（変数名は `sxmml-type-option-name`、既定値 `"type"`）ごとにモード・最適化レベル・出力ファイル名（`-o` 用の `:output-filename-function`）を切り替える `sxmml-type-settings`・`sxmml-default-type`・`sxmml-select-type`（`C-c C-t`）を追加した。`sxmml-default-type`・`sxmml-default-mode`・`sxmml-default-optimization` は安全なローカル変数（`:safe`）として File Local Variables・`.dir-locals.el` から自動適用できる。
-
-- PMD の `MD`・`MDB` コマンド（LFO の深さの時間的変化）に対応した。`define-lfo` の種類に `evolution`（1～3 値、1 値は 2 値目を 0 とみなす）を指定して `M` コマンドから参照できる。3 値指定は PMD4 向けとし、PMD3 バイナリでの 3 値や、PMD バイナリでの値 1 が 0 の 3 値はエラーになる（#217）。
-
+- `sxlc -j N`（`--jobs N`）で同時に反復圧縮するトラック数を指定できるようにした。PMD・FMP7・MUCOM88 の `-O 3` 以上で有効。省略時は利用可能な論理 CPU 数の半分（切り捨て、最小 1・最大 4）、逐次実行は `-j 1`（#68）。
+- `-O 9` で基本整理と有限反復の展開の順序を変えた 2 候補の全幅探索を比較し、トラックごとに短い IR 列を採用するようにした（PMD・FMP7［#237］・MUCOM88［#222］に対応）。
+- FMP7 バックエンドで最適化器フィルタ（`:local-target?` / `:state-target?`）を用い、LFO 関連命令（`M`・`Mt`・`Mf`）を対象外としたうえで `-O 1`（局所整理）・`-O 2`（冗長設定除去・休符結合）・`-O 9`（全幅探索・`-j` 並列対応）に対応した（#237）。
+- 最適化器の第 2 段階（`sxmml-ir-remove-redundant-settings` / `-O 2` 以上）を拡張し、リズム全体音量（`V`）・楽器別音量（`vb`～`vi`、相対変更 `)`/`(` の追跡を含む）・楽器別パン（`pb`～`pi`）の独立追跡と複数楽器命令の部分削減（#150）、および移調（`K`・`K*`）と出力選択（`P`）の状態追跡と不要な再指定の除去に対応した（#249）。
 - 反復圧縮の制御コストを 4 に、脱出コストを 5 に変更した。
 
-- PMD3 向けの通常トラックとリズムの K 行では、既定音長を分母で出力します。整数の分母に換算できない場合は変換エラーになります。
+### 不具合の修正
 
-- NSD.Lib 向けの出力では、トラックで最も多く登録された音長を既定にし、同じ長さの音符・休符の音長指定を省略します。
+- FMP7・MUCOM88 バックエンドのソフトウェア LFO 到達状態解析と最適化方針を統一した。両バックエンドの前処理（`sxmml-fmp7-ir-prepare`・`sxmml-mucom88-ir-prepare`）で最適化前に到達状態解析および同一時刻内の先頭スイッチ吸収（他設定・他チャンネル・ハードウェア LFO 跨ぎ対応）を行って専用 IR（`<sxmml-fmp7-lfo-set>`・`<sxmml-mucom88-lfo-set>`）へ解決し、MUCOM88 の Pass 1・Pass 2 フィルタを `<sxmml-mml-lfo-command>` 全体除外へ統一した。これにより、MUCOM88 の同一時刻スイッチ重複を含む反復での `-O 1` 以上エラーや、FMP7・MUCOM88 の `-O 3` 以上での反復圧縮による到達状態曖昧エラーを解消した。あわせて MUCOM88 で状態変化を伴う反復内の曖昧な単独 `M` も FMP7・PMD ハードウェア LFO と同じく値エラーに統一した（#248）。
+- PMD バックエンドの前処理（`sxmml-pmd-ir-prepare`）で、ソフトウェア LFO（`evolution` を含む）の省略チャンネル（`#f`）を `'A` へ正規化するようにした。同一トラック内でチャンネル省略表記（`M1`・`Mt`・`Mf`）と明示 `A`（`M{L1 A}`・`Mt{A}`・`Mf{A}`）を混在させた際に `-O 2` 以上で再指定が誤削除される不具合を修正し、`evolution` 混在表記も `-O 3` 以上で同一命令として反復圧縮されるようにした（#247）。
 
-- PMD4 のデチューン、エンベロープ速度、LFO 速度の通常・拡張設定を、曲単位で指定できます（#200）。
+### 内部実装・文書の整理
 
-- PMD4 で PPZ8 の演奏トラックを最大8本使えます。
-
-- NSD.Lib 向けのモード `nsdlib` を追加した。APU・FDS・VRC6 用の UTF-8 MML を `.nsd` に出力する。`define-waveform` で FDS 用の一周期の波形を登録できる。
-
-- Emacs 用の `sxmml-mode` を同梱した。曲ごと、または一回のコンパイルごとにバックエンドと最適化レベルを選び、最後に成功した生成物を対応するプレイヤーで再生できる。
-
-- ソースディレクトリでビルドした直後のコマンドは `./build/sxlc` となる。ネイティブ拡張とその中間ファイルも `build/` に生成する。
-
-- pmd-source と pmd-binary は、出力する FM 音色指定の初出順に 0 から番号を割り当てる。未使用定義を追加しても番号は変わらず、256 音色の上限は実際に参照する種類数に適用する。パートの内容や最適化水準によって番号が変わる。全定義を辞書順に採番する公開手続き `sxmml-pmd-voice-number-table-compute` を削除した（#180）。
-
-- PMD向けの `-O 9` は、基本整理と有限反復の展開の順序を変えて全幅探索し、トラックごとに短いIR列を採用する。FMP7の `-O 9` は従来どおり `-O 4` 相当。
-
-- `sxlc -j N`（`--jobs N`）で同時に反復圧縮するトラック数を指定できる。PMD・FMP7 の O3 以上で有効。省略時は利用可能な論理 CPU 数の半分（切り捨て、最小1・最大4）、逐次実行は `-j 1`。
+- 共通最適化器と全バックエンド（PMD・FMP7・MUCOM88・NSD.Lib）を横断して、最適化で保護する範囲と割り切る範囲の判断基準および一覧表を `doc/behavior-spec.adoc` と `doc/internal-reference/optimizer.adoc` へ整備し、関連マニュアル・設計文書・検証方針を更新した（#243）。
+- コア層・PMD・MUCOM88・NSD.Lib の到達不能経路・重複検査・過剰ガード・未使用内部定義を整理した（#235・#236）。
 
 ## v0.7.0
 
