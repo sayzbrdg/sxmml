@@ -242,6 +242,12 @@
                  (lines (append tracks '((mml z "@128o4c8") (mml a "r8")))))
           (test* "PPZ8の8パートを使用できる" "#PPZExtend abcdefgh" (car (lines (many 8))))
           (test* "PPZ8の9パート目を拒否する" (test-error <sxmml-value-error>) (lines (many 9)))
+          (test* "非空PPZ8への:part明示指定を拒否する"
+                 (test-error <sxmml-value-error> "invalid track drums part: b (:part cannot be specified for ppz8 tracks)")
+                 (lines '((define-track drums :part 'b :sound-source 'ppz8) (mml drums "r8"))))
+          (test* "空PPZ8への:part明示指定も拒否する"
+                 (test-error <sxmml-value-error> "invalid track drums part: b (:part cannot be specified for ppz8 tracks)")
+                 (lines '((define-track drums :part 'b :sound-source 'ppz8))))
           (test* "PMD3ソースではPPZ8宣言のみコメントにする"
                  '("; #PPZExtend a" "a l8r")
                  (lines (append tracks '((mml a "r8"))) 'pmd3)))

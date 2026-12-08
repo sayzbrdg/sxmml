@@ -30,7 +30,7 @@ PMD 向けのソース生成（xref:pmd-source.adoc[`sxmml.backend.pmd-source`]�
 
 * 固定パートに対し、明示 `:part` で割り当てたトラックと、`:part` 未指定で同名のトラックが競合している場合
 * 選ばれた固定パートのトラックに明示された音源種別が、そのパートの音源種別と異なる場合
-* `fm3ex` トラックに `:part` が明示されている場合（空トラックを含む）
+* `fm3ex` または `ppz8` トラックに `:part` が明示されている場合（空トラックを含む）
 * 非空の `fm3ex` トラックが 3 本を超えている場合（`too many FM3EX tracks: N (max 3)`）
 * 非空の `ppz8` トラックが 8 本を超えている場合（`too many PPZ8 tracks: N (max 8)`）
 
