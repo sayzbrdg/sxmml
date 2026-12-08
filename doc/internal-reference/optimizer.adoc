@@ -93,17 +93,17 @@ IR オブジェクト `obj` が相対変更コマンド（`<sxmml-mml-volume-cha
 |`sxmml-fmp7-ir-prepare`: 反復構造検査、`channel = #f` → `'A` 正規化
 |全トラックで `%fmp7-optimize-target?`（`<sxmml-mml-lfo-command>` 全体除外）
 |32
-|`sxmml-fmp7-lfo-output-prepare`: LFO 到達状態解析・`S<ch>0` 補完・隣接スイッチ統合（link:https://github.com/sayzbrdg/sxmml/issues/248[issue #248]）
+|`sxmml-fmp7-lfo-output-prepare`: LFO 到達状態解析・`S<ch>0` 補完用の注釈付与・隣接スイッチ統合（`fmp7-source` で出力、link:https://github.com/sayzbrdg/sxmml/issues/248[issue #248]）
 |MUCOM88（xref:mucom88.adoc[`sxmml.backend.mucom88`]）
 |`sxmml-mucom88-ir-prepare`: 反復構造・16 段上限検査、`channel = #f` → `'A` 正規化（別に未最適化 IR から `sxmml-mucom88-default-osc-speed` を算出）
 |全トラックで `%mucom88-optimize-target?`（`<sxmml-mml-hardware-lfo>` と `channel = 'hardware` の `<sxmml-mml-lfo-command>` を除外。ソフト LFO は現行対象：link:https://github.com/sayzbrdg/sxmml/issues/248[issue #248]）
 |16
 |`sxmml-mucom88-track-prepare`: FM `yTL`・移調・リズム 7 値音量・HW LFO 解決と非収束有限反復の展開、ソフト LFO `%lfo-annotate`（link:https://github.com/sayzbrdg/sxmml/issues/248[issue #248]）
-|NSD.Lib（xref:nsdlib-source.adoc[`sxmml.backend.nsdlib-source`]）
+|NSD.Lib（xref:nsdlib-source.adoc[`sxmml.backend.nsdlib` / `sxmml.backend.nsdlib-source`]）
 |最適化器を呼び出さない
 |なし
 |—
-|`sxmml-nsdlib-sequence-prepare`: 反復構造化・1 回反復展開・LFO 到達状態解析
+|`sxmml-nsdlib-sequence-prepare`: 反復構造化・LFO 到達状態解析（`nsdlib-source` 出力時に 1 回反復を展開）
 |===
 
 == 基本の最適化手続き
