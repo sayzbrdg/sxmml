@@ -1408,7 +1408,15 @@
           (dolist [lv '(1 2 3 4 9)]
             (test* #"sxmml-pmd-ir-optimize 単独呼び出し(-O ~lv)でも <sxmml-pmd-slot-mask> を含む IR の @ を保護する"
                    2
-                   (count (cut is-a? <> <sxmml-mml-voice>) (sxmml-pmd-ir-optimize ir lv))))))
+                   (count (cut is-a? <> <sxmml-mml-voice>) (sxmml-pmd-ir-optimize ir lv)))))
+
+        ;; Pass 2 の移調・出力選択の状態追跡 (#249)
+        (let1 text (render-pmd "pass2-transpose-output-switch"
+                               '((mml G "K2P1o4c8K2P1d8K*1e8K3P1f8K2P3g8"))
+                               :optimize 2)
+          (test* "PMD -O 2 は冗長な移調・出力選択を除去し必要な再指定は保持する"
+                 "G l%12_2P1o4cd__1ef_2P3g"
+                 (track-line text 'G))))
     (remove-directory* dir)))
 
 (test-end :exit-on-failure #t)

@@ -323,6 +323,65 @@
                       (optimize "v*1c8v1d8"))))
   (test* "第2段階で脱出を含む1回の反復の出口を求める" '(2 3)
          (values-at-notes "p1[p2c8:p3d8]1p3e8" <sxmml-mml-pan>))
+  (test* "第2段階で移調と出力選択のsxmml-ir-state-keyを返す"
+         '(transpose transpose output-switch transpose transpose output-switch)
+         (let ([<sub-tr> (make <class> :supers (list <sxmml-mml-transpose>))]
+               [<sub-trc> (make <class> :supers (list <sxmml-mml-transpose-change>))]
+               [<sub-out> (make <class> :supers (list <sxmml-mml-output-switch>))])
+           (map sxmml-ir-state-key
+                (list (make <sxmml-mml-transpose> :value 2)
+                      (make <sxmml-mml-transpose-change> :value 1)
+                      (make <sxmml-mml-output-switch> :value 1)
+                      (make <sub-tr> :value 2)
+                      (make <sub-trc> :value 1)
+                      (make <sub-out> :value 1)))))
+  (test* "第2段階で同一の絶対移調を除去する"
+         (list (list <sxmml-mml-transpose> 2))
+         (map (^o (list (class-of o) (slot-ref o 'value)))
+              (filter (^o (is-a? o <sxmml-mml-transpose>)) (optimize "K2c8K2d8"))))
+  (test* "第2段階で相対移調後の同一絶対移調を除去し別値は保持する"
+         (list (list (list <sxmml-mml-transpose> 2) (list <sxmml-mml-transpose-change> 1))
+               (list (list <sxmml-mml-transpose> 2) (list <sxmml-mml-transpose-change> 1)
+                     (list <sxmml-mml-transpose> 2)))
+         (map (^[text]
+                (map (^o (list (class-of o) (slot-ref o 'value)))
+                     (filter (^o (or (is-a? o <sxmml-mml-transpose>)
+                                     (is-a? o <sxmml-mml-transpose-change>)))
+                             (optimize text))))
+              '("K2c8K*1d8K3e8" "K2c8K*1d8K2e8")))
+  (test* "第2段階で次周に必要な絶対移調を残す" '(2 3 2 3)
+         (values-at-notes "K2[K2c8K*1d8]2" <sxmml-mml-transpose> <sxmml-mml-transpose-change>))
+  (test* "第2段階で相対移調を含む反復後の再指定を残す" '(3 4 5 3)
+         (values-at-notes "K2[K*1c8]3K3d8" <sxmml-mml-transpose> <sxmml-mml-transpose-change>))
+  (test* "第2段階で脱出後の移調を追跡する" '(2 4 4 2)
+         (values-at-notes "K2[c8:K4d8]2K2e8" <sxmml-mml-transpose> <sxmml-mml-transpose-change>))
+  (test* "第2段階でLへの戻りを考慮して移調を残す" '(2 4 2 4)
+         (values-at-notes "K2LK2c8K4d8" <sxmml-mml-transpose> <sxmml-mml-transpose-change> 2))
+  (test* "第2段階で初期値不明の相対移調を保持する"
+         (list (list <sxmml-mml-transpose-change> 1) (list <sxmml-mml-transpose> 1))
+         (map (^o (list (class-of o) (slot-ref o 'value)))
+              (filter (^o (or (is-a? o <sxmml-mml-transpose>)
+                              (is-a? o <sxmml-mml-transpose-change>)))
+                      (optimize "K*1c8K1d8"))))
+  (test* "第2段階で同一の出力選択を除去する"
+         (list (list <sxmml-mml-output-switch> 1))
+         (map (^o (list (class-of o) (slot-ref o 'value)))
+              (filter (^o (is-a? o <sxmml-mml-output-switch>)) (optimize "P1c8P1d8"))))
+  (test* "第2段階で脱出後の出力選択を追跡する" '(1 3 3 1)
+         (values-at-notes "P1[c8:P3d8]2P1e8" <sxmml-mml-output-switch>))
+  (test* "第2段階でLへの戻りを考慮して出力選択を残す" '(1 3 1 3)
+         (values-at-notes "P1LP1c8P3d8" <sxmml-mml-output-switch> #f 2))
+  (test* "第2段階の:target?で移調と出力選択を除外すると再指定を保持する"
+         '(2 2)
+         (parameterize ([sxmml-environment (make <sxmml-environment>)])
+           (define-track G)
+           (mml G "K2P1c8K2P1d8")
+           (let1 res (sxmml-ir-remove-redundant-settings
+                      (test-optimize-track 'G :optimize #f)
+                      :target? (^o (not (or (is-a? o <sxmml-mml-transpose>)
+                                            (is-a? o <sxmml-mml-output-switch>)))))
+             (list (count (cut is-a? <> <sxmml-mml-transpose>) res)
+                   (count (cut is-a? <> <sxmml-mml-output-switch>) res)))))
   (test* "第2段階で隣接休符の結合を維持する" '(24)
          (map (^o (slot-ref o 'ticks)) (sxmml-ir-merge-rests (optimize "r8r8")))))
 
