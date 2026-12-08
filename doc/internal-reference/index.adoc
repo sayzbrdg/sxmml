@@ -3,7 +3,7 @@
 
 この索引は、sxmml を保守・改修する際に内部定義を名前から探すためのものです。動作環境は Gauche 0.9.15 です。内部の名前は MML 記述者向け API を示しません。公開機能の使い方は xref:../sxmml-reference-manual.adoc[MML 記述者向けリファレンス]、MML 文字列の記法は xref:../sxmml-mml-manual.adoc[MML コマンドマニュアル]を参照してください。
 
-モジュール直下の手続き 445 件、クラス 73 件、マクロ 16 件、合計 534 件を掲載します。 `sxmml.backend.pmd-binary` は公開名 4 件だけを掲載し、内部定義は xref:pmd-binary.adoc[本文]に概要だけを記します。`sxmml.scm` は各モジュールを継承し、独自の直下定義はありません。`sxmml.backend.pmd-binary` の `initialize`、`sxmml.form` の `report-additional-condition`、`sxmml.backend.pmd` の `sxmml-ir-setting-key`・`sxmml-ir-state-key` のメソッドは、手続き件数へ重複計上しません。局所関数と `sxlc` の直下定義は範囲外です。呼び出せない表（ハッシュ表やリスト）は対象外です。
+モジュール直下の手続き 446 件、クラス 73 件、マクロ 16 件、合計 535 件を掲載します。 `sxmml.backend.pmd-binary` は公開名 4 件だけを掲載し、内部定義は xref:pmd-binary.adoc[本文]に概要だけを記します。`sxmml.scm` は各モジュールを継承し、独自の直下定義はありません。`sxmml.backend.pmd-binary` の `initialize`、`sxmml.form` の `report-additional-condition`、`sxmml.backend.pmd` の `sxmml-ir-setting-key`・`sxmml-ir-state-key` のメソッドは、手続き件数へ重複計上しません。局所関数と `sxlc` の直下定義は範囲外です。呼び出せない表（ハッシュ表やリスト）は対象外です。
 
 識別子の命名と改名の判断は xref:naming-conventions.adoc[命名規約]を参照してください。
 
@@ -31,7 +31,7 @@
 |xref:mucom88-source.adoc[`sxmml.backend.mucom88-source`] |MUCOM88のMML生成 |12
 |xref:nsdlib-source.adoc[`sxmml.backend.nsdlib`] |トラックとIRの準備 |5
 |xref:nsdlib-source.adoc[`sxmml.backend.nsdlib-source`] |NSD.LibのMML生成 |8
-|xref:pmd.adoc[`sxmml.backend.pmd`] |PMD共通規則・初期設定・最適化選択 |28
+|xref:pmd.adoc[`sxmml.backend.pmd`] |PMD共通規則・初期設定・最適化選択 |29
 |xref:pmd-source.adoc[`sxmml.backend.pmd-source`] |PMD向けMML生成 |57
 |xref:pmd-binary.adoc[`sxmml.backend.pmd-binary`] |PMD バイナリ生成（公開名のみ） |4
 |===
@@ -182,6 +182,7 @@
 |`%pattern` |`sxmml.backend.nsdlib-source` |手続き・非公開 |xref:nsdlib-source.adoc#ref-nsd-pattern[項目へ]
 |`%pcm-track-output` |`sxmml.backend.pmd-source` |手続き・非公開 |xref:pmd-source.adoc#ref-pmd-source-internal-pcm-track-output[項目へ]
 |`%pitch` |`sxmml.backend.fmp7-source` |手続き・非公開 |xref:fmp7-source.adoc#ref-fmp7-source-internal-pitch[項目へ]
+|`%pmd-canonical-lfo` |`sxmml.backend.pmd` |手続き・非公開 |xref:pmd.adoc#ref-pmd-internal-pmd-canonical-lfo[項目へ]
 |`%pmd-definition-values` |`sxmml.backend.pmd` |手続き・非公開 |xref:pmd.adoc#ref-pmd-internal-pmd-definition-values[項目へ]
 |`%pmd-detune-output` |`sxmml.backend.pmd-source` |手続き・非公開 |xref:pmd-source.adoc#ref-pmd-source-internal-pmd-detune-output[項目へ]
 |`%pmd-envelope-output` |`sxmml.backend.pmd-source` |手続き・非公開 |xref:pmd-source.adoc#ref-pmd-source-internal-pmd-envelope-output[項目へ]

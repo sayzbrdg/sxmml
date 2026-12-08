@@ -430,6 +430,20 @@
                               (if (equal? next cur) cur (loop next))))])
             (append! head (cons (car tail) (emit-seq body loop-in)))))))))
 
+;; LFO 命令の省略チャンネル (#f) を 'A へ非破壊で正規化する。
+;; 'A・'B および不正値は変更せず、出力側の検査へ委ねる。
+(define (%pmd-canonical-lfo obj)
+  (if (slot-ref obj 'channel)
+    obj
+    (rlet1 result (allocate-instance (class-of obj) ())
+      (for-each (^[definition]
+                  (let1 slot (slot-definition-name definition)
+                    (when (and (eq? (slot-definition-allocation definition) :instance)
+                               (slot-bound? obj slot))
+                      (slot-set! result slot (slot-ref obj slot)))))
+                (class-slots (class-of obj)))
+      (slot-set! result 'channel 'A))))
+
 (define (sxmml-pmd-ir-prepare ir env :optional (source #f))
   (when (and source (not (memq source '(opn fm3ex)))
              (any %pmd-hardware-lfo-command? ir))
@@ -445,13 +459,19 @@
       (and (is-a? obj <sxmml-mml-lfo>)
            (and-let1 def (hash-table-get lfos (slot-ref obj 'value) #f)
              (eq? (slot-ref def 'type) 'evolution))))
-    (if (any evolution? ir1)
+    (define (omitted-channel-lfo? obj)
+      (and (or (is-a? obj <sxmml-mml-lfo-command>)
+               (is-a? obj <sxmml-pmd-lfo-evolution>))
+           (not (slot-ref obj 'channel))))
+    (if (any (^[obj] (or (evolution? obj) (omitted-channel-lfo? obj))) ir1)
       (map (^[obj]
-             (if (evolution? obj)
-               (make <sxmml-pmd-lfo-evolution>
-                 :value (slot-ref obj 'value)
-                 :channel (slot-ref obj 'channel))
-               obj))
+             (cond [(evolution? obj)
+                    (make <sxmml-pmd-lfo-evolution>
+                      :value (slot-ref obj 'value)
+                      :channel (or (slot-ref obj 'channel) 'A))]
+                   [(omitted-channel-lfo? obj)
+                    (%pmd-canonical-lfo obj)]
+                   [else obj]))
            ir1)
       ir1)))
 

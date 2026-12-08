@@ -85,7 +85,7 @@ IR オブジェクト `obj` が相対変更コマンド（`<sxmml-mml-volume-cha
 |===
 |バックエンド |事前解決・正規化 (`ir-prepare`) |Pass 1 / Pass 2 フィルタ (`:target?`) |`max-depth` |後段の展開・状態解決
 |PMD（xref:pmd.adoc[`sxmml.backend.pmd`]）
-|`sxmml-pmd-ir-prepare`: 非 FM の HW LFO・スロット拒否、`channel = 'hardware` を `%pmd-resolve-hardware-lfo` で解決、`evolution` を `<sxmml-pmd-lfo-evolution>` 化（※`channel = #f` → `'A` 正規化は未対応：link:https://github.com/sayzbrdg/sxmml/issues/247[issue #247]）
+|`sxmml-pmd-ir-prepare`: 非 FM の HW LFO・スロット拒否、`channel = 'hardware` を `%pmd-resolve-hardware-lfo` で解決、`evolution` を `<sxmml-pmd-lfo-evolution>` 化、省略チャンネル `#f` を `'A` へ正規化
 |FM3EX 使用時のパート `C`・`fm3ex` パート、および `<sxmml-pmd-slot-mask>` を含むトラックのみ `%pmd-non-voice-target?`（`<sxmml-mml-voice>` 除外）
 |32
 |なし（`pmd-source` 出力時に隣接する `H`＋`#D` を統合）

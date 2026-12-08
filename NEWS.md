@@ -2,6 +2,8 @@
 
 ## 未リリース
 
+- PMD バックエンドの前処理（`sxmml-pmd-ir-prepare`）で、ソフトウェア LFO（`evolution` を含む）の省略チャンネル（`#f`）を `'A` へ正規化するようにした。同一トラック内でチャンネル省略表記（`M1`・`Mt`・`Mf`）と明示 `A`（`M{L1 A}`・`Mt{A}`・`Mf{A}`）を混在させた際に `-O 2` 以上で再指定が誤削除される不具合を修正し、`evolution` 混在表記も `-O 3` 以上で同一命令として反復圧縮されるようにした（#247）。
+
 - 共通最適化器と全バックエンド（PMD・FMP7・MUCOM88・NSD.Lib）を横断して、最適化で保護する範囲と割り切る範囲の判断基準および一覧表を `doc/behavior-spec.adoc` と `doc/internal-reference/optimizer.adoc` へ整備し、あわせて `doc/sxlc.1.md`・`doc/sxmml-reference-manual.adoc`・`doc/developer-guide.adoc`・`doc/verification.adoc`・`doc/architecture.adoc` の関連記述と古い記述を更新した（#243）。
 
 - PMD バックエンドの `:sound-source 'ppz8` トラックでも、`:sound-source 'fm3ex` と揃えて `:part` の明示指定（空トラックを含む）を `<sxmml-value-error>` で拒否するようにした（#244）。

@@ -1126,6 +1126,15 @@
                    #t (equal? (render-jobs 3 1) (render-jobs 3 2)))
             (test* "pmd-binary FM3EX の -O 9 逐次と並列で生成物が一致"
                    #t (equal? (render-jobs 9 1) (render-jobs 9 2)))))
+
+        ;; ソフト LFO のチャンネル省略と A の混在に対する Pass 2 回帰テスト (#247)
+        (let ([forms '((define-lfo L1 (list 1 2 3 4))
+                       (define-lfo 1 (list 5 6 7 8))
+                       (mml G "M{L1 A} c8 M1 d8 M{L1 A} e8")
+                       (mml H "Mt{A} c8 Mf d8 Mt{A} e8"))])
+          (test* "pmd-binary -O 2 はソフト LFO の省略チャンネルと A の混在で再指定を保持する"
+                 (make-binary-data "lfo-mixed-ch-o0" 'pmd-binary forms 0)
+                 (make-binary-data "lfo-mixed-ch-o2" 'pmd-binary forms 2)))
       )
     (remove-directory* workdir)))
 

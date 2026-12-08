@@ -5,7 +5,7 @@ PMD 向けのソース生成（xref:pmd-source.adoc[`sxmml.backend.pmd-source`]�
 
 現在の登録環境を変更するのは `sxmml-pmd-setup!` と `sxmml-pmd-slot-set!` です。その他の手続きは明示された出力環境や定義表を受け取り、入力を変更しません（FM 音色の採番状態 `<sxmml-pmd-fm-voices>` は出力 1 回ごとに生成して更新します）。
 
-実装は link:../../sxmml/backend/pmd.scm[pmd.scm] にあります。このモジュールは 23 手続きと 5 クラスを定義し、18 手続きと 5 クラスを公開します。`sxmml-ir-setting-key`・`sxmml-ir-state-key` のメソッドは手続き件数へ重複計上しません。呼び出せない規則表・定数（`%pmd-parts`・`%pmd-lfo-types`・`%pmd-lfo-ranges`・`%pmd-lfo-evolution-ranges`・`%pmd-hardware-osc-types`・`%pmd-hardware-osc-ranges`・`%pmd-hardware-lfo-types`・`%pmd-hardware-lfo-ranges`・`%pmd-envelope-types`・`%pmd-envelope-ranges`・`%pmd-repeat-depth-max`）は索引の掲載対象外です。
+実装は link:../../sxmml/backend/pmd.scm[pmd.scm] にあります。このモジュールは 24 手続きと 5 クラスを定義し、18 手続きと 5 クラスを公開します。`sxmml-ir-setting-key`・`sxmml-ir-state-key` のメソッドは手続き件数へ重複計上しません。呼び出せない規則表・定数（`%pmd-parts`・`%pmd-lfo-types`・`%pmd-lfo-ranges`・`%pmd-lfo-evolution-ranges`・`%pmd-hardware-osc-types`・`%pmd-hardware-osc-ranges`・`%pmd-hardware-lfo-types`・`%pmd-hardware-lfo-ranges`・`%pmd-envelope-types`・`%pmd-envelope-ranges`・`%pmd-repeat-depth-max`）は索引の掲載対象外です。
 
 == 初期設定とトラック選択
 
@@ -92,7 +92,10 @@ PMD4 の `s` コマンド（FM スロット選択・マスク 0～15）を表す
 
 PMD 向けの IR 前処理を行います。`source` が `#f` 以外で FM（`'opn`・`'fm3ex`）以外のトラックにハードウェア LFO 関連 IR（`%pmd-hardware-lfo-command?` が真となる要素）または `<sxmml-pmd-slot-mask>` が含まれる場合は、それぞれ個別のメッセージで `<sxmml-value-error>` を送出します。
 
-次に、`channel` が `'hardware` の LFO コマンドが含まれる場合は `%pmd-resolve-hardware-lfo` で `<sxmml-pmd-hardware-lfo>`・`<sxmml-pmd-hardware-lfo-delay>` へ解決し、続いて残る `<sxmml-mml-lfo>` で `env` の `lfo` 表に種類 `evolution` として登録されている要素を `<sxmml-pmd-lfo-evolution>` へ置き換えた列を返します。未定義の通常 LFO ID やその他の種類の LFO はそのまま残します。対象がなければ `ir` をそのまま返し、入力を変更しません。
+次に、`channel` が `'hardware` の LFO コマンドが含まれる場合は `%pmd-resolve-hardware-lfo` で `<sxmml-pmd-hardware-lfo>`・`<sxmml-pmd-hardware-lfo-delay>` へ解決します。続いて、残る `<sxmml-mml-lfo>` で `env` の `lfo` 表に種類 `evolution` として登録されている要素を `<sxmml-pmd-lfo-evolution>`（省略チャンネル `#f` は `'A` へ正規化）へ置き換え、その他の `<sxmml-mml-lfo-command>` および `<sxmml-pmd-lfo-evolution>` の省略チャンネル `#f` も `%pmd-canonical-lfo` で `'A` へ正規化した列を返します。未定義の通常 LFO ID や不正チャンネルの検査は出力側へ委ね、対象がなければ `ir` をそのまま返し、入力を変更しません。
+
+[[ref-pmd-internal-pmd-canonical-lfo]]`(%pmd-canonical-lfo obj)`::
+LFO 関連オブジェクト `obj` の `channel` スロットが `#f` の場合、同じクラスのインスタンスへ束縛済みインスタンススロットを浅くコピーして `channel` を `'A` にしたオブジェクトを返します。`channel` が `#f` 以外（`'A`・`'B`・不正値など）の場合はそのまま返し、出力側の検査へ委ねます。
 
 [[ref-pmd-internal-pmd-hardware-part-command-p]]`(%pmd-hardware-part-command? obj)`::
 `obj` が `<sxmml-mml-lfo-command>` かつ `channel` スロットが `'hardware` のとき真を返します。
