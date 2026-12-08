@@ -205,11 +205,10 @@
                 [(= d -1) (put! "(")]
                 [(positive? d) (put! (format #f ")~d" d))]
                 [else (put! (format #f "(~d" (- d)))])))
-      (define (emit-lfo setting enabled paired)
-        (let1 vals (sxmml-mucom88-lfo-values (%lookup (slot-ref env 'lfo) (slot-ref setting 'value) "LFO"))
+      (define (emit-lfo obj)
+        (let1 vals (sxmml-mucom88-lfo-values (%lookup (slot-ref env 'lfo) (slot-ref obj 'value) "LFO"))
           (put! (format #f "M~a" (%csv vals)))
-          (cond [paired (unless (slot-ref paired 'value) (put! "MF0"))]
-                [(not enabled) (put! "MF0")])))
+          (unless (slot-ref obj 'enabled) (put! "MF0"))))
       (define (emit node)
         (cond
          [(pair? node)
@@ -234,9 +233,7 @@
             [('hw-lfo speed pms ams)
              (put! (format #f "H~d,~d,~d" speed pms ams))]
             [('rhythm-volume . vals)
-             (put! (format #f "v~a" (%csv vals)))]
-            [('lfo-set setting enabled paired)
-             (emit-lfo setting enabled paired)])]
+             (put! (format #f "v~a" (%csv vals)))])]
          [(is-a? node <sxmml-mml-loop>)
           (put! "L")
           (reset-local-state!)]
@@ -262,6 +259,8 @@
           (put! (format #f "p~d" (%integer "pan" (slot-ref node 'value) 0 3)))]
          [(is-a? node <sxmml-mml-detune>)
           (put! (format #f "D~d" (%integer "detune" (slot-ref node 'value) -32768 32767)))]
+         [(is-a? node <sxmml-mucom88-lfo-set>)
+          (emit-lfo node)]
          [(is-a? node <sxmml-mml-lfo-switch>)
           (put! (if (slot-ref node 'value) "MF1" "MF0"))]
          [(is-a? node <sxmml-mml-voice>)

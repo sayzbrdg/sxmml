@@ -47,7 +47,7 @@
 |`test/test-pmd-binary.scm` |`sxmml.backend.pmd-binary` |PMD4/PMD3 バイナリ出力、音色表・ハードウェア LFO（`0xE0`・`0xE1`・`0xE4`、PMD3 3 値拒否）・再現性・サイズ・tick 上限、直接 IR 検査、手作り音色の境界、明示環境・出力先 `#f`。固定期待値のうち MC.EXE / MC33.EXE と照合済みのものはテストコメントで区別する
 |`test/test-fmp7.scm` |`sxmml.backend.fmp7` |FMP7 のパート割当、反復構造検査・最適化、LFO 到達状態解析
 |`test/test-fmp7-source.scm` |`sxmml.backend.fmp7-source` |FMP7 の CP932・CRLF 出力、採番、LFO・エンベロープ・PCM 参照検査、値エラー、メタデータ・定義・本文の生成。FMC7 によるコンパイルや演奏は範囲外
-|`test/test-mucom88.scm` |`sxmml.backend.mucom88` |MUCOM88 の既定トラック・一括改名・パート選択、16 段入れ子上限とハードウェア LFO 除外フィルタ付き最適化、曲全体発振器速度算出、FM `yTL`・移調・リズム 7 値音量・ソフト／ハードウェア LFO 状態解析と有限反復の不動点維持判定、FM 音色採番（1～32）・メタデータ・値域検査
+|`test/test-mucom88.scm` |`sxmml.backend.mucom88` |MUCOM88 の既定トラック・一括改名・パート選択、16 段入れ子上限と LFO 関連命令除外フィルタ付き最適化、曲全体発振器速度算出、FM `yTL`・移調・リズム 7 値音量・ソフト／ハードウェア LFO 状態解析と有限反復の不動点維持判定、FM 音色採番（1～32）・メタデータ・値域検査
 |`test/test-mucom88-source.scm` |`sxmml.backend.mucom88-source` |MUCOM88 の CP932・CRLF 出力、書式 1 音色・デフォルト音長・255 超分割・ポルタメント・不動点反復の維持出力・ハードウェア LFO（`y$22`・`H` 統合・ソフト LFO 併用・最適化等価性）・行折り返し・並列再現性・失敗時既存ファイル保持。Open MUCOM88 による演奏は範囲外
 |`test/test-nsdlib.scm` |なし |反復と曲末ループを経る NSD.Lib の LFO 有効状態・再開先解析（`sxmml.backend.nsdlib-source` 経由）
 |`test/test-nsdlib-source.scm` |なし |NSD.Lib のトラック割当、UTF-8 出力、採番、DPCM 割当表、値エラー、失敗時の既存ファイル保持。nsc とプレイヤーは範囲外

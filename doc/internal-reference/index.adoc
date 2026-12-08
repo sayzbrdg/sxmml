@@ -3,7 +3,7 @@
 
 この索引は、sxmml を保守・改修する際に内部定義を名前から探すためのものです。動作環境は Gauche 0.9.15 です。内部の名前は MML 記述者向け API を示しません。公開機能の使い方は xref:../sxmml-reference-manual.adoc[MML 記述者向けリファレンス]、MML 文字列の記法は xref:../sxmml-mml-manual.adoc[MML コマンドマニュアル]を参照してください。
 
-モジュール直下の手続き 446 件、クラス 73 件、マクロ 16 件、合計 535 件を掲載します。 `sxmml.backend.pmd-binary` は公開名 4 件だけを掲載し、内部定義は xref:pmd-binary.adoc[本文]に概要だけを記します。`sxmml.scm` は各モジュールを継承し、独自の直下定義はありません。`sxmml.backend.pmd-binary` の `initialize`、`sxmml.form` の `report-additional-condition`、`sxmml.backend.pmd` の `sxmml-ir-setting-key`・`sxmml-ir-state-key` のメソッドは、手続き件数へ重複計上しません。局所関数と `sxlc` の直下定義は範囲外です。呼び出せない表（ハッシュ表やリスト）は対象外です。
+モジュール直下の手続き 448 件、クラス 75 件、マクロ 16 件、合計 539 件を掲載します。 `sxmml.backend.pmd-binary` は公開名 4 件だけを掲載し、内部定義は xref:pmd-binary.adoc[本文]に概要だけを記します。`sxmml.scm` は各モジュールを継承し、独自の直下定義はありません。`sxmml.backend.pmd-binary` の `initialize`、`sxmml.form` の `report-additional-condition`、`sxmml.backend.pmd` の `sxmml-ir-setting-key`・`sxmml-ir-state-key` のメソッドは、手続き件数へ重複計上しません。局所関数と `sxlc` の直下定義は範囲外です。呼び出せない表（ハッシュ表やリスト）は対象外です。
 
 識別子の命名と改名の判断は xref:naming-conventions.adoc[命名規約]を参照してください。
 
@@ -25,9 +25,9 @@
 |xref:voice.adoc[`sxmml.voice`] |音色定義 |15
 |xref:util.adoc[`sxmml.util`] |BPM の補助計算 |1
 |xref:form.adoc[`sxmml.form`] |エラー文脈・フォーム位置・定義名 |9
-|xref:fmp7.adoc[`sxmml.backend.fmp7`] |パートとIRの準備 |19
+|xref:fmp7.adoc[`sxmml.backend.fmp7`] |パートとIRの準備 |21
 |xref:fmp7-source.adoc[`sxmml.backend.fmp7-source`] |FMP7のMML生成 |10
-|xref:mucom88.adoc[`sxmml.backend.mucom88`] |MUCOM88共通規則と状態解析 |35
+|xref:mucom88.adoc[`sxmml.backend.mucom88`] |MUCOM88共通規則と状態解析 |37
 |xref:mucom88-source.adoc[`sxmml.backend.mucom88-source`] |MUCOM88のMML生成 |12
 |xref:nsdlib-source.adoc[`sxmml.backend.nsdlib`] |トラックとIRの準備 |5
 |xref:nsdlib-source.adoc[`sxmml.backend.nsdlib-source`] |NSD.LibのMML生成 |8
@@ -127,6 +127,8 @@
 |`%define-lfo/envelope-expand` |`sxmml.environment` |手続き・非公開 |xref:environment.adoc#ref-environment-internal-define-lfo-envelope-expand[項目へ]
 |`%definition-output` |`sxmml.backend.fmp7-source` |手続き・非公開 |xref:fmp7-source.adoc#ref-fmp7-source-internal-definition-output[項目へ]
 |`%dpcm-output` |`sxmml.backend.nsdlib-source` |手続き・非公開 |xref:nsdlib-source.adoc#ref-nsd-dpcm[項目へ]
+|`%flatten-repeat-tree` |`sxmml.backend.fmp7` |手続き・非公開 |xref:fmp7.adoc#ref-fmp7-internal-flatten-repeat-tree[項目へ]
+|`%flatten-repeat-tree` |`sxmml.backend.mucom88` |手続き・非公開 |xref:mucom88.adoc#ref-mucom88-internal-flatten-repeat-tree[項目へ]
 |`%fm-definition` |`sxmml.backend.fmp7-source` |手続き・非公開 |xref:fmp7-source.adoc#ref-fmp7-source-internal-fm-definition[項目へ]
 |`%fm-track-output` |`sxmml.backend.pmd-source` |手続き・非公開 |xref:pmd-source.adoc#ref-pmd-source-internal-fm-track-output[項目へ]
 |`%fm-voice-carriers` |`sxmml.backend.mucom88` |手続き・非公開 |xref:mucom88.adoc#ref-mucom88-internal-fm-voice-carriers[項目へ]
@@ -144,11 +146,12 @@
 |`%join` |`sxmml.backend.fmp7` |手続き・非公開 |xref:fmp7.adoc#ref-fmp7-internal-join[項目へ]
 |`%large-search-notifier` |`sxmml.optimizer` |手続き・非公開 |xref:optimizer.adoc#ref-optimizer-internal-large-search-notifier[項目へ]
 |`%lfo-after` |`sxmml.backend.mucom88` |手続き・非公開 |xref:mucom88.adoc#ref-mucom88-internal-lfo-after[項目へ]
-|`%lfo-annotate` |`sxmml.backend.mucom88` |手続き・非公開 |xref:mucom88.adoc#ref-mucom88-internal-lfo-annotate[項目へ]
 |`%lfo-join` |`sxmml.backend.mucom88` |手続き・非公開 |xref:mucom88.adoc#ref-mucom88-internal-lfo-join[項目へ]
 |`%lfo-region` |`sxmml.backend.fmp7` |手続き・非公開 |xref:fmp7.adoc#ref-fmp7-internal-lfo-region[項目へ]
 |`%lfo-region` |`sxmml.backend.mucom88` |手続き・非公開 |xref:mucom88.adoc#ref-mucom88-internal-lfo-region[項目へ]
 |`%lfo-region` |`sxmml.backend.nsdlib` |手続き・非公開 |xref:nsdlib-source.adoc#ref-nsd-region[項目へ]
+|`%lfo-resolve` |`sxmml.backend.fmp7` |手続き・非公開 |xref:fmp7.adoc#ref-fmp7-internal-lfo-resolve[項目へ]
+|`%lfo-resolve` |`sxmml.backend.mucom88` |手続き・非公開 |xref:mucom88.adoc#ref-mucom88-internal-lfo-resolve[項目へ]
 |`%lookup` |`sxmml.backend.fmp7-source` |手続き・非公開 |xref:fmp7-source.adoc#ref-fmp7-source-internal-lookup[項目へ]
 |`%lookup` |`sxmml.backend.mucom88-source` |手続き・非公開 |xref:mucom88-source.adoc#ref-mucom88-source-internal-lookup[項目へ]
 |`%lookup` |`sxmml.backend.nsdlib-source` |手続き・非公開 |xref:nsdlib-source.adoc#ref-nsd-lookup[項目へ]
@@ -324,6 +327,7 @@
 |`<sxmml-envelope>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-envelope[項目へ]
 |`<sxmml-environment>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-environment[項目へ]
 |`<sxmml-error>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-error[項目へ]
+|`<sxmml-fmp7-lfo-set>` |`sxmml.backend.fmp7` |クラス・公開 |xref:fmp7.adoc#ref-fmp7-class-sxmml-fmp7-lfo-set[項目へ]
 |`<sxmml-form-syntax-error>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-form-syntax-error[項目へ]
 |`<sxmml-lfo>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-lfo[項目へ]
 |`<sxmml-mml-context>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-mml-context[項目へ]
@@ -361,6 +365,7 @@
 |`<sxmml-mml>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-mml[項目へ]
 |`<sxmml-mode>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-mode[項目へ]
 |`<sxmml-mucom88-fm-voices>` |`sxmml.backend.mucom88` |クラス・公開 |xref:mucom88.adoc#ref-mucom88-class-fm-voices[項目へ]
+|`<sxmml-mucom88-lfo-set>` |`sxmml.backend.mucom88` |クラス・公開 |xref:mucom88.adoc#ref-mucom88-class-lfo-set[項目へ]
 |`<sxmml-opm-voice>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-opm-voice[項目へ]
 |`<sxmml-opmn-voice>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-opmn-voice[項目へ]
 |`<sxmml-opn-voice>` |`sxmml.classes` |クラス・公開 |xref:classes.adoc#ref-classes-class-sxmml-opn-voice[項目へ]
@@ -464,7 +469,6 @@
 |`sxmml-fmp7-for-each-track-ir` |`sxmml.backend.fmp7` |手続き・公開 |xref:fmp7.adoc#ref-fmp7-sxmml-fmp7-for-each-track-ir[項目へ]
 |`sxmml-fmp7-ir-optimize` |`sxmml.backend.fmp7` |手続き・公開 |xref:fmp7.adoc#ref-fmp7-sxmml-fmp7-ir-optimize[項目へ]
 |`sxmml-fmp7-ir-prepare` |`sxmml.backend.fmp7` |手続き・公開 |xref:fmp7.adoc#ref-fmp7-sxmml-fmp7-ir-prepare[項目へ]
-|`sxmml-fmp7-lfo-output-prepare` |`sxmml.backend.fmp7` |手続き・公開 |xref:fmp7.adoc#ref-fmp7-sxmml-fmp7-lfo-output-prepare[項目へ]
 |`sxmml-fmp7-lfo-values` |`sxmml.backend.fmp7` |手続き・公開 |xref:fmp7.adoc#ref-fmp7-sxmml-fmp7-lfo-values[項目へ]
 |`sxmml-fmp7-pcm-reference-resolve` |`sxmml.backend.fmp7` |手続き・公開 |xref:fmp7.adoc#ref-fmp7-sxmml-fmp7-pcm-reference-resolve[項目へ]
 |`sxmml-fmp7-source-output` |`sxmml.backend.fmp7-source` |手続き・公開 |xref:fmp7-source.adoc#ref-fmp7-source-sxmml-fmp7-source-output[項目へ]

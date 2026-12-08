@@ -348,7 +348,56 @@
         (receive (text _)
             (render (^[] (rhythm L "V50 vb20 vs25 pb1 ps2 @b8 V50 v{bs}20 p{bs}1 @bs8")) :optimize 2)
           (test* "MUCOM88のO2で複数楽器パンの部分削減と音量更新を正しく出力する" #t
-                 (has text "G C96 %12 v50,20,25,0,0,0,0p16p33@1cv50,20,20,0,0,0,0p17@3c\r\n"))))
+                 (has text "G C96 %12 v50,20,25,0,0,0,0p16p33@1cv50,20,20,0,0,0,0p17@3c\r\n")))
+
+        ;; ソフトウェア LFO 統一（#248）: 課題 2・課題 3・単独 Mf 保護・HW LFO 併用・rhythm 拒否
+        (for-each
+         (^[level]
+           (receive (text _)
+               (render (^[]
+                         (define-lfo 0 '(10 1 12 4))
+                         (mml G "Mf [M0 Mt v8 Mf c8 Mt]2"))
+                       :optimize level)
+             (test* #"MUCOM88のO~|level|で同一時刻スイッチ重複を含む反復がエラーなく出力される" #t
+                    (has text "D C96 %12 MF0[M10,1,12,4v8MF0o4cMF1]2\r\n"))))
+         '(0 1 2 3 4 9))
+        (for-each
+         (^[level]
+           (receive (text _)
+               (render (^[]
+                         (define-lfo 0 '(10 1 12 4))
+                         (define-lfo 1 '(20 2 8 6))
+                         (mml G "M0 c8 Mt d8 M1 e8 Mf f8 M0 c8 Mt d8 M1 e8 Mf f8 M0 c8 Mt d8 M1 e8 Mf f8"))
+                       :optimize level)
+             (test* #"MUCOM88のO~|level|でM0/M1/Mf反復圧縮がON/OFF状態を保って出力される" #t
+                    (has text
+                         (if (< level 3)
+                           "D C96 %12 M10,1,12,4o4cMF1dM20,2,8,6eMF0fM10,1,12,4MF0cMF1dM20,2,8,6eMF0fM10,1,12,4MF0cMF1dM20,2,8,6eMF0f\r\n"
+                           "D C96 %12 M10,1,12,4[o4cMF1dM20,2,8,6eMF0f/M10,1,12,4MF0]3\r\n")))))
+         '(0 3 4 9))
+        (receive (text _)
+            (render (^[]
+                      (define-lfo 0 '(10 1 12 4))
+                      (mml G "Mf c8 M0 Mt d8 Mf e8"))
+                    :optimize 2)
+          (test* "MUCOM88のO2でLFOセット後の単独Mfを誤削除せず出力する" #t
+                 (has text "D C96 %12 MF0o4cM10,1,12,4dMF0e\r\n")))
+        (receive (text _)
+            (render (^[]
+                      (sxmml-opn-voice-set! 'v1 '(0 0) (op 10) (op 10) (op 10) (op 10))
+                      (define-lfo 0 '(10 1 12 4))
+                      (define-lfo osc5 opna-osc '(1 5))
+                      (define-lfo vib hardware '(3 2))
+                      (mml A "@{v1} v127 H{osc5} M0 M{vib hardware} Mt c8"))
+                    :optimize 2)
+          (test* "MUCOM88の案BでHW LFOを跨いでソフトLFOスイッチを吸収し正しく出力する" #t
+                 (has text "A C96 %12 @1M10,1,12,4H5,3,2yTL,4,10o4c\r\n")))
+        (test* "リズムトラックへ直接ソフトLFO IRを注入するとunsupportedエラーになる"
+               (test-error <sxmml-value-error>)
+               (render (^[]
+                         (define-lfo 0 '(10 1 12 4))
+                         (sxmml-ir-register! (list (make <sxmml-mml-lfo> :value '|0| :channel #f)) 'L))
+                       :optimize 0)))
     (remove-directory* dir)))
 
 (test-end :exit-on-failure #t)
