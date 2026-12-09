@@ -82,6 +82,55 @@ FMP7 用のソースは `sxlc -m fmp7 song.sxl` で生成します。初期ト�
 
 MUCOM88（Open MUCOM88 v1.7 準拠）用のソースは `sxlc -m mucom88 song.sxl` で CP932・CRLF の `song.muc` を生成します。既定トラック構成は PMD モードと同じ 11 トラック（`A`～`F` が FM、`G`～`I` が SSG、`J` が ADPCM、`L` がリズム）で、出力時に MUCOM88 のパート（`A`～`C`/`H`～`J`、`D`～`F`、`K`、`G`）へ対応付けます。`(sxmml-mucom88-tracks-rename-native!)` を呼ぶと、トラック名を MUCOM88 のパート名へ一括変更できます。
 
+## Scheme でフレーズを組み立てる
+
+次の内容を `phrase.sxl` に保存し、`sxlc -m pmd phrase.sxl` で変換できます。
+
+```scheme
+(define notes (map (lambda (name) (string-append name "8"))
+                   '("c" "d" "e" "f")))
+(mml G notes "r8")
+```
+
+`mml` に文字列のリストを渡すと、要素を順につないだ MML として扱われます。MML 文字列の意味は [MML コマンドマニュアル](doc/sxmml-mml-manual.adoc)、ソース中のマクロは [MML 記述者向けリファレンス](doc/sxmml-reference-manual.adoc)を参照してください。
+
+## 同じソースを設定値で切り替える
+
+次を `variant.sxl` に保存すると、CLI から渡した値で音量と既定の出力ファイル名を切り替えられます。
+
+```scheme
+(case (sxmml-option-get 'variant)
+  [(soft)
+   (sxmml-default-output-path-set! "variant-soft.mml")
+   (mml G "v8c8")]
+  [(hard)
+   (sxmml-default-output-path-set! "variant-hard.mml")
+   (mml G "v12c8")]
+  [else (mml G "c8")])
+```
+
+```console
+sxlc -m pmd -D variant soft variant.sxl
+sxlc -m pmd --define variant hard variant.sxl
+```
+
+名前は symbol、値は Scheme のデータとして渡します。ソースでは通常の `if`・`case` などを使えます。
+
+出力先は `-o` の明示指定が優先します。ソースの既定値もなければ、入力名とモードから決まります。未登録の値と更新方法は[利用者定義の設定](doc/sxmml-reference-manual.adoc#利用者定義の設定)、出力先の取得・解除は[ソースの既定出力先](doc/sxmml-reference-manual.adoc#ソースの既定出力先)を参照してください。
+
+## 最適化と出力の指定
+
+出力形式は `-m` で選びます。例えば `-m pmd` は PMD4 向けの MML、`-m pmd-binary`（別名 `pmd4-binary`）は直接演奏に使える PMD4 バイナリを生成します。PMD3 向けには `pmd3` と `pmd3-binary` を使います。各モードの生成物と拡張子は[製品概要](doc/product-overview.adoc#機能と責任の境界)を参照してください。
+
+`-O` で最適化レベルを指定します。既定値は `1` で、適用する処理はバックエンドによって異なります。
+
+- PMD では `-O 0` で通常の最適化を省き、`-O 1` で連続する設定命令を整理します。`-O 2` では状態追跡と休符結合も行います。`-O 3` は命令列を反復にまとめ、`-O 4` は短い既存の反復を展開してから圧縮します。`-O 9` は整理と展開の順序を変えた候補を区間全体で探索するため、長いトラックほど時間とメモリを使います。
+- FMP7 では PMD と同じ段階（`-O 0`～`-O 4` および `-O 9` の全幅探索）で最適化し、LFO 関連命令（`M`・`Mt`・`Mf`）は局所整理・状態追跡の対象から除きます。
+- MUCOM88 では PMD と同じ段階（`-O 0`～`-O 4` および `-O 9` の全幅探索）で最適化し、反復の入れ子上限を 16 段に抑えます。
+- NSD.Lib では `-O` の値によらず、トラックの音長統計を使って既定音長を選びます。
+
+水準ごとの変換例は[入門・目的別手順](doc/getting-started.adoc#最適化水準を比較する)、オプションの詳細は [`sxlc` マニュアル](doc/sxlc.1.md)を参照してください。
+
 ## Emacs で編集・変換・再生する
 
 配布物の `emacs/` を読み込みパスに追加します。`sxmml-mode` は `scheme-mode` を継承しており、sxmml のマクロ・手続き・キーワード引数に対する構文強調（font-lock）、`scheme-indent-function` によるインデント設定、および ElDoc によるミニバッファでの書式・要約表示（`M-x eldoc-doc-buffer` で詳細表示）を備えています。次は FMP7 を通常使い、PMD バイナリも確認する設定例です。ディレクトリとプログラム名は使用環境に合わせてください。
@@ -162,55 +211,6 @@ Windows の Emacs から WSL の `sxlc` を使う場合は、入力ファイル�
 ```sh
 emacs -Q --batch -L emacs -l test/test-sxmml-mode.el -f ert-run-tests-batch-and-exit
 ```
-
-## Scheme でフレーズを組み立てる
-
-次の内容を `phrase.sxl` に保存し、`sxlc -m pmd phrase.sxl` で変換できます。
-
-```scheme
-(define notes (map (lambda (name) (string-append name "8"))
-                   '("c" "d" "e" "f")))
-(mml G notes "r8")
-```
-
-`mml` に文字列のリストを渡すと、要素を順につないだ MML として扱われます。MML 文字列の意味は [MML コマンドマニュアル](doc/sxmml-mml-manual.adoc)、ソース中のマクロは [MML 記述者向けリファレンス](doc/sxmml-reference-manual.adoc)を参照してください。
-
-## 同じソースを設定値で切り替える
-
-次を `variant.sxl` に保存すると、CLI から渡した値で音量と既定の出力ファイル名を切り替えられます。
-
-```scheme
-(case (sxmml-option-get 'variant)
-  [(soft)
-   (sxmml-default-output-path-set! "variant-soft.mml")
-   (mml G "v8c8")]
-  [(hard)
-   (sxmml-default-output-path-set! "variant-hard.mml")
-   (mml G "v12c8")]
-  [else (mml G "c8")])
-```
-
-```console
-sxlc -m pmd -D variant soft variant.sxl
-sxlc -m pmd --define variant hard variant.sxl
-```
-
-名前は symbol、値は Scheme のデータとして渡します。ソースでは通常の `if`・`case` などを使えます。
-
-出力先は `-o` の明示指定が優先します。ソースの既定値もなければ、入力名とモードから決まります。未登録の値と更新方法は[利用者定義の設定](doc/sxmml-reference-manual.adoc#利用者定義の設定)、出力先の取得・解除は[ソースの既定出力先](doc/sxmml-reference-manual.adoc#ソースの既定出力先)を参照してください。
-
-## 最適化と出力の指定
-
-出力形式は `-m` で選びます。例えば `-m pmd` は PMD4 向けの MML、`-m pmd-binary`（別名 `pmd4-binary`）は直接演奏に使える PMD4 バイナリを生成します。PMD3 向けには `pmd3` と `pmd3-binary` を使います。各モードの生成物と拡張子は[製品概要](doc/product-overview.adoc#機能と責任の境界)を参照してください。
-
-`-O` で最適化レベルを指定します。既定値は `1` で、適用する処理はバックエンドによって異なります。
-
-- PMD では `-O 0` で通常の最適化を省き、`-O 1` で連続する設定命令を整理します。`-O 2` では状態追跡と休符結合も行います。`-O 3` は命令列を反復にまとめ、`-O 4` は短い既存の反復を展開してから圧縮します。`-O 9` は整理と展開の順序を変えた候補を区間全体で探索するため、長いトラックほど時間とメモリを使います。
-- FMP7 では PMD と同じ段階（`-O 0`～`-O 4` および `-O 9` の全幅探索）で最適化し、LFO 関連命令（`M`・`Mt`・`Mf`）は局所整理・状態追跡の対象から除きます。
-- MUCOM88 では PMD と同じ段階（`-O 0`～`-O 4` および `-O 9` の全幅探索）で最適化し、反復の入れ子上限を 16 段に抑えます。
-- NSD.Lib では `-O` の値によらず、トラックの音長統計を使って既定音長を選びます。
-
-水準ごとの変換例は[入門・目的別手順](doc/getting-started.adoc#最適化水準を比較する)、オプションの詳細は [`sxlc` マニュアル](doc/sxlc.1.md)を参照してください。
 
 ## 導入と詳しい資料
 
