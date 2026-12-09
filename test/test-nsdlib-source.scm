@@ -5,6 +5,7 @@
 (use sxmml)
 (test-start "sxmml.backend.nsdlib-source")
 (use sxmml.backend.nsdlib-source)
+(test-module 'sxmml.backend.nsdlib-source)
 
 (let1 dir (sys-mkdtemp (build-path (temporary-directory) "nsdlib"))
   (define path (build-path dir "song.nsd"))
