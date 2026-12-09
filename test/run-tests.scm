@@ -15,21 +15,34 @@
 (use srfi.13)
 
 (define (usage port)
-  (display
-   "Usage: gosh test/run-tests.scm [OPTIONS] [TEST ...]\n\
-\n\
-Options:\n\
-  --srcdir=DIR        ソースルートディレクトリ（既定: .）\n\
-  --gosh=PATH         テスト実行に使う gosh（既定: gosh）\n\
-  --log=FILE          各テストの標準出力を書き出すログファイル\n\
-  --fail-fast         最初の失敗スイートで停止する\n\
-  --list              実行対象の Scheme テスト一覧を表示して終了する\n\
-  --emacs             Emacs ERT テスト (test/test-sxmml-mode.el) を実行する\n\
-  --emacs-bin=PATH    Emacs 実行ファイル（既定: 環境変数 EMACS または emacs）\n\
-  -h, --help          このヘルプを表示して終了する\n\
-\n\
-TEST には相対パス・ファイル名・拡張子なし・test- 省略のいずれかを指定できる。\n"
-   port))
+  (for-each
+   (^[line] (display line port) (newline port))
+   '("Usage: gosh test/run-tests.scm [OPTIONS] [TEST ...]"
+     ""
+     "Options:"
+     "  --srcdir=DIR        ソースルートディレクトリ（既定: .）"
+     "  --gosh=PATH         テスト実行に使う gosh（既定: 起動中の gosh）"
+     "  --log=FILE          各テストの標準出力を書き出すログファイル"
+     "  --fail-fast         最初の失敗スイートで停止する"
+     "  --list              実行対象の Scheme テスト一覧を表示して終了する"
+     "  --emacs             Emacs ERT テスト (test/test-sxmml-mode.el) を実行する"
+     "  --emacs-bin=PATH    Emacs 実行ファイル（既定: 環境変数 EMACS または emacs）"
+     "  -h, --help          このヘルプを表示して終了する"
+     ""
+     "TEST には相対パス・絶対パス・ファイル名・拡張子なし・test- 省略のいずれかを指定できる。")))
+
+(define (default-gosh)
+  (let1 cmd (os-command-line)
+    (if (and (pair? cmd) (string? (car cmd)) (not (string-null? (car cmd))))
+      (car cmd)
+      "gosh")))
+
+(define (executable-regular-file? path)
+  (and (file-is-regular? path) (file-is-executable? path)))
+
+(define (canonical-path path)
+  (or (guard (e [else #f]) (sys-realpath path))
+      (sys-normalize-pathname path :absolute #t :canonicalize #t)))
 
 (define (discover-scheme-tests srcdir)
   (let* ([test-dir (build-path srcdir "test")]
@@ -68,9 +81,10 @@ TEST には相対パス・ファイル名・拡張子なし・test- 省略のい
         (string=? norm base)
         (string=? norm stem)
         (and short (string=? norm short))
-        (and (file-exists? arg)
-             (string=? (sys-normalize-pathname arg :absolute #t)
-                       (sys-normalize-pathname full :absolute #t))))))
+        (and (not (string-null? arg))
+             (file-exists? arg)
+             (string=? (canonical-path arg)
+                       (canonical-path full))))))
 
 (define (select-tests discovered filters)
   (if (null? filters)
@@ -94,29 +108,30 @@ TEST には相対パス・ファイル名・拡張子なし・test- 省略のい
 
 (define (prepare-scheme-env!)
   (unless (non-empty-env "SXMML_SXLC")
-    (cond [(file-is-executable? (build-path "build" "sxlc"))
+    (cond [(executable-regular-file? (build-path "build" "sxlc"))
            (sys-setenv "SXMML_SXLC"
-                       (sys-normalize-pathname (build-path "build" "sxlc") :absolute #t)
+                       (sys-normalize-pathname (build-path "build" "sxlc")
+                                               :absolute #t :canonicalize #t)
                        #t)]
-          [(file-is-executable? "sxlc")
+          [(executable-regular-file? "sxlc")
            (sys-setenv "SXMML_SXLC"
-                       (sys-normalize-pathname "sxlc" :absolute #t)
+                       (sys-normalize-pathname "sxlc" :absolute #t :canonicalize #t)
                        #t)]))
   (unless (non-empty-env "GAUCHE_DYNLOAD_PATH")
     (cond [(file-is-directory? "build")
            (sys-setenv "GAUCHE_DYNLOAD_PATH"
-                       (sys-normalize-pathname "build" :absolute #t)
+                       (sys-normalize-pathname "build" :absolute #t :canonicalize #t)
                        #t)]
           [(any (^[f] (string-prefix? "sxmml_native." f))
                 (directory-list "." :children? #t))
-           (sys-setenv "GAUCHE_DYNLOAD_PATH"
-                       (sys-normalize-pathname "." :absolute #t)
-                       #t)])))
+           (sys-setenv "GAUCHE_DYNLOAD_PATH" (current-directory) #t)])))
 
 (define (resolve-command cmd)
-  (if (string-scan cmd "/")
-    (and (file-is-executable? cmd) cmd)
-    (find-file-in-paths cmd :pred file-is-executable?)))
+  (and (string? cmd)
+       (not (string-null? cmd))
+       (if (string-scan cmd "/")
+         (and (executable-regular-file? cmd) cmd)
+         (find-file-in-paths cmd :pred executable-regular-file?))))
 
 (define (exit-code-of raw-status)
   (if (sys-wait-exited? raw-status)
@@ -126,10 +141,14 @@ TEST には相対パス・ファイル名・拡張子なし・test- 省略のい
 (define (run-one-scheme-test gosh srcdir full log-port)
   (let1 cmd (list gosh "-I." (string-append "-I" srcdir) full)
     (if log-port
-      (let1 p (run-process cmd :output :pipe)
-        (copy-port (process-output p) log-port)
-        (flush log-port)
-        (process-wait p)
+      (let* ([p (run-process cmd :output :pipe)]
+             [out (process-output p)])
+        (unwind-protect
+            (begin
+              (copy-port out log-port)
+              (flush log-port))
+          (close-input-port out)
+          (process-wait p))
         (process-exit-status p))
       (let1 p (run-process cmd :wait #t)
         (process-exit-status p)))))
@@ -200,36 +219,40 @@ TEST には相対パス・ファイル名・拡張子なし・test- 省略のい
         (if code code 1)))))
 
 (define (main args)
-  (let-args (cdr args)
-      ([srcdir    "srcdir=s" "."]
-       [gosh      "gosh=s" "gosh"]
-       [log-path  "log=s" #f]
-       [fail-fast "fail-fast" #f]
-       [list-only "list" #f]
-       [emacs?    "emacs" #f]
-       [emacs-bin "emacs-bin=s" (or (non-empty-env "EMACS") "emacs")]
-       [help?     "h|help" #f]
-       [else (opt . _)
-             (format (current-error-port) "error: unknown option: ~a~%" opt)
+  (guard (e [(<parseopt-error> e)
+             (format (current-error-port) "error: ~a~%" (condition-message e))
              (usage (current-error-port))
-             (exit 2)]
-       . rest)
-    (when help?
-      (usage (current-output-port))
-      (exit 0))
-    (cond
-      [emacs?
-       (unless (null? rest)
-         (format (current-error-port) "error: --emacs does not take test name arguments~%")
-         (exit 2))
-       (exit (run-emacs-tests srcdir emacs-bin))]
-      [else
-       (let* ([discovered (discover-scheme-tests srcdir)]
-              [targets (select-tests discovered rest)])
-         (when list-only
-           (for-each (^[e] (display (car e)) (newline)) targets)
-           (exit 0))
-         (when (null? targets)
-           (format (current-error-port) "error: no test files found under ~a~%" srcdir)
-           (exit 1))
-         (exit (run-scheme-tests srcdir gosh log-path fail-fast targets)))])))
+             (exit 2)])
+    (let-args (cdr args)
+        ([srcdir    "srcdir=s" "."]
+         [gosh      "gosh=s" (default-gosh)]
+         [log-path  "log=s" #f]
+         [fail-fast "fail-fast" #f]
+         [list-only "list" #f]
+         [emacs?    "emacs" #f]
+         [emacs-bin "emacs-bin=s" (or (non-empty-env "EMACS") "emacs")]
+         [help?     "h|help" #f]
+         [else (opt . _)
+               (format (current-error-port) "error: unknown option: ~a~%" opt)
+               (usage (current-error-port))
+               (exit 2)]
+         . rest)
+      (when help?
+        (usage (current-output-port))
+        (exit 0))
+      (cond
+        [emacs?
+         (unless (null? rest)
+           (format (current-error-port) "error: --emacs does not take test name arguments~%")
+           (exit 2))
+         (exit (run-emacs-tests srcdir emacs-bin))]
+        [else
+         (let* ([discovered (discover-scheme-tests srcdir)]
+                [targets (select-tests discovered rest)])
+           (when list-only
+             (for-each (^[e] (display (car e)) (newline)) targets)
+             (exit 0))
+           (when (null? targets)
+             (format (current-error-port) "error: no test files found under ~a~%" srcdir)
+             (exit 1))
+           (exit (run-scheme-tests srcdir gosh log-path fail-fast targets)))]))))

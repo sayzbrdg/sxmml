@@ -11,35 +11,44 @@
 (test-start "test/run-tests")
 
 (let* ([repo-root (sys-normalize-pathname
-                   (build-path (sys-dirname (current-load-path)) "..") :absolute #t)]
+                   (build-path (sys-dirname (current-load-path)) "..")
+                   :absolute #t :canonicalize #t)]
        [runner (build-path repo-root "test" "run-tests.scm")]
        [gosh-bin (let1 invoked (car (os-command-line))
                    (sys-normalize-pathname
                     (if (string-scan invoked "/")
                       invoked
                       (or (find-file-in-paths invoked :pred file-is-executable?) invoked))
-                    :absolute #t))])
+                    :absolute #t :canonicalize #t))])
 
-  (define (run-runner args :key (cwd repo-root) (unset-env '()))
-    (let ([saved (map (^[k] (cons k (sys-getenv k))) unset-env)])
+  (define (run-runner args :key (cwd repo-root) (unset-env '()) (set-env '()))
+    (let* ([keys (delete-duplicates (append unset-env (map car set-env)) string=?)]
+           [saved (map (^[k] (cons k (sys-getenv k))) keys)]
+           [io-dir (sys-mkdtemp (build-path (temporary-directory) "sxmml-runner-io"))]
+           [out-file (build-path io-dir "stdout.txt")]
+           [err-file (build-path io-dir "stderr.txt")])
       (unwind-protect
           (begin
             (for-each sys-unsetenv unset-env)
+            (for-each (^[kv] (sys-setenv (car kv) (cdr kv) #t)) set-env)
             (let* ([p (run-process `(,gosh-bin ,runner ,@args)
                                    :directory cwd
-                                   :output :pipe :error :pipe)]
-                   [out (port->string (process-output p))]
-                   [err (port->string (process-error p))])
-              (process-wait p)
-              (let1 raw (process-exit-status p)
-                (values (if (sys-wait-exited? raw) (sys-wait-exit-status raw) raw) out err))))
+                                   :output out-file :error err-file :wait #t)]
+                   [raw (process-exit-status p)]
+                   [st (cond [(sys-wait-exited? raw) (sys-wait-exit-status raw)]
+                             [(sys-wait-signaled? raw) (list 'signal (sys-wait-termsig raw))]
+                             [else (list 'status raw)])])
+              (values st
+                      (if (file-exists? out-file) (file->string out-file) "")
+                      (if (file-exists? err-file) (file->string err-file) ""))))
         (for-each (^[kv]
                     (if (cdr kv)
                       (sys-setenv (car kv) (cdr kv) #t)
                       (sys-unsetenv (car kv))))
-                  saved))))
+                  saved)
+        (remove-directory* io-dir))))
 
-  (define (write-dummy-test path label record-file :key (exit-code 0) (extra-body ""))
+  (define (write-dummy-test path label record-file :key (exit-code 0))
     (make-directory* (sys-dirname path))
     (with-output-to-file path
       (^[]
@@ -53,9 +62,6 @@
                                            (if (zero? exit-code) "passed.\n" "failed.\n"))
                            (current-error-port))))
         (newline)
-        (unless (string-null? extra-body)
-          (display extra-body)
-          (newline))
         (write `(exit ,exit-code))
         (newline))))
 
@@ -64,12 +70,12 @@
       (file->string-list path)
       '()))
 
-  ;; 1. 自動検出・実行順・--list・--log・tools あり/なし
+  ;; 1. 自動検出・実行順・--list・--log・絞り込み（絶対パス・..・空白パス含む）・tools あり/なし
   (let* ([work (sys-mkdtemp (build-path (temporary-directory) "sxmml-runner-test"))]
-         [srcdir (build-path work "src")]
-         [builddir (build-path work "out")]
+         [srcdir (build-path work "src dir")]
+         [builddir (build-path work "out dir")]
          [record (build-path work "executed.txt")]
-         [logfile (build-path builddir "test.log")])
+         [logfile (build-path builddir "test log.txt")])
     (unwind-protect
         (begin
           (make-directory* (build-path srcdir "test"))
@@ -94,7 +100,7 @@
                         "tools/test-measure-optimize.scm"))
                    (list st (remove string-null? (string-split out #\newline)))))
 
-          ;; ソース外ディレクトリ（builddir != srcdir）での全実行と --log 互換
+          ;; 空白を含むソース外ディレクトリでの全実行と --log 互換
           (receive (st out err)
               (run-runner `("--srcdir" ,srcdir "--gosh" ,gosh-bin "--log" ,logfile) :cwd builddir)
             (let1 log-lines (read-lines-if-exists logfile)
@@ -103,24 +109,37 @@
                      (list st (read-lines-if-exists record)
                            (and (pair? log-lines) (last log-lines))))))
 
-          ;; 絞り込み指定（パス・ファイル名・拡張子なし・test- 省略・重複排除）
+          ;; 絞り込み指定（相対・./付き・ファイル名・拡張子なし・test-省略・絶対パス・..含むパス・重複排除）
           (remove-files record)
           (receive (st out err)
               (run-runner `("--srcdir" ,srcdir "--gosh" ,gosh-bin
-                            "test/test-b.scm" "test-a.scm" "test-helpers"
-                            "measure-optimize" "a" "test-b")
+                            "./test/test-b.scm"
+                            ,(build-path srcdir "test" ".." "test" "test-a.scm")
+                            "test-helpers"
+                            "measure-optimize"
+                            "a" "test-b")
                           :cwd builddir)
-            (test* "引数による絞り込みは指定順で重複を除いて実行する"
+            (test* "引数による絞り込みは絶対パス・..・./付きを含め指定順で重複を除いて実行する"
                    '(0 ("test-b" "test-a" "test-helpers" "measure-optimize"))
                    (list st (read-lines-if-exists record))))
 
-          ;; 存在しないテスト名・未知オプション・--emacs と引数の併用は終了値 2
+          ;; 既定 --srcdir . で絶対パスを渡しても一致する
+          (receive (st out err)
+              (run-runner `("--list" ,(build-path srcdir "test" "test-a.scm")) :cwd srcdir)
+            (test* "既定 --srcdir . でも絶対パス指定が一致する"
+                   '(0 ("test/test-a.scm"))
+                   (list st (remove string-null? (string-split out #\newline)))))
+
+          ;; 使用法エラーはすべて終了値 2
           (receive (st out err)
               (run-runner `("--srcdir" ,srcdir "no-such-suite") :cwd builddir)
             (test* "存在しないテスト名は終了値 2" 2 st))
           (receive (st out err)
               (run-runner `("--srcdir" ,srcdir "--unknown-flag") :cwd builddir)
             (test* "未知オプションは終了値 2" 2 st))
+          (receive (st out err)
+              (run-runner '("--srcdir") :cwd builddir)
+            (test* "値必須オプションの値欠落は終了値 2" 2 st))
           (receive (st out err)
               (run-runner `("--srcdir" ,srcdir "--emacs" "a") :cwd builddir)
             (test* "--emacs と位置引数の併用は終了値 2" 2 st))
@@ -139,25 +158,33 @@
           (remove-files record)
           (receive (st out err)
               (run-runner `("--srcdir" ,srcdir "--gosh" ,gosh-bin "--log" ,logfile) :cwd builddir)
-            (test* "デフォルトは失敗後も後続スイートを実行し終了値1と失敗名を要約表示"
-                   '(1 ("test-helpers" "test-a" "test-b") #t)
+            (test* "デフォルトは失敗後も後続スイートを実行し終了値1と要約・失敗詳細を表示"
+                   '(1 ("test-helpers" "test-a" "test-b") #t #t)
                    (list st
                          (read-lines-if-exists record)
-                         (boolean (string-contains err "test/test-a.scm")))))
+                         (boolean (string-contains err "Summary: 2/3 passed, 1 failed:"))
+                         (boolean (string-contains err "test/test-a.scm (exit status 1)")))))
 
           (remove-files record)
           (receive (st out err)
               (run-runner `("--srcdir" ,srcdir "--gosh" ,gosh-bin "--fail-fast") :cwd builddir)
             (test* "--fail-fast は最初の失敗スイートで停止する"
                    '(1 ("test-helpers" "test-a"))
-                   (list st (read-lines-if-exists record)))))
+                   (list st (read-lines-if-exists record))))
+
+          ;; テストが 0 件のディレクトリは終了値 1
+          (let1 empty-src (build-path work "empty")
+            (make-directory* empty-src)
+            (receive (st out err)
+                (run-runner `("--srcdir" ,empty-src) :cwd builddir)
+              (test* "テスト 0 件の srcdir は終了値 1" 1 st))))
       (remove-directory* work)))
 
-  ;; 2. --emacs とモック --emacs-bin
+  ;; 2. --emacs とモック --emacs-bin（空白パス・空文字・ディレクトリ誤検出防止を含む）
   (let* ([work (sys-mkdtemp (build-path (temporary-directory) "sxmml-runner-emacs"))]
-         [srcdir (build-path work "src")]
+         [srcdir (build-path work "src dir")]
          [args-file (build-path work "emacs-args.txt")]
-         [mock-ok (build-path work "mock-emacs-ok.sh")]
+         [mock-ok (build-path work "mock emacs ok.sh")]
          [mock-ng (build-path work "mock-emacs-ng.sh")])
     (unwind-protect
         (begin
@@ -179,7 +206,7 @@
           (receive (st out err)
               (run-runner `("--srcdir" ,srcdir "--emacs" "--emacs-bin" ,mock-ok) :cwd work)
             (let1 passed-args (read-lines-if-exists args-file)
-              (test* "--emacs は所定オプションで ERT テストを起動する"
+              (test* "--emacs は空白パスでも所定オプションで ERT テストを起動する"
                      (list 0 (list "-Q" "--batch"
                                    "-L" (build-path srcdir "emacs")
                                    "-l" (build-path srcdir "test" "test-sxmml-mode.el")
@@ -200,6 +227,27 @@
                    '(1 #t)
                    (list st (boolean (string-contains err "emacs command not found")))))
 
+          (receive (st out err)
+              (run-runner `("--srcdir" ,srcdir "--emacs" "--emacs-bin" "") :cwd work)
+            (test* "--emacs は空文字コマンドを拒否し終了値 1 で終了する"
+                   '(1 #t)
+                   (list st (boolean (string-contains err "emacs command not found")))))
+
+          (receive (st out err)
+              (run-runner `("--srcdir" ,srcdir "--emacs" "--emacs-bin" ,(build-path srcdir "emacs"))
+                          :cwd work)
+            (test* "--emacs はディレクトリをコマンドとして誤検出せず終了値 1 で終了する"
+                   '(1 #t)
+                   (list st (boolean (string-contains err "emacs command not found")))))
+
+          (receive (st out err)
+              (run-runner `("--srcdir" ,srcdir "--emacs" "--emacs-bin" "emacs")
+                          :cwd srcdir
+                          :set-env `(("PATH" . ".")))
+            (test* "PATH に . があっても ./emacs ディレクトリを誤検出しない"
+                   '(1 #t)
+                   (list st (boolean (string-contains err "emacs command not found")))))
+
           (remove-files (build-path srcdir "test" "test-sxmml-mode.el"))
           (receive (st out err)
               (run-runner `("--srcdir" ,srcdir "--emacs" "--emacs-bin" ,mock-ok) :cwd work)
@@ -208,7 +256,7 @@
                    (list st (boolean (string-contains err "test-sxmml-mode.el"))))))
       (remove-directory* work)))
 
-  ;; 3. 単独実行時の環境変数補完（未設定時のみ build/ から絶対パス補完）
+  ;; 3. 単独実行時の環境変数補完（build/ 補完、既存環境変数の優先、カレント直下フォールバック）
   (let* ([work (sys-mkdtemp (build-path (temporary-directory) "sxmml-runner-env"))]
          [env-out (build-path work "env.txt")]
          [build-sxlc (build-path work "build" "sxlc")])
@@ -228,6 +276,7 @@
                         (display "passed.\n")
                         (exit 0)))
               (newline)))
+
           (receive (st out err)
               (run-runner `("--srcdir" ,work "--gosh" ,gosh-bin "env-check")
                           :cwd work
@@ -235,9 +284,38 @@
             (let1 vals (call-with-input-file env-out read)
               (test* "未設定の SXMML_SXLC と GAUCHE_DYNLOAD_PATH を build/ から補完する"
                      (list 0
-                           (sys-normalize-pathname build-sxlc :absolute #t)
-                           (sys-normalize-pathname (build-path work "build") :absolute #t))
-                     (list st (car vals) (cadr vals))))))
+                           (sys-normalize-pathname build-sxlc :absolute #t :canonicalize #t)
+                           (sys-normalize-pathname (build-path work "build")
+                                                   :absolute #t :canonicalize #t))
+                     (list st (car vals) (cadr vals)))))
+
+          (receive (st out err)
+              (run-runner `("--srcdir" ,work "--gosh" ,gosh-bin "env-check")
+                          :cwd work
+                          :set-env '(("SXMML_SXLC" . "/custom/sxlc")
+                                     ("GAUCHE_DYNLOAD_PATH" . "/custom/lib")))
+            (let1 vals (call-with-input-file env-out read)
+              (test* "設定済みの SXMML_SXLC と GAUCHE_DYNLOAD_PATH を上書きしない"
+                     '(0 "/custom/sxlc" "/custom/lib")
+                     (list st (car vals) (cadr vals)))))
+
+          ;; build/ がないソース外ビルド配置（カレント直下に sxlc と sxmml_native.so）
+          (remove-directory* (build-path work "build"))
+          (let ([direct-sxlc (build-path work "sxlc")]
+                [direct-so (build-path work "sxmml_native.so")])
+            (with-output-to-file direct-sxlc (^[] (display "#!/bin/sh\nexit 0\n")))
+            (sys-chmod direct-sxlc #o755)
+            (with-output-to-file direct-so (^[] (display "")))
+            (receive (st out err)
+                (run-runner `("--srcdir" ,work "--gosh" ,gosh-bin "env-check")
+                            :cwd work
+                            :unset-env '("SXMML_SXLC" "GAUCHE_DYNLOAD_PATH"))
+              (let1 vals (call-with-input-file env-out read)
+                (test* "build/ がなければカレント直下の sxlc と共有ライブラリから補完する"
+                       (list 0
+                             (sys-normalize-pathname direct-sxlc :absolute #t :canonicalize #t)
+                             (sys-normalize-pathname work :absolute #t :canonicalize #t))
+                       (list st (car vals) (cadr vals)))))))
       (remove-directory* work))))
 
 (test-end :exit-on-failure #t)
