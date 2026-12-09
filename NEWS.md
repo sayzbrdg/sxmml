@@ -1,5 +1,11 @@
 # 変更履歴
 
+## 未リリース
+
+### 内部実装・文書の整理
+
+- テスト実行ランナー `test/run-tests.scm` を導入し、`Makefile.in` の `check` ターゲットを簡素化した。`test/test-*.scm` を自動検出して実行し（`test-helpers.scm` 先頭・残りは辞書順、`tools/` がある環境では末尾で `tools/test-measure-optimize.scm` を実行）、`make check TESTS="..."` やランナーの直接起動による特定テストの絞り込み、失敗一覧の要約表示、`--fail-fast` に対応する。また、Emacs ERT テスト（`test/test-sxmml-mode.el`）を実行する `make check-emacs`（およびランナーの `--emacs` オプション）を追加した（#258）。
+
 ## v0.8.0
 
 MUCOM88・NSD.Lib 向けバックエンドの追加、PMD の拡張機能（PPZ8・FM3 拡張・スロット選択・`MD`/`MDB`・曲単位拡張設定）およびハードウェア LFO への対応、最適化器の拡充と並列化、Emacs 用 `sxmml-mode` の同梱を行った版である。互換性のない変更および v1.0.0 での廃止予定を含む。
