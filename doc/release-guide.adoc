@@ -177,7 +177,7 @@ git archive "v<版>" | tar -x -C "$release_dir/src"
 ls -l "$release_dir/sxmml-<版>.tgz"
 ----
 +
-GitHub がタグから自動生成する Source code アーカイブには `VERSION` が含まれず、`++DIST_EXCLUDE++` 対象（`AGENTS.md`・`tools/` 等）も含まれる。利用者が `gauche-package` や通常の配布物手順で扱えるよう、GitHub Release を作成する際はタイトルを `sxmml v<版>`、本文を `NEWS.md` の該当版節（`++## v<版>++` の見出し行を除く）とし、生成した `sxmml-<版>.tgz` をアセットとしてアップロードする。
+GitHub がタグから自動生成する Source code アーカイブには `VERSION` が含まれず、`++DIST_EXCLUDE++` 対象（`AGENTS.md`・`tools/` 等）も含まれる。利用者が `gauche-package` や通常の配布物手順で扱えるよう、GitHub Release を作成する際はタイトルを `sxmml v<版>` とし、生成した `sxmml-<版>.tgz` をアセットとしてアップロードする。Release 本文は変更が多い版でも見渡せるよう、概要・主な変更のハイライト・互換性のない変更と廃止予定を簡潔に要約し、全変更の詳細として `NEWS.md` の該当版節へのリンクを添える（変更が少ない版は該当版節をそのまま用いてもよい）。
 . 確認用の issue と、その版のマイルストーン（設定している場合）を close し、一時ディレクトリを削除する。
 
 [[news-の書き方]]
