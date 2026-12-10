@@ -88,7 +88,9 @@
 
 ;; sxmml のエラーの基底
 (define-condition-type <sxmml-error> <error> sxmml-error?)
+
 ;; エラーの意味と、取得できる診断の文脈を分ける。
+
 (define-condition-type <sxmml-syntax-error> <sxmml-error> sxmml-syntax-error?)
 (define-condition-type <sxmml-mml-syntax-error> <sxmml-syntax-error> sxmml-mml-syntax-error?)
 (define-condition-type <sxmml-form-syntax-error> <sxmml-syntax-error> sxmml-form-syntax-error?)

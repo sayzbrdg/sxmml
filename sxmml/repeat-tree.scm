@@ -51,6 +51,7 @@
 ;;;
 
 ;; フィールドは変更不可。子や添字の妥当性は検査で確かめる
+
 (define-record-type <literal> (make-literal index) literal?
   (index literal-index))
 (define-record-type <concat> (make-concat left right) concat?

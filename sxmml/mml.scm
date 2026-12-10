@@ -33,8 +33,7 @@
   (use sxmml.classes)
   (use sxmml.command)
   (use sxmml.environment)
-  (export make-sxmml-mml-parser make-sxmml-rhythm-parser ;$note-commands
-          ))
+  (export make-sxmml-mml-parser make-sxmml-rhythm-parser))
 (select-module sxmml.mml)
 
 (define sxmml-mml-context (make-parameter (make <sxmml-mml-context>)))

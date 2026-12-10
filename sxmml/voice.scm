@@ -39,7 +39,7 @@
 (select-module sxmml.voice)
 
 ;;;
-;;; FM 音色
+;;; 音色・波形
 ;;;
 
 (define (sxmml-opmn-operator-zip op1 op2 op3 op4 afb)
