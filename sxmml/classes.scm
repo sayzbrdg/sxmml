@@ -1,4 +1,4 @@
-;;; Copyright (c) 2024-2025 Seiji Ohashi <sayzbrdg@gmail.com>
+;;; Copyright (c) 2024-2026 Seiji Ohashi <sayzbrdg@gmail.com>
 ;;; All rights reserved.
 ;;;
 ;;; Redistribution and use in source and binary forms, with or without
