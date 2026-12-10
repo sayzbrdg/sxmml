@@ -1,5 +1,5 @@
 /*
-Copyright (c) 2026 Seiji Ohashi <sayzbrdg@gmail.com>
+Copyright (c) 2024-2026 Seiji Ohashi <sayzbrdg@gmail.com>
 All rights reserved.
 
 Redistribution and use in source and binary forms, with or without
@@ -27,7 +27,7 @@ LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
 NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 */
-/* SPDX-License-Identifier: BSD-3-Clause */
+
 /* Scheme 版の探索順と窓幅による区間 DP を維持する。 */
 #include "sxmml_repeat_tree.h"
 #include <stdlib.h>
