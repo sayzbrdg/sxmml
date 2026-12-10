@@ -4,7 +4,7 @@
 
 ### 内部実装・文書の整理
 
-- ソース中コメントの記述規約（日本語統一、Why 中心・issue 番号非参照、Scheme・Emacs Lisp における `;;;`／`;;`／`;` の 3 段階使い分けおよび公開定義直前 `;;` ドキュメントコメントの規則）を `doc/developer-guide.adoc` に定め、製品コードに残っていた英語コメント・誤見出し・見出し形式の不統一・issue 番号参照を整理した（#261）。
+- 本体ソースコードのコメント記述規約（日本語統一、Why 中心・issue 番号非参照、Scheme の `;;;`（3 行枠の大見出し／1 行の小見出し）・`;;`（公開定義直前の必須ドキュメントコメントおよび Why 補足）・`;` の使い分け、Emacs Lisp の日本語 docstring、C の `/* ... */`）を `doc/developer-guide.adoc` に定め、残っていた英語コメント・誤見出し・見出し形式の不統一・issue 番号参照を整理した（#261）。
 - 製品コード（`sxmml.scm`・`sxmml/`・`src/`・`emacs/` の全 31 ファイル）のライセンスヘッダ規約（BSD 3-Clause 全文・`2024-2026` 統一、Scheme / Emacs Lisp は `;;;`、C / ヘッダは `/* ... */`、SPDX 1 行表記なし）を `doc/developer-guide.adoc` に定め、未記載ファイルへの補完および既存ファイル・`LICENSE` の表記統一を行った（#260）。
 - テスト実行ランナー `test/run-tests.scm` を導入し、`Makefile.in` の `check` ターゲットを簡素化した。`test/test-*.scm` を自動検出して実行し（`test-helpers.scm` 先頭・残りは辞書順、`tools/` がある環境では末尾で `tools/test-measure-optimize.scm` を実行）、`make check TESTS="..."` による特定テストの絞り込み（`test-` 省略名またはパス指定）、失敗一覧の要約表示、`--fail-fast` に対応する。また、Emacs ERT テスト（`test/test-sxmml-mode.el`）を実行する `make check-emacs` ターゲットを追加した（#258）。
 

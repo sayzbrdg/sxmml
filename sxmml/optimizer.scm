@@ -203,7 +203,7 @@
                    (loop (cdr rest) (- position 1) table (cons obj suffix))))))])))
 
 ;;;
-;;; 第2パス
+;;; Pass 2
 ;;;
 
 ;; kind は 'set（絶対設定）、'relative（相対加算）、'unknown（状態破棄）のいずれか。
@@ -552,7 +552,6 @@
 
 (define (%repeat-settings window)
   (let1 counts (iota (- %repeat-count-max 1) 2)
-    ;; repeat-costs: 4、final-costs: 5
     (make-repeat-tree-settings (map (cut cons <> 4) counts) (map (cut cons <> 5) counts) #t window)))
 
 ;; 平坦なIR列を、反復で圧縮する。既存のリピートはひとまとめ（原子）にし、
