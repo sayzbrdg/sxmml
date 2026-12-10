@@ -4,7 +4,7 @@
 
 ### 内部実装・文書の整理
 
-- テスト実行ランナー `test/run-tests.scm` を導入し、`Makefile.in` の `check` ターゲットを簡素化した。`test/test-*.scm` を自動検出して実行し（`test-helpers.scm` 先頭・残りは辞書順、`tools/` がある環境では末尾で `tools/test-measure-optimize.scm` を実行）、`make check TESTS="..."` やランナーの直接起動による特定テストの絞り込み、失敗一覧の要約表示、`--fail-fast` に対応する。また、Emacs ERT テスト（`test/test-sxmml-mode.el`）を実行する `make check-emacs`（およびランナーの `--emacs` オプション）を追加した（#258）。
+- テスト実行ランナー `test/run-tests.scm` を導入し、`Makefile.in` の `check` ターゲットを簡素化した。`test/test-*.scm` を自動検出して実行し（`test-helpers.scm` 先頭・残りは辞書順、`tools/` がある環境では末尾で `tools/test-measure-optimize.scm` を実行）、`make check TESTS="..."` による特定テストの絞り込み（`test-` 省略名またはパス指定）、失敗一覧の要約表示、`--fail-fast` に対応する。また、Emacs ERT テスト（`test/test-sxmml-mode.el`）を実行する `make check-emacs` ターゲットを追加した（#258）。
 
 ## v0.8.0
 

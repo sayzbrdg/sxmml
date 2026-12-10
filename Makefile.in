@@ -101,7 +101,7 @@ check : all
 	$(TEST_ENV) $(GOSH) -I. -I"$(srcdir)" "$(TEST_RUNNER)" --srcdir "$(srcdir)" --gosh $(GOSH) --log test.log $(TESTS)
 
 check-emacs :
-	$(GOSH) -I. -I"$(srcdir)" "$(TEST_RUNNER)" --srcdir "$(srcdir)" --emacs --emacs-bin "$(EMACS)"
+	$(EMACS) -Q --batch -L "$(srcdir)/emacs" -l "$(srcdir)/test/test-sxmml-mode.el" -f ert-run-tests-batch-and-exit
 
 # man ページは生成と配置を別の行にする。GNU make は MAKE 変数を含む行を
 # make -n でも実行するため、配置を同じ行に書くと dry-run にならない
