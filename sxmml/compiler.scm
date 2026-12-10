@@ -41,7 +41,7 @@
 (select-module sxmml.compiler)
 
 ;;;
-;;; compiler
+;;; コンパイラ
 ;;;
 
 (define (sxmml-compile-mml! str ctx)
@@ -87,9 +87,9 @@
               (make-condition <sxmml-track-context> 'track-name track))))
     (sxmml-compile-rhythm! str ctx)))
 
-;;
-;;  syntax
-;;
+;;;
+;;; 構文
+;;;
 
 (define (%mml-form-expand form rename macro-name compile-name)
   (define (build-registration track)

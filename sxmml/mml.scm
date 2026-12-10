@@ -42,8 +42,9 @@
 (define *rhythm-command* (make-hash-table eqv-comparator))
 
 ;;;
-;;; mml parser
+;;; MML パーサー
 ;;;
+
 (define-inline (rope->number rope)
   (string->number (rope->string rope)))
 (define-inline (rope->positive-number rope :optional (message "invalid tick length: ~s (expected a positive exact integer)"))
@@ -88,7 +89,8 @@
 (define (make-sxmml-rhythm-parser ctx)
   (%make-parser-with-context $rhythm-commands ctx))
 
-;; general value
+;;; 基本値
+
 (define-inline $space ($many_ ($. #[\s])))
 (define-inline $number ($many1 ($. #[0-9])))
 (define-inline $integer ($list* ($optional ($. #[-+])) ($many1 ($. #[0-9]))))
@@ -102,7 +104,8 @@
   ($or $integer ($braced-parameter $integer)))
 
 
-;; note & rest
+;;; 音符・休符
+
 (define-inline (%proc-note-number name accidentals)
   (sxmml-command-note-pitch
    (sxmml-mml-context)
@@ -150,7 +153,8 @@
                    (sxmml-command-note! (sxmml-mml-context) pitch ticks)
                    (sxmml-command-rest! (sxmml-mml-context) ticks)))))
 
-;; general command
+;;; 一般コマンド
+
 (define-inline $length
   (%make-mml-context-value-parser $number-parameter sxmml-command-default-length-set! rope->number))
 (hash-table-set! *note-command* #\l $length)
@@ -207,7 +211,8 @@
   (%make-mml-context-value-parser $number-parameter sxmml-command-repeat-end! rope->number))
 (hash-table-set! *note-command* #\] $repeat-end)
 
-;; with parameter(ex. voice etc...)
+;;; パラメータ付きコマンド（音色・LFO 等）
+
 (define-inline $voice (%make-mml-value-parser $parameter <sxmml-mml-voice> rope->symbol))
 (hash-table-set! *note-command* #\@ $voice)
 (define-inline $envelope (%make-mml-value-parser $parameter <sxmml-mml-envelope> rope->symbol))
@@ -261,7 +266,8 @@
 (define-inline $note-commands
   ($seq $space ($or $note ($registered-command *note-command*))))
 
-;; rhythm command
+;;; リズムコマンド
+
 (define (%make-rhythm-command-parser param class proc)
   ($let ([types $rhythm-type]
          [$space]

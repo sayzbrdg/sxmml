@@ -27,6 +27,7 @@
 ;;; SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 ;;; 登録環境から出力に必要な情報を準備する。
+
 (define-module sxmml.output
   (use gauche.collection)
   (use sxmml.classes)

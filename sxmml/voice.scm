@@ -38,9 +38,9 @@
           sxmml-opmn-operator-zip))
 (select-module sxmml.voice)
 
-;;
-;;  FM voice
-;;
+;;;
+;;; FM 音色
+;;;
 
 (define (sxmml-opmn-operator-zip op1 op2 op3 op4 afb)
   (reverse!

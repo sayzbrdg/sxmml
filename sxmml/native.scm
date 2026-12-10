@@ -26,7 +26,8 @@
 ;;; NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 ;;; SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-;; ビルドした C 拡張を読み込む内部接続モジュール。
+;;; ビルドした C 拡張を読み込む内部接続モジュール。
+
 (define-module sxmml.native
   (export sxmml-native-repeat-tree-compress sxmml-native-ir-compress
           make-sxmml-native-ir-comparison))

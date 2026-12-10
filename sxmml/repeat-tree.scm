@@ -29,6 +29,7 @@
 ;;; 局所反復木による列の圧縮。repeat-tree の Gauche 移植（実装 ID gauche-all-periods/2、
 ;;; commit 7e521ec46950b9c9a42424ea1199db5f2170a766）をもとに、重み付きの葉と窓幅を加えた。
 ;;; 圧縮方式と成立条件は doc/internal-reference/repeat-tree.adoc を参照
+
 (define-module sxmml.repeat-tree
   (use gauche.record)
   (use sxmml.native)
@@ -48,6 +49,7 @@
 ;;;
 ;;; 木
 ;;;
+
 ;; フィールドは変更不可。子や添字の妥当性は検査で確かめる
 (define-record-type <literal> (make-literal index) literal?
   (index literal-index))
@@ -62,6 +64,7 @@
 ;;;
 ;;; 設定
 ;;;
+
 (define-record-type <repeat-tree-settings>
   (%make-repeat-tree-settings repeat-costs final-costs allow-final window)
   repeat-tree-settings?
@@ -94,6 +97,7 @@
 ;;;
 ;;; 入力の検査
 ;;;
+
 ;; items と weights は同じ長さ n >= 1 のベクタで、重みは正の exact 整数
 (define (%check-input items weights settings)
   (unless (repeat-tree-settings? settings)

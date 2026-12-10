@@ -26,7 +26,8 @@
 ;;; NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 ;;; SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-;; 文脈を明示的に受け取り、設定の更新・音長の集計・IR生成を行う。
+;;; 文脈を明示的に受け取り、設定の更新・音長の集計・IR生成を行う。
+
 (define-module sxmml.command
   (use sxmml.classes)
   (export sxmml-command-default-length-set! sxmml-command-octave-set!

@@ -44,8 +44,9 @@
 (select-module sxmml.backend.pmd-binary)
 
 ;;;
-;;; class
+;;; クラス
 ;;;
+
 (define-class <sxmml-pmd-binary-environment> ()
   ([offset :init-keyword :offset] [mode :init-keyword :mode :init-value #f]
    [head :init-form (make-u8vector 26 0)] [head-length :init-keyword :head-length :init-value 26]
@@ -72,8 +73,9 @@
 (define %pmd-section (make-parameter #f))
 
 ;;;
-;;; translate procedure
+;;; 変換手続き
 ;;;
+
 (define (sxmml-pmd3-binary-output env)
   (%sxmml-pmdx-binary-output env 'fc88))
 
@@ -453,10 +455,11 @@
 
 
 ;;;
-;;; operators
+;;; 命令出力
 ;;;
 
-;; PMD operator
+;;; PMD 命令
+
 (define (%pmd-rest-set! work u8vec offset obj)
   (let recur ([ticks (slot-ref obj 'ticks)]
               [cur offset])
@@ -773,7 +776,8 @@
     (u8vector-set! u8vec (+ offset 1) (case value ([1] #x07) ([2] #x38) ([3] #x3f)))
     (+ offset 2)))
 
-;; Rhythm operator
+;;; リズム命令
+
 (define (%pmd-rhythm-emit-set! work u8vec offset obj)
   (let* ([on? (and (is-a? obj <sxmml-rhythm-emit>) (slot-ref obj 'value))]
          [sw (if on? 0 128)]
@@ -834,7 +838,8 @@
         offset %pmd-rhythm-instruments))
 
 
-;; Misc
+;;; 補助手続き
+
 ;; 生成物は 65535 バイトまでとする。先頭の 0x00 を除いたデータの長さ length は 65534 までとなる
 (define (%size-check length)
   (when (> length 65534)

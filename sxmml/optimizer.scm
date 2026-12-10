@@ -44,7 +44,7 @@
 (select-module sxmml.optimizer)
 
 ;;;
-;;; optimizer
+;;; 最適化
 ;;;
 
 (define-record-type <setting-effect>
@@ -202,8 +202,10 @@
                    (hash-table-clear! table)
                    (loop (cdr rest) (- position 1) table (cons obj suffix))))))])))
 
-;;
-;; 第2パス
+;;;
+;;; 第2パス
+;;;
+
 ;; kind は 'set（絶対設定）、'relative（相対加算）、'unknown（状態破棄）のいずれか。
 (define-record-type <state-effect>
   (%make-state-effect kind value)
@@ -455,8 +457,10 @@
    (sxmml-ir-optimize ir :local-target? local-target? :state-target? state-target?)
    :expand-small #t :max-depth max-depth))
 
-;;
-;; repeat
+;;;
+;;; 反復圧縮
+;;;
+
 ;; 既存のリピートのブロック。front は : の前、back は : の後の要素のリストで、
 ;; : がなければ break と back は #f。要素はオブジェクトかブロック
 (define-record-type <repeat-block>

@@ -32,8 +32,9 @@
 
 
 ;;;
-;;; Environment
+;;; 環境
 ;;;
+
 (define-class <sxmml-mode> ()
   ([name :init-keyword :name :init-value #f]
    [aliases :init-keyword :aliases :init-value ()]
@@ -54,6 +55,7 @@
    ))
 
 ;;; 出力準備と出力結果
+
 (define-class <sxmml-output-environment> ()
   ([resolution :init-keyword :resolution :init-value 24]
    [metadata :init-keyword :metadata :init-form (make-hash-table eq-comparator)]
@@ -81,8 +83,9 @@
    [track-names :init-keyword :track-names :init-value ()]))
 
 ;;;
-;;; Errors
+;;; エラー
 ;;;
+
 ;; sxmml のエラーの基底
 (define-condition-type <sxmml-error> <error> sxmml-error?)
 ;; エラーの意味と、取得できる診断の文脈を分ける。
@@ -97,8 +100,9 @@
   (track-name sxmml-track-context-track))
 
 ;;;
-;;; MML classes
+;;; MML クラス
 ;;;
+
 (define-class <sxmml-mml-context> ()
   ([track :init-value #f :init-keyword :track]
    [part :init-value #f :init-keyword :part]
@@ -117,7 +121,8 @@
 (define-class <sxmml-mml> ()
   ([value :init-keyword :value]))
 
-;; 役割・スコープ別の抽象基底クラス
+;;; 役割・スコープ別の抽象基底クラス
+
 (define-class <sxmml-mml-timed> (<sxmml-mml>)
   ([ticks :init-value #f :init-keyword :ticks]))
 (define-class <sxmml-mml-control> (<sxmml-mml>) ())
@@ -125,19 +130,22 @@
 (define-class <sxmml-mml-track-setting> (<sxmml-mml-setting>) ())
 (define-class <sxmml-mml-shared-setting> (<sxmml-mml-setting>) ())
 
-;; timed events (note, rest, portamento)
+;;; 時間消費イベント（音符・休符・ポルタメント）
+
 (define-class <sxmml-mml-note> (<sxmml-mml-timed>) ())
 (define-class <sxmml-mml-rest> (<sxmml-mml-timed>) ())
 (define-class <sxmml-mml-portamento> (<sxmml-mml-timed>) ())
 
-;; control commands
+;;; 制御命令
+
 (define-class <sxmml-mml-tie> (<sxmml-mml-control>) ())
 (define-class <sxmml-mml-loop> (<sxmml-mml-control>) ())
 (define-class <sxmml-mml-repeat-start> (<sxmml-mml-control>) ())
 (define-class <sxmml-mml-repeat-break> (<sxmml-mml-control>) ())
 (define-class <sxmml-mml-repeat-end> (<sxmml-mml-control>) ())
 
-;; track-local setting commands
+;;; トラック固有の設定命令
+
 (define-class <sxmml-mml-volume> (<sxmml-mml-track-setting>) ())
 (define-class <sxmml-mml-volume-change> (<sxmml-mml-track-setting>) ())
 (define-class <sxmml-mml-gate-time> (<sxmml-mml-track-setting>) ())
@@ -153,13 +161,15 @@
 (define-class <sxmml-mml-envelope> (<sxmml-mml-track-setting>) ())
 (define-class <sxmml-mml-output-switch> (<sxmml-mml-track-setting>) ())
 
-;; shared setting commands (chip / global)
+;;; 音源共有の設定命令
+
 (define-class <sxmml-mml-tempo> (<sxmml-mml-shared-setting>) ())
 (define-class <sxmml-mml-tempo-absolute> (<sxmml-mml-shared-setting>) ())
 (define-class <sxmml-mml-noise-frequency> (<sxmml-mml-shared-setting>) ())
 (define-class <sxmml-mml-hardware-lfo> (<sxmml-mml-shared-setting>) ())
 
-;; rhythm
+;;; リズム
+
 (define-class <sxmml-rhythm> (<sxmml-mml>)
   ([value :init-keyword :value :init-value #f]
    [bass :init-keyword :bass :init-value #f]
@@ -174,19 +184,22 @@
 (define-class <sxmml-rhythm-volume-change> (<sxmml-rhythm> <sxmml-mml-track-setting>) ())
 (define-class <sxmml-rhythm-pan> (<sxmml-rhythm> <sxmml-mml-track-setting>) ())
 
-;; LFO
+;;; LFO
+
 (define-class <sxmml-lfo> ()
   ([id :init-keyword :id]
    [type :init-keyword :type]
    [value :init-keyword :value]))
 
-;; envelope
+;;; エンベロープ
+
 (define-class <sxmml-envelope> ()
   ([id :init-keyword :id]
    [type :init-keyword :type]
    [value :init-keyword :value]))
 
-;; voice
+;;; 音色
+
 (define-class <sxmml-voice> ()
   ([id :init-keyword :id]
    [value :init-keyword :value]))

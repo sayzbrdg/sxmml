@@ -26,7 +26,8 @@
 ;;; NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 ;;; SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-;; 汎用圧縮入口の C 接続。型や構築子はロード時に取得しない。
+;;; 汎用圧縮入口の C 接続。型や構築子はロード時に取得しない。
+
 (in-module sxmml.native)
 (inline-stub
  (.include "sxmml_native.h")
