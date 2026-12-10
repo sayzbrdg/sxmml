@@ -259,6 +259,7 @@
 
 ;; PMD の H コマンド（PMS/AMS）と #D コマンド（Delay）を表す IR。
 ;; 最適化前に channel = 'hardware の LFO コマンドから解決し、Pass 1・Pass 2 で個別に整理できるようにする。
+
 (define-class <sxmml-pmd-hardware-lfo> (<sxmml-mml-track-setting>) ())
 (define-class <sxmml-pmd-hardware-lfo-delay> (<sxmml-mml-track-setting>)
   ([id :init-keyword :id :init-value #f]))

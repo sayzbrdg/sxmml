@@ -42,8 +42,9 @@
 (select-module sxmml.backend.pmd-source)
 
 ;;;
-;;; class
+;;; クラス
 ;;;
+
 (define-class <sxmml-pmd-track-environment> ()
   ([octave :init-keyword :octave :init-value 255]
    [mode :init-keyword :mode :init-value 0]
@@ -56,8 +57,9 @@
    [envelope-output :init-keyword :envelope-output :init-value #f]))
 
 ;;;
-;;; translate procedure
+;;; 変換手続き
 ;;;
+
 (define (sxmml-pmd3-source-output env)
   (%pmd-source-output env #t))
 
@@ -362,7 +364,7 @@
   (display "\r\n"))
 
 ;;;
-;;; operators
+;;; 命令出力
 ;;;
 
 ;; 出力する値だけを、項目ごとの両端を含む範囲で検査する
@@ -380,7 +382,8 @@
               kind (car named) (cdr named))))
   note)
 
-;; PMD operator
+;;; PMD 命令
+
 (define (%pmd-rest-output state obj)
   (let recur ([ticks (slot-ref obj 'ticks)])
     (cond [(> ticks 255)
@@ -599,7 +602,8 @@
 (define (%pmd-output-switch-output obj)
   (format #t "P~d" (%pmd-value-check "output switch" (slot-ref obj 'value) 1 3)))
 
-;; Rhythm operator
+;;; リズム命令
+
 (define (%pmd-rhythm-emit-output state obj)
   (let* ([on? (and (is-a? obj <sxmml-rhythm-emit>) (slot-ref obj 'value))]
          [b (if (slot-ref obj 'bass) (if on? "\\b" "\\bp") "")]
@@ -648,7 +652,8 @@
         [i (if-let1 a (n->c (slot-ref obj 'rimshot)) (format "\\~ai" a) "")])
     (format #t "~a~a~a~a~a~a" b s t c h i)))
 
-;; Misc
+;;; 補助手続き
+
 ;; 音高は 12 * オクターブ + 音名 (0～11) なので、負の音高も floor/ でオクターブと音名に分ける
 (define-inline (%note-number->pmd-note note)
   (receive (octave notenum) (floor/ note 12)

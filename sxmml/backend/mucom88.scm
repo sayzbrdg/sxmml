@@ -301,9 +301,10 @@
                                '()))))
                    tracks prepared)]))
 
-;;
-;; FM音色（初出順に 1〜32 を採番。@0は使用不可）
-;;
+;;;
+;;; FM音色（初出順に 1〜32 を採番。@0は使用不可）
+;;;
+
 (define-class <sxmml-mucom88-fm-voices> ()
   ([definitions :init-keyword :definitions]
    [numbers :init-form (make-hash-table eq-comparator)]
@@ -332,9 +333,10 @@
       (proc (+ i 1) (vector-ref ordered i)))
     count))
 
-;;
-;; 値検証（PCM・LFO・エンベロープ・メタデータ）
-;;
+;;;
+;;; 値検証（PCM・LFO・エンベロープ・メタデータ）
+;;;
+
 (define (sxmml-mucom88-pcm-voice-number env name)
   (if-let1 voice (and-let* ([table (sxmml-voice-table-find env 'pcm)])
                    (hash-table-get table name #f))
@@ -446,10 +448,13 @@
        (date "date") (memo "comment") (pcmfile "pcm") (driver "driver")))
     (reverse! entries)))
 
-;;
-;; ソフトウェア LFO 到達状態解析（1系統: A へ正規化済み、初期状態は有効 = 2）
+;;;
+;;; ソフトウェア LFO 到達状態解析
+;;;
+
+;; 1系統（A へ正規化済み）、初期状態は有効 = 2。
 ;; 効果: 0=変化なし, 1=無効, 2=有効。到達状態: 3=有効/無効が混在, #f=到達しない。
-;;
+
 (define (%lfo-after effect state)
   (and state (if (zero? effect) state effect)))
 
@@ -525,9 +530,10 @@
                  [entry (%lfo-after (car first) initial)])
             (append! head (cons (car tail) ((cdr cycle) (%lfo-join entry (%lfo-after (car cycle) entry))))))))))
 
-;;
-;; FMキャリアTL・移調・リズム7値音量の状態解決と必要時の有限反復展開
-;;
+;;;
+;;; FMキャリアTL・移調・リズム7値音量の状態解決と必要時の有限反復展開
+;;;
+
 (define (%carrier-slots al)
   (case al
     [(0 1 2 3) '(4)]

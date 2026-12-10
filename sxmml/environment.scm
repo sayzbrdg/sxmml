@@ -45,9 +45,10 @@
           ))
 (select-module sxmml.environment)
 
-;;
-;;  environment information
-;;
+;;;
+;;; 環境情報
+;;;
+
 (define sxmml-environment (make-parameter (make <sxmml-environment>)))
 (define sxmml-source-file (make-parameter #f))
 ;; 真の場合、ソース中の sxmml-mode を無視する (sxlc の -m 指定を優先するため)
@@ -154,9 +155,10 @@
                         (slot-ref (sxmml-mode-get) 'name))
     (sxmml-mode-select! name)))
 
-;;
-;;  metadata information
-;;
+;;;
+;;; メタデータ
+;;;
+
 (define (sxmml-metadata-get key)
   (hash-table-get (slot-ref (sxmml-environment) 'metadata) key #f))
 (define (sxmml-metadata-set! key value)
@@ -183,9 +185,9 @@
            (quasirename rename `(sxmml-metadata-set! ',(keysym key) ,value)))]
         [_ (sxmml-form-error form "invalid define-metadata form: expected (define-metadata key value)")]))))
 
-;;
-;;  LFO
-;;
+;;;
+;;; LFO
+;;;
 
 (define (sxmml-lfo-get id)
   (hash-table-get (slot-ref (sxmml-environment) 'lfo) id))
@@ -201,9 +203,9 @@
       (%define-lfo/envelope-expand form rename id=? "define-lfo" 'sxmml-lfo-set!))))
 
 
-;;
-;;  envelope
-;;
+;;;
+;;; エンベロープ
+;;;
 
 (define (sxmml-envelope-get id)
   (hash-table-get (slot-ref (sxmml-environment) 'envelope) id))
@@ -250,9 +252,9 @@
     [(_ id (? (^[x] (not (list? x))) type) value) (expand id type value)]
     [_ (invalid-form)]))
 
-;;
-;;  track
-;;
+;;;
+;;; トラック
+;;;
 
 (define (sxmml-track-get track)
   (hash-table-get (slot-ref (sxmml-environment) 'track) track #f))

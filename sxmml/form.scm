@@ -26,7 +26,8 @@
 ;;; NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 ;;; SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-;; 定義・設定のマクロと加工マクロの誤りと警告を、ソースの位置付きで知らせる
+;;; 定義・設定のマクロと加工マクロの誤りと警告を、ソースの位置付きで知らせる。
+
 (define-module sxmml.form
   (use util.match)
   (use srfi.13)
@@ -66,7 +67,7 @@
                        macro-name sym))
     (string->symbol text)))
 
-;; #80単独でも、Gaucheの標準報告にフォーム位置を表示する。
+;; sxlc を通さず直接モジュールを呼んだ場合でも、Gauche の標準報告にフォーム位置を表示する。
 (define-method report-additional-condition ((context <sxmml-source-context>) out)
   (format out "    at ~a\n" (sxmml-source-context-location context)))
 

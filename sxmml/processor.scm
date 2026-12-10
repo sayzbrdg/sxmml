@@ -39,7 +39,7 @@
 (select-module sxmml.processor)
 
 ;;;
-;;;  syntax
+;;; 構文
 ;;;
 
 ;; トラック名の指定として受け付けるか。空のリストは受け付けない
@@ -84,14 +84,14 @@
                      ,@(build-registration tracks 'sxmml-command-repeat-end! #f (rename 'count))))
                ,@body3))))
       (match form
-        ;; 1st format
+        ;; 第1書式
         [(_ (? %track-spec? track) times (body ...))
          (expand (%track->track-list track) times body () () ())]
-        ;; 2nd format
+        ;; 第2書式
         [(_ (? %track-spec? track) times (body1 ...) (body2 ...))
          (let1 tracks (%track->track-list track)
            (expand tracks times body1 tracks body2 ()))]
-        ;; 3rd format
+        ;; 第3書式
         [(_ (track ..1) times (body1 ...) (body2 ...) ((break ...) body3 ...))
          (expand track times body1 break body2 body3)]
         [(_ (track ..1) times (body1 ...) (body2 ...) (break body3 ...))
@@ -118,8 +118,10 @@
   (and (exact-integer? x) (positive? x)))
 
 
-;;;  delay
 ;;;
+;;; エコー・ディレイ
+;;;
+
 (define (sxmml-ir-self-echo! ir fir vol rep)
   (define (build-vol val)
     (make <sxmml-mml-volume-change> :value val))
@@ -144,8 +146,8 @@
   (%processor-value-check "mml-echo" "restdown" rep exact-integer? "an integer")
   (let loop ([rest ir]
              [prev (first-note-number-find)]
-             [vol? #f]                  ; restore volume?
-             [rstack ()]                ; repeat stack
+             [vol? #f]                  ; 音量を戻す必要があるか
+             [rstack ()]                ; 反復スタック
              [res ()])
     (cond [(and vol? (null? rest))
            (reverse! (cons (build-vol (* -1 vol)) res))]

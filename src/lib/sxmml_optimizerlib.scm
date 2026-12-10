@@ -26,7 +26,8 @@
 ;;; NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 ;;; SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-;; IR の型と固定比較は optimizer の責務。圧縮コアには C 関数だけを渡す。
+;;; IR の型と固定比較は optimizer の責務。圧縮コアには C 関数だけを渡す。
+
 (in-module sxmml.native)
 (inline-stub
  (.include "sxmml_native.h" <string.h>)
