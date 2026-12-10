@@ -13,7 +13,7 @@
 
 以下の手順には、リポジトリの Git チェックアウトが必要である。取得方法は link:../README.md#最初の変換[README] を参照する。
 
-`./configure` は `Makefile`、`sxmml.gpd`、`VERSION` を生成する。`make` は shebang 付きの `sxlc` と、必須の C 拡張 `++sxmml_native++` 共有ライブラリを生成する。CLI の生成元は `src/`、C・ヘッダ・CiSE の生成元は `src/lib/` に置き、生成した C・オブジェクト・共有ライブラリはビルドディレクトリに置く。`make check` は `test/` 配下のテストを実行し、`tools/` があれば `tools/test-measure-optimize.scm` も実行して、`test.log` に結果を残す。設定と生成の規則は link:../configure[`configure`]、link:../Makefile.in[`Makefile.in`]、link:../package.scm[`package.scm`] を参照する。
+`./configure` は `Makefile`、`sxmml.gpd`、`VERSION` を生成する。`make` は shebang 付きの `sxlc` と、必須の C 拡張 `++sxmml_native++` 共有ライブラリを生成する。CLI の生成元は `src/`、C・ヘッダ・CiSE の生成元は `src/lib/` に置き、生成した C・オブジェクト・共有ライブラリはビルドディレクトリに置く。`make check` はテスト実行ランナー `test/run-tests.scm` を通じて `++test/test-*.scm++` を自動検出し、`tools/` があれば `tools/test-measure-optimize.scm` も実行して、`test.log` に結果を残す。Emacs モードの ERT テストは `make check-emacs` で実行する。設定と生成の規則は link:../configure[`configure`]、link:../Makefile.in[`Makefile.in`]、link:../package.scm[`package.scm`] を参照する。
 
 [[隔離したコピーでの確認]]
 == 隔離したコピーでの確認
@@ -37,9 +37,11 @@ export GAUCHE_LOAD_PATH="$install_dir/share/sxmml${GAUCHE_LOAD_PATH:+:$GAUCHE_LO
 export GAUCHE_DYNLOAD_PATH="$install_dir/lib/sxmml${GAUCHE_DYNLOAD_PATH:+:$GAUCHE_DYNLOAD_PATH}"
 ----
 
-`make check` の成功時は、`test.log` に各検査が `ok` と表示され、各ファイルの末尾が `passed.` となる。`test/` 配下の `test-<モジュール名>.scm` は、そのモジュールを主な対象とする検査をまとめる。PMD 系は `test-pmd.scm`（pmd-source）・`test-pmd-binary.scm`（pmd-binary）、FMP7 系は `test-fmp7.scm`・`test-fmp7-source.scm`、MUCOM88 系は `test-mucom88.scm`・`test-mucom88-source.scm`、NSD.Lib 系は `test-nsdlib.scm`・`test-nsdlib-source.scm` に分かれる。binding 検査だけのモジュール（`sxmml`）にも専用ファイル `test-sxmml.scm` を置く。
+`make check` は `test/run-tests.scm` により `++test/test-*.scm++` を自動検出して実行する。実行順は `test-helpers.scm` を先頭とし、残りの `++test/test-*.scm++` をファイル名の辞書順で実行した後、`tools/` が存在する環境では末尾で `tools/test-measure-optimize.scm` を実行する。テスト用の補助モジュール（`helpers.scm`・`ir-meaning.scm` 等）およびランナー本体（`run-tests.scm`）には `test-` 接頭辞を付けず、自動検出の対象から除外する規約とする。また、すべてのテストファイルは失敗時に非 0 で終了するよう `(test-end :exit-on-failure #t)` で終えることを必須の規約とする。既定では全スイートを実行して末尾に標準エラーへ合否件数と失敗一覧を要約表示する（全成功時の終了値は 0、`test.log` に各検査の `ok` と各スイート末尾の `passed.` が残る）。
 
-`test/test-sxlc.scm` は CLI の引数・モード・出力先・診断・終了値・後処理などを検査する。`test/test-integration.scm` は、sxmml 全体として読み込み・生成・出力等の失敗時に既存ファイルを保持する結合試験をまとめる。`test/test-helpers.scm` は、CLI を使うテストが指定した `sxlc` を使い、その失敗を検出することを確認する。`tools/` がある場合は計測ツールの検査（`tools/test-measure-optimize.scm`）も実行する。
+`test/` 配下の `test-<モジュール名>.scm` は、そのモジュールを主な対象とする検査をまとめる。PMD 系は `test-pmd.scm`（pmd-source）・`test-pmd-binary.scm`（pmd-binary）、FMP7 系は `test-fmp7.scm`・`test-fmp7-source.scm`、MUCOM88 系は `test-mucom88.scm`・`test-mucom88-source.scm`、NSD.Lib 系は `test-nsdlib.scm`・`test-nsdlib-source.scm` に分かれる。binding 検査だけのモジュール（`sxmml`）にも専用ファイル `test-sxmml.scm` を置く。
+
+`test/test-sxlc.scm` は CLI の引数・モード・出力先・診断・終了値・後処理などを検査する。`test/test-integration.scm` は、sxmml 全体として読み込み・生成・出力等の失敗時に既存ファイルを保持する結合試験をまとめる。`test/test-helpers.scm` は、CLI を使うテストが指定した `sxlc` を使い、その失敗を検出することを確認する。`test/test-run-tests.scm` はテスト実行ランナー自体の検出・絞り込み・要約を検査する。`tools/` がある場合は計測ツールの検査（`tools/test-measure-optimize.scm`）も実行する。
 
 配置先と試験範囲は別である。モジュール別のファイルにも、ソース読み込み・最適化・バックエンドを通して結果を観測する試験や、CLI 経由の試験が含まれる。各ファイルの保証範囲と制約は xref:verification.adoc[検証方針] を参照する。
 
@@ -57,11 +59,29 @@ cat melody-and-rest.mml
 [[テストの単独実行]]
 == テストの単独実行
 
-`test/` 配下のテストを単独で実行する際は、環境変数 `++SXMML_SXLC++` にテストで使用する `sxlc` を設定する。以下は、`./configure` と `make` でビルドした後に、リポジトリのルートで実行する例である。
+特定のテストだけを実行する場合は、`make check` の `TESTS` 変数に `test-` と `.scm` を省いた名前、またはテストファイルのパスを渡す。以下は、`./configure` と `make` でビルドした後に実行する例である。
+
+[source,console]
+----
+make check TESTS="sxlc util"
+make check TESTS="test/test-sxlc.scm"
+gosh test/run-tests.scm --list
+----
+
+`make check` を使わず `gosh` で個別のテストファイルやランナー（`--fail-fast` 等）を直接実行する場合は、ビルド済みの共有ライブラリと `sxlc` を使うよう次のように環境変数を明示する。
 
 [source,sh]
 ----
 GAUCHE_DYNLOAD_PATH="$PWD/build${GAUCHE_DYNLOAD_PATH:+:$GAUCHE_DYNLOAD_PATH}" SXMML_SXLC=./build/sxlc gosh -I. test/test-sxlc.scm
+GAUCHE_DYNLOAD_PATH="$PWD/build${GAUCHE_DYNLOAD_PATH:+:$GAUCHE_DYNLOAD_PATH}" SXMML_SXLC=./build/sxlc gosh -I. test/run-tests.scm --fail-fast pmd fmp7
+----
+
+Emacs 用 `sxmml-mode` の ERT テスト（`test/test-sxmml-mode.el`）は、通常の `make check` には含めず、`make check-emacs` で実行する。使用する Emacs の実行ファイルは `EMACS` 変数で変更できる。
+
+[source,console]
+----
+make check-emacs
+make check-emacs EMACS=/path/to/emacs
 ----
 
 [[文書生成の現状]]

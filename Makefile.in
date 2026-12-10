@@ -25,6 +25,9 @@ LDFLAGS        = @LDFLAGS@
 LIBS           = @LIBS@
 SOEXT          = @SOEXT@
 LOCAL_PATHS    = "@LOCAL_PATHS@"
+EMACS          = emacs
+TESTS          =
+TEST_RUNNER    = $(srcdir)/test/run-tests.scm
 TEST_ENV       = GAUCHE_DYNLOAD_PATH="$$(pwd)/$(artifactdir)$${GAUCHE_DYNLOAD_PATH:+:$$GAUCHE_DYNLOAD_PATH}" SXMML_SXLC=./$(TARGET)
 
 # Module-specific stuff
@@ -92,38 +95,13 @@ $(artifact_prefix)sxmml_optimizerlib.$(OBJEXT): $(artifact_prefix)sxmml_optimize
 	$(COMPILE_C) "$(artifact_prefix)sxmml_optimizerlib.c"
 
 # SXMML_SXLC でビルドした sxlc を検査対象に指定する。
-# tools は配布物に含めないので、その検査は tools があるときだけ行う。
+# テスト本体は test/run-tests.scm が自動検出する（tools は配布物に含めないため存在時のみ）。
 check : all
 	@rm -f test.log
-	$(TEST_ENV) $(GOSH) -I. -I"$(srcdir)" "$(srcdir)/test/test-helpers.scm" > test.log
-	$(TEST_ENV) $(GOSH) -I. -I"$(srcdir)" "$(srcdir)/test/test-classes.scm" >> test.log
-	$(TEST_ENV) $(GOSH) -I. -I"$(srcdir)" "$(srcdir)/test/test-command.scm" >> test.log
-	$(TEST_ENV) $(GOSH) -I. -I"$(srcdir)" "$(srcdir)/test/test-output.scm" >> test.log
-	$(TEST_ENV) $(GOSH) -I. -I"$(srcdir)" "$(srcdir)/test/test-compiler.scm" >> test.log
-	$(TEST_ENV) $(GOSH) -I. -I"$(srcdir)" "$(srcdir)/test/test-environment.scm" >> test.log
-	$(TEST_ENV) $(GOSH) -I. -I"$(srcdir)" "$(srcdir)/test/test-form.scm" >> test.log
-	$(TEST_ENV) $(GOSH) -I. -I"$(srcdir)" "$(srcdir)/test/test-mml.scm" >> test.log
-	$(TEST_ENV) $(GOSH) -I. -I"$(srcdir)" "$(srcdir)/test/test-ir-meaning.scm" >> test.log
-	$(TEST_ENV) $(GOSH) -I. -I"$(srcdir)" "$(srcdir)/test/test-optimizer.scm" >> test.log
-	$(TEST_ENV) $(GOSH) -I. -I"$(srcdir)" "$(srcdir)/test/test-pmd.scm" >> test.log
-	$(TEST_ENV) $(GOSH) -I. -I"$(srcdir)" "$(srcdir)/test/test-mucom88.scm" >> test.log
-	$(TEST_ENV) $(GOSH) -I. -I"$(srcdir)" "$(srcdir)/test/test-mucom88-source.scm" >> test.log
-	$(TEST_ENV) $(GOSH) -I. -I"$(srcdir)" "$(srcdir)/test/test-nsdlib.scm" >> test.log
-	$(TEST_ENV) $(GOSH) -I. -I"$(srcdir)" "$(srcdir)/test/test-nsdlib-source.scm" >> test.log
-	$(TEST_ENV) $(GOSH) -I. -I"$(srcdir)" "$(srcdir)/test/test-fmp7.scm" >> test.log
-	$(TEST_ENV) $(GOSH) -I. -I"$(srcdir)" "$(srcdir)/test/test-fmp7-source.scm" >> test.log
-	$(TEST_ENV) $(GOSH) -I. -I"$(srcdir)" "$(srcdir)/test/test-processor.scm" >> test.log
-	$(TEST_ENV) $(GOSH) -I. -I"$(srcdir)" "$(srcdir)/test/test-util.scm" >> test.log
-	$(TEST_ENV) $(GOSH) -I. -I"$(srcdir)" "$(srcdir)/test/test-voice.scm" >> test.log
-	$(TEST_ENV) $(GOSH) -I. -I"$(srcdir)" "$(srcdir)/test/test-sxlc.scm" >> test.log
-	$(TEST_ENV) $(GOSH) -I. -I"$(srcdir)" "$(srcdir)/test/test-integration.scm" >> test.log
-	$(TEST_ENV) $(GOSH) -I. -I"$(srcdir)" "$(srcdir)/test/test-sxmml.scm" >> test.log
-	$(TEST_ENV) $(GOSH) -I. -I"$(srcdir)" "$(srcdir)/test/test-native.scm" >> test.log
-	$(TEST_ENV) $(GOSH) -I. -I"$(srcdir)" "$(srcdir)/test/test-repeat-tree.scm" >> test.log
-	$(TEST_ENV) $(GOSH) -I. -I"$(srcdir)" "$(srcdir)/test/test-pmd-binary.scm" >> test.log
-	if test -f "$(srcdir)/tools/test-measure-optimize.scm"; then \
-	  $(TEST_ENV) $(GOSH) -I. -I"$(srcdir)" "$(srcdir)/tools/test-measure-optimize.scm" >> test.log; \
-	fi
+	$(TEST_ENV) $(GOSH) -I. -I"$(srcdir)" "$(TEST_RUNNER)" --srcdir "$(srcdir)" --gosh $(GOSH) --log test.log $(TESTS)
+
+check-emacs :
+	$(EMACS) -Q --batch -L "$(srcdir)/emacs" -l "$(srcdir)/test/test-sxmml-mode.el" -f ert-run-tests-batch-and-exit
 
 # man ページは生成と配置を別の行にする。GNU make は MAKE 変数を含む行を
 # make -n でも実行するため、配置を同じ行に書くと dry-run にならない

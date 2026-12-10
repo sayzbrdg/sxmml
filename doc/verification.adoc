@@ -12,6 +12,7 @@
 |CLI（`sxlc`） |`make check`、`test.log`（`test/test-sxlc.scm`） |実際の CLI を使い、引数・モード・出力先・`-D`・`-O`・診断・終了値・後処理・入力保護・文字コードを確認する
 |製品全体の結合 |`make check`、`test.log`（`test/test-integration.scm`） |PMD（source・binary）、FMP7、MUCOM88 で失敗する入力に対し、0 以外の終了値・診断・既存ファイルやディレクトリ内容の保持を確認する
 |計測ツール |`make check`、`test.log`（`tools/test-measure-optimize.scm`、`tools/` があるときだけ） |`tools/measure-optimize.scm` の既定設定、列、オブジェクト数合計、E・W 指定、失敗表示、一時領域の後始末、使用法エラーの終了値 2
+|Emacs モード |`make check-emacs`（`test/test-sxmml-mode.el`、Emacs が必要） |`emacs/sxmml-mode.el` のバックエンド・最適化・タイプ選択、再生コマンド生成、font-lock、インデント、ElDoc、安全ローカル変数
 |意味保持（Q-01） |`make check`（`test/test-ir-meaning.scm`・`test/test-optimizer.scm`） |独立した参照解釈器で最適化前後の時間配置・音高・音量効果を比較する
 |配布・配置 |`tools/distcheck.sh` |アーカイブ作成・展開・ビルド・`make check`・`DESTDIR` ステージング・配置物での変換・man 表示・削除を一貫確認する
 |文書例 |README・入門・両マニュアルの例を実行 |各例の期待結果・終了値・出力内容を確認する
@@ -22,12 +23,13 @@
 [[モジュール別の保証範囲]]
 == モジュール別の保証範囲
 
-`make check` が実行するテストファイル（`test/` 配下 26 ファイルおよび `tools/test-measure-optimize.scm` の計 27 スイート）の主対象、binding 検査（`test-module`）の有無、保証範囲は次のとおりである。
+`make check` は `test/run-tests.scm` を通じて `++test/test-*.scm++` を自動検出して実行する（`test-helpers.scm` 先頭・残りは辞書順、`tools/` がある場合は末尾で `tools/test-measure-optimize.scm` を実行。テスト用補助モジュールとランナー本体は `test-` 接頭辞を付けず対象から除外する。各テストファイルは失敗時に非 0 で終了するよう `(test-end :exit-on-failure #t)` で終えることを必須とする）。実行対象（`test/` 配下 27 ファイルおよび `tools/test-measure-optimize.scm` の計 28 スイート）の主対象、binding 検査（`test-module`）の有無、保証範囲は次のとおりである。
 
 [cols="2,1,4",options="header"]
 |===
 |ファイル |binding 検査 |主対象と保証範囲・制約
 |`test/test-helpers.scm` |なし |`test-sxlc.scm` と `test-pmd-binary.scm` が指定した CLI を使い、その失敗を検出すること
+|`test/test-run-tests.scm` |なし |テスト実行ランナー `test/run-tests.scm` の自動検出・実行順・`tools/` スキップ・絞り込み・失敗継続／`--fail-fast`・`--log`・ソース外実行
 |`test/test-classes.scm` |`sxmml.classes` |エラーコンディション階層、独立した位置・トラック文脈、廃止済み公開名が残らないこと
 |`test/test-form.scm` |`sxmml.form` |既知エラーと位置文脈の分離・合成、入れ子、未知例外の通過、警告表示、標準報告メソッド
 |`test/test-environment.scm` |`sxmml.environment` |解像度・モード選択・利用者設定・既定出力先・メタデータ・LFO・エンベロープ（新旧書式）・トラック登録／再定義／名前変更／複数形式と診断
