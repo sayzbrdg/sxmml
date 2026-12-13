@@ -16,11 +16,8 @@ FMP7 では LFO 定義コマンド（`M<ch>V...`）を実行するとそのチ�
 パート割り当て（`%part-name`・`%part-index\->name`）::
 明示 `:part` の `A`～`Z` を `A0`～`Z0` へ正規化し（`A0`～`Z9` はそのまま）、未指定トラックへ 0 始まり連番から 2 文字パート名を割り当てます。
 
-反復構造と最適化（`%fmp7-optimize-target?`・`%with-track-context`・`%ir-optimize-prepared`・`%repeat-sequence`・`%canonical-lfo`・`%flatten-repeat-tree`）::
-反復構造・回数（1～255）・`L` 位置を検査し、`<sxmml-mml-lfo-command>` の省略チャンネル `#f` を `'A` へ非破壊で正規化します。最適化の全経路へ `%fmp7-optimize-target?` を渡して LFO 関連命令を Pass 1・Pass 2 から除外します。
+反復構造と最適化（`%fmp7-optimize-target?`・`%ir-optimize-prepared`・`%canonical-lfo`）::
+反復構造・回数（1～255）・`L` 位置の検査と反復木操作、最適化レベル分岐、トラック文脈付加・整数範囲検査・未対応音源警告は xref:backend-util.adoc[`sxmml.backend-util`] を使用し、`<sxmml-mml-lfo-command>` の省略チャンネル `#f` を `'A` へ非破壊で正規化します。最適化の全経路へ `%fmp7-optimize-target?` を渡して LFO 関連命令を Pass 1・Pass 2 から除外します。
 
 LFO 到達状態解析（`%after`・`%join`・`%lfo-region`・`%lfo-resolve`）::
-`L` 前後および有限反復の初回・2 周目以降の入口状態を合流し、各 `<sxmml-mml-lfo>` が同一時刻内の別設定（同一チャンネルの `<sxmml-mml-lfo>` を除く）を跨いで最初に見つかった同一チャンネルの `<sxmml-mml-lfo-switch>` のみを吸収して `<sxmml-fmp7-lfo-set>` へ変換します。到達状態が曖昧（`3`）で吸収スイッチもない場合は `<sxmml-value-error>` です。
-
-定義検査補助（`%bounded`）::
-許容範囲内の正確な整数かを検査し、違反時は `<sxmml-value-error>` を送出します。
+`L` 前後および有限反復の初回・2 周目以降の入口状態を合流し、各 `<sxmml-mml-lfo>` が同一時刻内の別設定（同一チャンネルの `<sxmml-mml-lfo>` を除く）を跨いで最初に見つかった同一チャンネルの `<sxmml-mml-lfo-switch>` のみを吸収して `<sxmml-fmp7-lfo-set>` へ変換します（吸収処理は xref:backend-util.adoc[`sxmml.backend-util`] を使用）。到達状態が曖昧（`3`）で吸収スイッチもない場合は `<sxmml-value-error>` です。

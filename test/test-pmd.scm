@@ -1419,4 +1419,9 @@
                  (track-line text 'G))))
     (remove-directory* dir)))
 
+(test* "sxmml-pmd-note-number->octave-name は正負の音高を PMD 音名表記へ変換する"
+       '((4 "c") (4 "c+") (4 "e-") (4 "a-") (4 "b-") (-1 "b"))
+       (map (^[n] (receive (oct name) (sxmml-pmd-note-number->octave-name n) (list oct name)))
+            '(48 49 51 56 58 -1)))
+
 (test-end :exit-on-failure #t)

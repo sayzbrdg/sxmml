@@ -18,5 +18,5 @@ Open MUCOM88（v1.7 準拠）向けの MML ソース（`.muc`）を生成する�
 トラック・音色出力（`%track-output`・`%fm-voice-output`・`%make-line-writer`・`%default-length-mode`）::
 状態解決済みノード列を `++C<clock>[ %<mode>] ++` に続けて出力します。`<sxmml-mucom88-lfo-set>` は `M<4値>`（`enabled = #f` は続けて `MF0`）、ハードウェア LFO は `++y$22,$<08|speed> ++` / `++y$22,$00 ++`（末尾空白付き）および `H<speed>,<pms>,<ams>` として出力します。反復の `[`/`/`/`]` と `L` の境界ではオクターブ状態とリズム発音マスクをリセットし、255 tick 超は音符 `&`・休符連続 `r`・リズム `c%255`＋休符で分割、リズムダンプ `!` は `++y$10,$<80+mask> ++`（末尾空白付き）で出力します。
 
-変換・検査補助（`%note-number\->octave+name`・`%rhythm-mask`・`%rhythm-pan-tokens`・`%integer`・`%csv`・`%lookup`・`%with-track-context`）::
-音高→オクターブ＋音名変換（12～107）、6bit リズムマスク算出、リズムパン `p<(+ (ash pan 4) inst)>` 生成、整数値域・未定義参照・トラック文脈付加を担います。
+変換・検査補助（`%note-number\->octave+name`・`%rhythm-mask`・`%rhythm-pan-tokens`）::
+音高→オクターブ＋音名変換（12～107）、6bit リズムマスク算出、リズムパン `p<(+ (ash pan 4) inst)>` 生成を担います。整数値域検査・CSV 連結・未定義参照エラー・トラック文脈付加・原子的ファイル書き出しは xref:backend-util.adoc[`sxmml.backend-util`] を使用します。

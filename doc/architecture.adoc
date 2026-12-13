@@ -36,7 +36,7 @@ flowchart LR
 |===
 |箇所 |責務 |主な入出力・依存
 |link:../src/sxlc.in[`sxlc`] |引数解析、モード設定、ソースの `load`、最適化水準の設定、バックエンド呼び出し、情報表示、任意の後処理 |`sxmml` と `sxmml.backend.*` を使用。ソースファイル・生成先・外部プロセスを扱う
-|link:../sxmml.scm[`sxmml.scm`] |基本 10 モジュールを `extend` して `sxmml` を構成 |`sxmml.form`・`sxmml.native`・`sxmml.repeat-tree` および `sxmml.backend.*` は継承対象に含めない
+|link:../sxmml.scm[`sxmml.scm`] |基本 10 モジュールを `extend` して `sxmml` を構成 |`sxmml.backend-util`・`sxmml.form`・`sxmml.native`・`sxmml.repeat-tree` および `sxmml.backend.*` は継承対象に含めない
 |link:../sxmml/classes.scm[`sxmml/classes.scm`] |環境、出力準備、トラック文脈、MML・リズムオブジェクト、音色等のクラスとエラー・文脈コンディション型 |他モジュールが共有するデータ構造とエラー型を定義
 |link:../sxmml/environment.scm[`sxmml/environment.scm`] |環境・ソース名のパラメータ、モード登録表と選択、利用者設定・既定出力先・メタデータ・LFO・エンベロープ・トラックの登録と参照 |環境内の表とトラック文脈を更新
 |link:../sxmml/command.scm[`sxmml/command.scm`] |明示的な文脈の更新、音高・音長の計算、IR 生成と tick 集計 |解釈済みの値を受け、IR・`#f`・数値を返す。PEG・登録環境には依存しない
@@ -50,6 +50,7 @@ flowchart LR
 |link:../sxmml/native.scm[`sxmml/native.scm`]、link:../src/lib/[`src/lib/`] |Gauche と必須 C 拡張の接続。C コアは LCP・区間 DP・全体連結・圧縮木復元を担当 |汎用コアは IR を知らず C の比較関数を使う。IR 固定比較は CiSE が持つ
 |link:../sxmml/util.scm[`sxmml/util.scm`] |BPM から PMD 向け Timer B 値への計算 |PMD バックエンドが使用
 |link:../sxmml/form.scm[`sxmml/form.scm`] |フォーム位置の取得、定義名正規化、エラーへの文脈付加、位置付き警告出力 |定義・設定・加工マクロとコンパイラが使用
+|link:../sxmml/backend-util.scm[`sxmml/backend-util.scm`] |トラック文脈付加、値域検査、定義表参照、原子的ファイル書き出し、反復木・LFO 補助、最適化レベル分岐 |各バックエンド（`sxmml.backend.*`）が使用。`sxmml.classes`・`sxmml.form`・`sxmml.optimizer` に依存
 |link:../sxmml/backend/pmd.scm[`sxmml/backend/pmd.scm`] |PMD 共通規則、既定トラック初期設定、最適化水準の選択、音色番号割当 |明示された出力環境や IR を使用
 |link:../sxmml/backend/pmd-source.scm[`sxmml/backend/pmd-source.scm`] |`pmd-source`（別名 `pmd`・`pmd4-source`）・`pmd3-source`（別名 `pmd3`）モードの登録と PMD MML 出力 |出力環境から CP932 符号化の `.mml` を生成し、出力結果を返す
 |link:../sxmml/backend/pmd-binary.scm[`sxmml/backend/pmd-binary.scm`] |`pmd-binary`（別名 `pmd4-binary`）・`pmd3-binary` モードの登録と PMD バイナリ出力 |出力環境から `.m` を生成（MC.EXE の出力との同一性は保証しない）

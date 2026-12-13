@@ -27,35 +27,23 @@
 ;;; SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 (define-module sxmml.backend.fmp7-source
-  (use file.util)
-  (use gauche.charconv)
   (use srfi.1)
   (use util.match)
   (use sxmml.classes)
   (use sxmml.environment)
   (use sxmml.voice)
+  (use sxmml.backend-util)
   (use sxmml.backend.fmp7)
   (export sxmml-fmp7-source-output))
 (select-module sxmml.backend.fmp7-source)
 
-(define (%integer kind value low high)
-  (unless (and (exact-integer? value) (<= low value high))
-    (errorf <sxmml-value-error> "invalid ~a: ~s (expected an integer from ~a to ~a)" kind value low high))
-  value)
-
-(define (%csv values) (string-join (map number->string values) ","))
-
 (define (%pitch n)
-  (%integer "pitch" n 12 107)
+  (sxmml-backend-bounded-integer "pitch" n 12 107)
   (format #f "o~a~a" (quotient n 12)
           (vector-ref '#("c" "c+" "d" "d+" "e" "f" "f+" "g" "g+" "a" "a+" "b") (modulo n 12))))
 
 (define (%channel obj)
   (case (slot-ref obj 'channel) [(A) "P"] [(B) "Q"] [(C) "R"] [(D) "S"]))
-
-(define (%lookup table id label)
-  (or (and table (hash-table-get table id #f))
-      (errorf <sxmml-reference-error> "undefined ~a: ~a" label id)))
 
 (define (%fm-definition kind number data)
   (match data
@@ -64,23 +52,23 @@
        (match op
          [(ar dr sr rr sl tl ks ml dt dt2 seg am)
           (let1 values (list ar dr sr rr sl tl ks ml dt)
-            (for-each (^[v hi] (%integer "FM operator" v 0 hi)) values '(31 31 31 15 15 127 3 15 7))
-            (format #t "'@ ~a\r\n" (%csv (append values
-                  (if (eq? kind 'opm) (list (%integer "DT2" dt2 0 3)) '())
-                  (list (%integer "AM" am 0 1))))))]
+            (for-each (^[v hi] (sxmml-backend-bounded-integer "FM operator" v 0 hi)) values '(31 31 31 15 15 127 3 15 7))
+            (format #t "'@ ~a\r\n" (sxmml-backend-csv (append values
+                  (if (eq? kind 'opm) (list (sxmml-backend-bounded-integer "DT2" dt2 0 3)) '())
+                  (list (sxmml-backend-bounded-integer "AM" am 0 1))))))]
          [_ (errorf <sxmml-value-error> "invalid FM operator: ~s" op)]))
      (format #t "'@ ~a ~d\r\n" (if (eq? kind 'opn) "FA" "FC") number)
      (for-each operator (list op1 op2 op3 op4))
      (match alfb
-       [(al fb) (format #t "'@ ~d,~d\r\n" (%integer "AL" al 0 7) (%integer "FB" fb 0 7))]
+       [(al fb) (format #t "'@ ~d,~d\r\n" (sxmml-backend-bounded-integer "AL" al 0 7) (sxmml-backend-bounded-integer "FB" fb 0 7))]
        [_ (errorf <sxmml-value-error> "invalid AL/FB: ~s" alfb)])]
     [_ (errorf <sxmml-value-error> "invalid FM definition: ~s" data)]))
 
 (define (%definition-output env kind id number)
   (if (eq? kind 'envelope)
-    (match-let1 (tag data) (sxmml-fmp7-envelope-values (%lookup (slot-ref env 'envelope) id "envelope"))
-      (format #t "'@ ~a ~d,~a\r\n" tag number (%csv data)))
-    (let1 voice (%lookup (sxmml-voice-table-find env kind) id kind)
+    (match-let1 (tag data) (sxmml-fmp7-envelope-values (sxmml-backend-table-lookup (slot-ref env 'envelope) id "envelope"))
+      (format #t "'@ ~a ~d,~a\r\n" tag number (sxmml-backend-csv data)))
+    (let1 voice (sxmml-backend-table-lookup (sxmml-voice-table-find env kind) id kind)
       (if (eq? kind 'pcm)
         (match-let1 (file sample) (sxmml-fmp7-pcm-reference-resolve env voice)
           (format #t "'@ P ~d,\"~a\",i~d\r\n" number file sample))
@@ -92,33 +80,28 @@
     (pulse5 . "2,5") (pulse6 . "2,6") (pulse7 . "2,7") (pulse8 . "2,8")
     (pulse9 . "2,9") (sawtooth1 . "3,1") (sawtooth2 . "3,2")))
 
-(define (%with-track-context track thunk)
-  (guard (e [(sxmml-error? e)
-             (raise (make-compound-condition e (make-condition <sxmml-track-context> 'track-name (slot-ref track 'name))))])
-    (thunk)))
-
 (define (%track-output env ir part kind number)
-  (define (ticks obj) (%integer "duration" (slot-ref obj 'ticks) 1 65535))
+  (define (ticks obj) (sxmml-backend-bounded-integer "duration" (slot-ref obj 'ticks) 1 65535))
   (define (v obj) (slot-ref obj 'value))
   (define (command text obj low high)
-    (format #t "~a~d" text (%integer text (v obj) low high)))
+    (format #t "~a~d" text (sxmml-backend-bounded-integer text (v obj) low high)))
   (define (relative prefix obj max)
-    (let1 n (%integer prefix (v obj) (- max) max)
+    (let1 n (sxmml-backend-bounded-integer prefix (v obj) (- max) max)
       (unless (zero? n) (format #t "~a~a~d" prefix (if (positive? n) ")" "(") (abs n)))))
   (define (switch obj)
     (format #t "S~a~d" (%channel obj) (if (v obj) 1 0)))
   (define (emit obj)
     (cond
      [(is-a? obj <sxmml-fmp7-lfo-set>)
-      (let ([data (sxmml-fmp7-lfo-values (%lookup (slot-ref env 'lfo) (v obj) "LFO"))]
+      (let ([data (sxmml-fmp7-lfo-values (sxmml-backend-table-lookup (slot-ref env 'lfo) (v obj) "LFO"))]
             [ch (%channel obj)]
             [suffix (slot-ref obj 'suffix)])
-        (format #t "M~aV~a" ch (%csv data))
+        (format #t "M~aV~a" ch (sxmml-backend-csv data))
         (when suffix (format #t "S~a~d" ch suffix)))]
      [(is-a? obj <sxmml-mml-lfo-switch>) (switch obj)]
      [(is-a? obj <sxmml-mml-repeat-start>) (display "[")]
      [(is-a? obj <sxmml-mml-repeat-break>) (display "/")]
-     [(is-a? obj <sxmml-mml-repeat-end>) (format #t "]~d" (%integer "repeat count" (v obj) 1 255))]
+     [(is-a? obj <sxmml-mml-repeat-end>) (format #t "]~d" (sxmml-backend-bounded-integer "repeat count" (v obj) 1 255))]
      [(is-a? obj <sxmml-mml-rest>) (format #t "r#~d" (ticks obj))]
      [(is-a? obj <sxmml-mml-portamento>)
       (match (v obj)
@@ -143,7 +126,7 @@
      [(and (memq kind '(ssg pcm)) (is-a? obj <sxmml-mml-envelope>))
       (format #t "E~d" (number 'envelope (v obj)))]
      [(and (eq? kind 'ssg) (is-a? obj <sxmml-mml-output-switch>))
-      (display (vector-ref '#("" "m1,0" "m0,1" "m1,1") (%integer "output switch" (v obj) 1 3)))]
+      (display (vector-ref '#("" "m1,0" "m0,1" "m1,1") (sxmml-backend-bounded-integer "output switch" (v obj) 1 3)))]
      [(and (eq? kind 'ssg) (is-a? obj <sxmml-mml-noise-frequency>)) (command "w" obj 0 31)]
      [else (errorf <sxmml-value-error> "unsupported FMP7 ~a command: ~s" kind obj)]))
   (format #t "'~a " part)
@@ -168,33 +151,28 @@
     (define (emit-tracks)
       (sxmml-fmp7-for-each-track-ir
        (^[track part kind ir]
-         (%with-track-context track (cut %track-output env ir part kind number)))
+         (sxmml-backend-with-track-context track (cut %track-output env ir part kind number)))
        tracks env))
     (unless path (error <sxmml-value-error> "output file is not specified"))
     (let1 text (with-output-to-string emit-tracks)
-      (call-with-temporary-file
-       (^[port name]
-         (with-output-conversion port
-           (^[]
-             (format #t "'{ ClockCount=~d VolumeExtend=1 }\r\n"
-                     (* 4 (%integer "resolution" (slot-ref env 'resolution) 2 96)))
-             (for-each (^[kind attr]
-                         (let1 parts (filter-map (match-lambda [(_ p k) (and (eq? k kind) p)]) tracks)
-                           (unless (null? parts) (format #t "'{ Part~a=~a }\r\n" attr (string-join parts "")))))
-                       '(opn opm ssg pcm) '(OPNA OPM SSG PCM))
-             (for-each (^[key field]
-                         (and-let* ([value (hash-table-get (slot-ref env 'metadata) key #f)])
-                           (let1 s (if (and (eq? key 'memo) (list? value) (every string? value))
-                                     (string-join value " / ") value)
-                             (unless (and (string? s) (not (#/[\r\n]/ s)))
-                               (errorf <sxmml-value-error> "invalid FMP7 metadata ~a: ~s" key value))
-                             (format #t "'{ ~a=~a\r\n}\r\n" field s))))
-                       '(title composer creator memo) '(Title Composer DataCreator Comment))
-             (display (get-output-string defs)) (display text))
-           :encoding "cp932")
-         (close-port port)
-         (sys-rename name path))
-       :directory (sys-dirname path)))
+      (sxmml-backend-output-text-file
+       path "cp932"
+       (^[]
+         (format #t "'{ ClockCount=~d VolumeExtend=1 }\r\n"
+                 (* 4 (sxmml-backend-bounded-integer "resolution" (slot-ref env 'resolution) 2 96)))
+         (for-each (^[kind attr]
+                     (let1 parts (filter-map (match-lambda [(_ p k) (and (eq? k kind) p)]) tracks)
+                       (unless (null? parts) (format #t "'{ Part~a=~a }\r\n" attr (string-join parts "")))))
+                   '(opn opm ssg pcm) '(OPNA OPM SSG PCM))
+         (for-each (^[key field]
+                     (and-let* ([value (hash-table-get (slot-ref env 'metadata) key #f)])
+                       (let1 s (if (and (eq? key 'memo) (list? value) (every string? value))
+                                 (string-join value " / ") value)
+                         (unless (and (string? s) (not (#/[\r\n]/ s)))
+                           (errorf <sxmml-value-error> "invalid FMP7 metadata ~a: ~s" key value))
+                         (format #t "'{ ~a=~a\r\n}\r\n" field s))))
+                   '(title composer creator memo) '(Title Composer DataCreator Comment))
+         (display (get-output-string defs)) (display text))))
     (make <sxmml-output-result> :output path
           :track-names (map (^[row] (slot-ref (car row) 'name)) tracks))))
 

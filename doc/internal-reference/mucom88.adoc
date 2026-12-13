@@ -13,11 +13,11 @@ MUCOM88 向けのソース生成（xref:mucom88-source.adoc[`sxmml.backend.mucom
 
 == 内部手続きの群
 
-反復・最適化補助（`%repeat-sequence`・`%flatten-repeat-tree`・`%ir-optimize-prepared`・`%hardware-lfo-command?`・`%mucom88-optimize-target?`・`%canonical-lfo`・`%with-track-context`）::
-反復構造・回数（1～255）・入れ子上限（16 段）・`L` 位置の検査、LFO チャンネル正規化（`#f` → `'A`）、最適化対象フィルタ、トラック文脈の付加を担います。
+反復・最適化補助（`%ir-optimize-prepared`・`%mucom88-optimize-target?`・`%canonical-lfo`・`%normalize-lfo-tree`）::
+反復構造・回数（1～255）・入れ子上限（16 段）・`L` 位置の検査と反復木操作、最適化レベル分岐、ハードウェア LFO 命令判定、トラック文脈付加・未対応音源警告は xref:backend-util.adoc[`sxmml.backend-util`] を使用し、LFO チャンネル正規化（`#f` → `'A`）と最適化対象フィルタを担います。
 
 ソフトウェア LFO 到達状態解析（`%lfo-after`・`%lfo-join`・`%lfo-region`・`%lfo-resolve`）::
-初期状態を有効（`2`）として `L` 前後と反復の到達状態を解析し、同一時刻内の別設定を跨いで最初に見つかった同一チャンネルの `<sxmml-mml-lfo-switch>` のみを吸収して `<sxmml-mucom88-lfo-set>` へ変換します（`channel = 'hardware` は素通り、曖昧状態の単独 `M` は `<sxmml-value-error>`）。
+初期状態を有効（`2`）として `L` 前後と反復の到達状態を解析し、同一時刻内の別設定を跨いで最初に見つかった同一チャンネルの `<sxmml-mml-lfo-switch>` のみを吸収して `<sxmml-mucom88-lfo-set>` へ変換します（吸収処理は xref:backend-util.adoc[`sxmml.backend-util`] を使用、`channel = 'hardware` は素通り、曖昧状態の単独 `M` は `<sxmml-value-error>`）。
 
-状態解決・変換補助（`%state-resolve`・`%carrier-slots`・`%fm-voice-carriers`・`%make-ytl-node`・`%note-shift`・`%rhythm-volume-update`・`%lookup-lfo`・`%bounded`）::
-OPN アルゴリズム（0～7）別のキャリアスロット算出、FM 音量の `yTL` 計算、音高移調、リズム 7 値音量ベクタ（全体 0～63、各楽器 0～31）の更新・範囲検査、および LFO 参照・整数値域検査を担います。
+状態解決・変換補助（`%state-resolve`・`%carrier-slots`・`%fm-voice-carriers`・`%make-ytl-node`・`%note-shift`・`%rhythm-volume-update`）::
+OPN アルゴリズム（0～7）別のキャリアスロット算出、FM 音量の `yTL` 計算、音高移調、リズム 7 値音量ベクタ（全体 0～63、各楽器 0～31）の更新を担います。LFO・音色の参照と整数値域検査は xref:backend-util.adoc[`sxmml.backend-util`] を使用します。

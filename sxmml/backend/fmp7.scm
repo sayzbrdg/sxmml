@@ -31,6 +31,7 @@
   (use util.match)
   (use sxmml.classes)
   (use sxmml.optimizer)
+  (use sxmml.backend-util)
   (export <sxmml-fmp7-lfo-set>
           sxmml-fmp7-ir-prepare sxmml-fmp7-tracks-prepare sxmml-fmp7-ir-optimize
           sxmml-fmp7-for-each-track-ir
@@ -65,7 +66,7 @@
             [(not kind)
              (errorf <sxmml-value-error> "invalid FMP7 track ~a sound-source: ~s" name kind)]
             [else
-             (format (current-error-port) "warning: fmp7-source: ignoring track ~a (unsupported sound-source: ~s)~%" name kind)
+             (sxmml-backend-warn-ignored-track 'fmp7-source track)
              tracks])))
   (let* ([tracks (hash-table-fold (slot-ref env 'track) collect '())]
          [occupied (make-hash-table string-comparator)]
@@ -96,77 +97,23 @@
                    (begin (hash-table-put! occupied name (entry (car rest) name))
                           (allocate (cdr rest) (+ index 1)))))])))))
 
-;; 終端を消費せずに返し、呼び出し側の文脈に従って反復を組み立てる。
-(define (%repeat-sequence ir)
-  (define (sequence xs nested?)
-    (let loop ([rest xs] [acc '()] [loop-seen? #f])
-      (cond [(null? rest) (values (reverse! acc) rest)]
-            [(is-a? (car rest) <sxmml-mml-repeat-start>)
-             (receive (node tail) (block (car rest) (cdr rest))
-               (loop tail (cons node acc) loop-seen?))]
-            [(or (is-a? (car rest) <sxmml-mml-repeat-break>)
-                 (is-a? (car rest) <sxmml-mml-repeat-end>))
-             (values (reverse! acc) rest)]
-            [(is-a? (car rest) <sxmml-mml-loop>)
-             (when (or nested? loop-seen?)
-               (error <sxmml-value-error> "invalid FMP7 loop position"))
-             (loop (cdr rest) (cons (car rest) acc) #t)]
-            [else (loop (cdr rest) (cons (car rest) acc) loop-seen?)])))
-  (define (block start body)
-    (receive (front stop) (sequence body #t)
-      (let1 escape (and (pair? stop) (is-a? (car stop) <sxmml-mml-repeat-break>) (car stop))
-        (receive (back tail) (if escape (sequence (cdr stop) #t) (values '() stop))
-          (unless (and (pair? tail) (is-a? (car tail) <sxmml-mml-repeat-end>))
-            (error <sxmml-value-error> "missing FMP7 repeat end"))
-          (let1 n (slot-ref (car tail) 'value)
-            (unless (and (exact-integer? n) (<= 1 n 255))
-              (errorf <sxmml-value-error> "invalid repeat count: ~s (expected an integer from 1 to 255)" n)))
-          (values (list 'repeat start front escape back (car tail)) (cdr tail))))))
-  (receive (tree rest) (sequence ir #f)
-    (unless (null? rest) (error <sxmml-value-error> "unexpected FMP7 repeat delimiter"))
-    tree))
-
 (define (%canonical-lfo obj)
   (let1 ch (slot-ref obj 'channel)
-    (cond [(not ch)
-           (rlet1 result (allocate-instance (class-of obj) ())
-             (for-each (^[definition]
-                         (let1 slot (slot-definition-name definition)
-                           (when (and (eq? (slot-definition-allocation definition) :instance)
-                                      (slot-bound? obj slot))
-                             (slot-set! result slot (slot-ref obj slot)))))
-                       (class-slots (class-of obj)))
-             (slot-set! result 'channel 'A))]
+    (cond [(not ch) (sxmml-backend-ir-copy obj 'channel 'A)]
           [(memq ch '(A B C D)) obj]
           [else (errorf <sxmml-value-error> "invalid LFO channel: ~s (expected A, B, C or D)" ch)])))
-
-(define (%flatten-repeat-tree nodes)
-  (define (collect xs rev)
-    (let loop ([rest xs] [acc rev])
-      (cond [(null? rest) acc]
-            [(and (pair? (car rest)) (eq? (caar rest) 'repeat))
-             (match-let1 ('repeat start front escape back end) (car rest)
-               (let* ([acc1 (collect front (cons start acc))]
-                      [acc2 (if escape (collect back (cons escape acc1)) acc1)])
-                 (loop (cdr rest) (cons end acc2))))]
-            [else (loop (cdr rest) (cons (car rest) acc))])))
-  (reverse! (collect nodes '())))
 
 ;; IR 列 `ir` の反復構造と `L` 位置を検査し、`<sxmml-mml-lfo-command>` を含む場合はチャンネル正規化（`#f` → `'A`）と
 ;; 到達状態解析・先頭スイッチ吸収・`<sxmml-fmp7-lfo-set>` 化を行って元の反復区切りを保った平坦 IR 列を返す。
 ;; 反復構造・チャンネル・曖昧な LFO 状態の違反は `<sxmml-value-error>`。
 (define (sxmml-fmp7-ir-prepare ir)
-  (let1 tree (%repeat-sequence ir)
+  (let1 tree (sxmml-backend-repeat-tree-parse ir "FMP7")
     (if (any (cut is-a? <> <sxmml-mml-lfo-command>) ir)
-      (let ()
-        (define (normalize-tree nodes)
-          (map (^[node]
-                 (match node
-                   [('repeat start front escape back end)
-                    (list 'repeat start (normalize-tree front) escape (normalize-tree back) end)]
-                   [obj (if (is-a? obj <sxmml-mml-lfo-command>) (%canonical-lfo obj) obj)]))
-               nodes))
-        (%flatten-repeat-tree (%lfo-resolve (normalize-tree tree))))
+      (sxmml-backend-repeat-tree-flatten
+       (%lfo-resolve
+        (sxmml-backend-repeat-tree-map
+         (^[obj] (if (is-a? obj <sxmml-mml-lfo-command>) (%canonical-lfo obj) obj))
+         tree)))
       ir)))
 
 (define %fmp7-repeat-depth-max 32)
@@ -176,32 +123,12 @@
 (define (%fmp7-optimize-target? obj)
   (not (is-a? obj <sxmml-mml-lfo-command>)))
 
-(define (%with-track-context track thunk)
-  (guard (e [(and (sxmml-error? e) (not (sxmml-track-context? e)))
-             (raise (make-compound-condition
-                     e (make-condition <sxmml-track-context> 'track-name (slot-ref track 'name))))])
-    (thunk)))
-
 (define (%ir-optimize-prepared normalized level track-name)
-  (define (warn count)
-    (format (current-error-port)
-            "warning: ~afull-width repeat search over ~a elements may take a long time. Press Ctrl-C to interrupt. If there is no response, press Ctrl-C again.\n"
-            (if track-name (format #f "track ~a: " track-name) "") count))
-  (cond [(<= level 0) normalized]
-        [(= level 9) (sxmml-ir-optimize-full-repeat normalized warn %fmp7-repeat-depth-max
-                                                    %fmp7-optimize-target? %fmp7-optimize-target?)]
-        [(= level 1) (sxmml-ir-optimize-local normalized :target? %fmp7-optimize-target?)]
-        [(= level 2) (sxmml-ir-optimize normalized
-                                        :local-target? %fmp7-optimize-target?
-                                        :state-target? %fmp7-optimize-target?)]
-        [(= level 3) (sxmml-ir-optimize-with-repeats normalized
-                                                     :max-depth %fmp7-repeat-depth-max
-                                                     :local-target? %fmp7-optimize-target?
-                                                     :state-target? %fmp7-optimize-target?)]
-        [else (sxmml-ir-optimize-with-repeat-expansion normalized
-                                                       :max-depth %fmp7-repeat-depth-max
-                                                       :local-target? %fmp7-optimize-target?
-                                                       :state-target? %fmp7-optimize-target?)]))
+  (sxmml-backend-ir-optimize normalized level
+                             :track-name track-name
+                             :max-depth %fmp7-repeat-depth-max
+                             :local-target? %fmp7-optimize-target?
+                             :state-target? %fmp7-optimize-target?))
 
 ;; `sxmml-fmp7-ir-prepare` で前処理した IR 列へ、最適化レベル `level`（0〜4, 9）に応じた最適化を適用して返す。
 ;; LFO 関連命令は Pass 1・Pass 2 の対象外とする。`level = 9` で 3,072 要素を超える最初の区間は標準エラーへ警告する。
@@ -218,13 +145,13 @@
            [(track _ _)
             (let1 ir (slot-ref track 'ir)
               (if (pair? ir)
-                (%with-track-context track (cut sxmml-fmp7-ir-prepare ir))
+                (sxmml-backend-with-track-context track (cut sxmml-fmp7-ir-prepare ir))
                 '()))])
          tracks))
   (define (task row ir)
     (and (pair? ir)
          (let1 track (car row)
-           (cut %with-track-context track
+           (cut sxmml-backend-with-track-context track
                 (cut %ir-optimize-prepared ir level (slot-ref track 'name))))))
   (cond [(= level 9)
          (for-each (^[row ir]
@@ -236,17 +163,17 @@
          (let* ([optimized
                  (map (^[row ir]
                         (if (pair? ir)
-                          (%with-track-context (car row)
-                                               (cut sxmml-ir-optimize ir
-                                                    :local-target? %fmp7-optimize-target?
-                                                    :state-target? %fmp7-optimize-target?))
+                          (sxmml-backend-with-track-context (car row)
+                                                            (cut sxmml-ir-optimize ir
+                                                                 :local-target? %fmp7-optimize-target?
+                                                                 :state-target? %fmp7-optimize-target?))
                           '()))
                       tracks prepared)]
                 [compressed
                  (sxmml-run-compression-jobs
                   (map (^[row ir]
                          (and (pair? ir)
-                              (cut %with-track-context (car row)
+                              (cut sxmml-backend-with-track-context (car row)
                                    (cut sxmml-ir-compress-repeats ir
                                         :expand-small (> level 3)
                                         :max-depth %fmp7-repeat-depth-max))))
@@ -261,8 +188,8 @@
                      (match-let1 (track part kind) row
                        (emit track part kind
                              (if (pair? ir)
-                               (%with-track-context track
-                                                    (cut %ir-optimize-prepared ir level (slot-ref track 'name)))
+                               (sxmml-backend-with-track-context track
+                                                                 (cut %ir-optimize-prepared ir level (slot-ref track 'name)))
                                '()))))
                    tracks prepared)]))
 
@@ -312,20 +239,6 @@
                   :suffix (cond [switch (if (slot-ref switch 'value) 1 0)]
                                 [(eqv? state 2) #f]
                                 [else 0])))))))
-  ;; 同一時刻内の <sxmml-mml-setting>（同一チャンネルの <sxmml-mml-lfo> を除く）を跨ぎ、
-  ;; 最初に見つかった同一チャンネルの <sxmml-mml-lfo-switch> のみを吸収して返す。
-  (define (extract-paired-switch ch rest)
-    (let scan ([xs rest] [skipped '()])
-      (cond [(null? xs) (values #f rest)]
-            [(pair? (car xs)) (values #f rest)]
-            [(and (is-a? (car xs) <sxmml-mml-lfo-switch>)
-                  (eq? (slot-ref (car xs) 'channel) ch))
-             (values (car xs) (append-reverse skipped (cdr xs)))]
-            [(and (is-a? (car xs) <sxmml-mml-setting>)
-                  (not (and (is-a? (car xs) <sxmml-mml-lfo>)
-                            (eq? (slot-ref (car xs) 'channel) ch))))
-             (scan (cdr xs) (cons (car xs) skipped))]
-            [else (values #f rest)])))
   (let loop ([xs nodes] [acc '()])
     (match xs
       [() (sequence (reverse! acc))]
@@ -335,7 +248,7 @@
        (cond [(is-a? obj <sxmml-mml-lfo-switch>)
               (loop rest (cons (cons (switch-effect obj) (^_ obj)) acc))]
              [(is-a? obj <sxmml-mml-lfo>)
-              (receive (paired next-rest) (extract-paired-switch (slot-ref obj 'channel) rest)
+              (receive (paired next-rest) (sxmml-backend-lfo-extract-paired-switch rest (slot-ref obj 'channel))
                 (loop next-rest (cons (setting obj paired) acc)))]
              [else (loop rest (cons (cons %keep (^_ obj)) acc))])])))
 
@@ -348,11 +261,6 @@
                  [entry (%after (car first) initial)])
             (append! head (cons (car tail) ((cdr cycle) (%join entry (%after (car cycle) entry))))))))))
 
-(define (%bounded label value low high)
-  (unless (and (exact-integer? value) (<= low value high))
-    (errorf <sxmml-value-error> "invalid ~a: ~s (expected an integer from ~a to ~a)" label value low high))
-  value)
-
 ;; `<sxmml-lfo>` の種類（`default`/`triangle`/`saw`/`square`/`one-shot`/`random`）と 4～6 個の値を検査し、
 ;; FMP7 の `MV` 用 7 値リスト `(delay speed rate depth wave sync offset)` を返す。違反時は `<sxmml-value-error>`。
 (define (sxmml-fmp7-lfo-values lfo)
@@ -363,10 +271,13 @@
     (unless (and (list? data) (<= 4 (length data) 6))
       (errorf <sxmml-value-error> "invalid LFO values: ~s (expected 4 to 6 values)" data))
     (match-let1 (delay speed rate depth . options) data
-      (list (%bounded "LFO delay" delay 0 128) (%bounded "LFO speed" speed 1 255)
-            (%bounded "LFO rate" rate -32768 32767) (%bounded "LFO depth" depth -32768 32767)
-            (cdr wave) (%bounded "LFO sync" (list-ref options 0 1) 0 1)
-            (%bounded "LFO offset" (list-ref options 1 0) -32768 32767)))))
+      (list (sxmml-backend-bounded-integer "LFO delay" delay 0 128)
+            (sxmml-backend-bounded-integer "LFO speed" speed 1 255)
+            (sxmml-backend-bounded-integer "LFO rate" rate -32768 32767)
+            (sxmml-backend-bounded-integer "LFO depth" depth -32768 32767)
+            (cdr wave)
+            (sxmml-backend-bounded-integer "LFO sync" (list-ref options 0 1) 0 1)
+            (sxmml-backend-bounded-integer "LFO offset" (list-ref options 1 0) -32768 32767)))))
 
 ;; `<sxmml-envelope>` の種類（`default`: 6 値・タグ `E`、`extended`: 13 値・タグ `EX`、各 0～255）を検査し、
 ;; `(タグシンボル 値リスト)` を返す。違反時は `<sxmml-value-error>`。
@@ -376,7 +287,7 @@
     (unless spec (errorf <sxmml-value-error> "unsupported envelope type: ~s" type))
     (unless (and (list? data) (= (length data) (caddr spec)))
       (errorf <sxmml-value-error> "invalid envelope values: ~s (expected ~a values)" data (caddr spec)))
-    (for-each (cut %bounded "envelope value" <> 0 255) data)
+    (for-each (cut sxmml-backend-bounded-integer "envelope value" <> 0 255) data)
     (list (cadr spec) data)))
 
 ;; 出力環境 `env` の `pcmfile` メタデータと PCM 音色オブジェクト `voice` から `(ファイル名 サンプル番号)` を解決して返す。
@@ -391,7 +302,7 @@
   (define (reference file sample)
     (unless (and (string? file) (not (#/[\/\\"\r\n]/ file)))
       (errorf <sxmml-value-error> "invalid PCM filename: ~s" file))
-    (list file (%bounded "PCM sample" sample 0 65535)))
+    (list file (sxmml-backend-bounded-integer "PCM sample" sample 0 65535)))
   (match (slot-ref voice 'value)
     [((? string? file) sample) (reference file sample)]
     [(index sample) (reference (indexed index) sample)]

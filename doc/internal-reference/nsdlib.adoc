@@ -3,7 +3,7 @@
 
 NSD.Lib 向けのソース生成（xref:nsdlib-source.adoc[`sxmml.backend.nsdlib-source`]）で使う、トラックの TR 番号割り当て、DPCM ノート名変換、反復の構造化と LFO 到達状態の解析を提供します。すべての手続きは入力環境や IR を変更しません。
 
-実装は link:../../sxmml/backend/nsdlib.scm[nsdlib.scm] にあります。
+実装は link:../../sxmml/backend/nsdlib.scm[nsdlib.scm] にあります。未対応音源トラック除外の警告は xref:backend-util.adoc[`sxmml.backend-util`] を使用します。
 
 == TR 番号の割り当て規則
 

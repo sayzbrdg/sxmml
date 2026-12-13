@@ -24,5 +24,5 @@ PMD4/PMD3 共通の生成本体、生成元コメント＋モード行、メタ�
 トラック走査・リズム出力（`%track-output`・`%fm-track-output`・`%ssg-track-output`・`%pcm-track-output`・`%pmd-track-output!`・`%pmd-ir-output!`・`%pmd-rhythm-*`）::
 通常トラックの平坦 IR を走査し、`<sxmml-pmd-hardware-lfo>` の直後に `<sxmml-pmd-hardware-lfo-delay>` が続く場合は `H<pms>,<ams>,<delay>` へ統合します。反復深さ 1～32 と重複 `L` を検査します。リズム L トラックは `R0`（ループ時は `L` 以降を `R1`）と展開トラック `K` へ分けて出力します。
 
-値検査・個別命令出力（`%pmd-value-check`・`%pmd-note-check`・`%pmd-voice-number`・`%pmd-*-output`・`%note-number\->pmd-note`）::
-音符・休符（255 tick 超の `&`／連続 `r` 分割と既定音長省略）・ポルタメント（`{始点終点}%N`）・音源別音量／相対音量・BPM/Timer-B・移調・パン・LFO（`M`/`MB`/`MD`/`MDB`/`*`/`*B`）・ハードウェア LFO（`#1`/`#0`/`H`/`#D`）・スロット選択（`s`）・エンベロープ・音色・ノイズ・出力切替・反復・リズム各命令の値域検査と文字列化を担います。
+値検査・個別命令出力（`%pmd-note-check`・`%pmd-voice-number`・`%pmd-*-output`・`%note-number\->pmd-note`）::
+音符・休符（255 tick 超の `&`／連続 `r` 分割と既定音長省略）・ポルタメント（`{始点終点}%N`）・音源別音量／相対音量・BPM/Timer-B・移調・パン・LFO（`M`/`MB`/`MD`/`MDB`/`*`/`*B`）・ハードウェア LFO（`#1`/`#0`/`H`/`#D`）・スロット選択（`s`）・エンベロープ・音色・ノイズ・出力切替・反復・リズム各命令の値域検査と文字列化を担います。整数値域検査・定義参照・原子的ファイル書き出しは xref:backend-util.adoc[`sxmml.backend-util`]、PMD 音名変換は xref:pmd.adoc[`sxmml.backend.pmd`] を使用します。
