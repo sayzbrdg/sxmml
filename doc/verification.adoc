@@ -55,7 +55,7 @@
 |`test/test-nsdlib-source.scm` |`sxmml.backend.nsdlib-source` |NSD.Lib のトラック割当、UTF-8 出力、採番、DPCM 割当表、値エラー、失敗時の既存ファイル保持。nsc とプレイヤーは範囲外
 |`test/test-sxlc.scm` |なし |CLI の引数・`-m`・`-l`・`-o`・`-O`・`-j`・`-D`・`-c`・`-w`（`wslpath` なし環境での条件付き検査含む）・診断・終了値・出力先決定
 |`test/test-integration.scm` |なし |pmd-source・pmd-binary・fmp7・mucom88 の読み込み・生成・出力失敗、反復回数 0 における終了値・診断・既存ファイル保持、および PMD・MUCOM88 両対応ハードウェア LFO ソースの統合変換
-|`tools/test-gen-internal-ref.scm` |なし |内部リファレンス自動生成ツール `tools/gen-internal-ref.scm` の 3 層抽出・特殊定義・異常系検査、および現行リファレンスに対する `--check` 同期検証
+|`tools/test-gen-internal-ref.scm` |なし |内部リファレンス自動生成ツール `tools/gen-internal-ref.scm` の 3 層抽出・特殊定義・異常系検査、および現行リポジトリに対する一時ディレクトリへの生成検証
 |`tools/test-measure-optimize.scm` |なし |計測ツールの既定設定・出力列・オブジェクト数集計・`E`/`W` 指定・失敗表示・後始末・使用法エラー
 |===
 

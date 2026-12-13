@@ -18,16 +18,6 @@ NSD.Lib 向けの MML ソース（`.nsd`、UTF-8・BOM なし・改行 LF）を�
 . 使用した波形（`FDSC(N){...}`）・パターン（`Envelop(N){...}`、LFO とエンベロープで番号枠共有）定義（`%numbering`・`%pattern` により初出順 0 番から採番）
 . `BGM(0){` 〜 各 TR 行（`%track-output`） 〜 `}`
 
-// BEGIN AUTO-GENERATED API
-== 公開 API
-
-[[ref-nsdlib-source-sxmml-nsdlib-source-output]]
-=== `++(sxmml-nsdlib-source-output env)++`
-
-出力環境 `env` から NSD.Lib 向け `.nsd` ファイルを UTF-8（BOM なし・LF）で一時ファイル経由にて生成し、`<sxmml-output-result>` を返す。
-出力先が `++#f++` の場合は `<sxmml-value-error>`（`output file is not specified`）。最適化レベルにかかわらず反復圧縮は呼ばない。
-// END AUTO-GENERATED API
-
 == 内部手続きの群
 
 * **定義出力（`%metadata-output`・`%dpcm-output`・`%pattern`・`%numbering`）**: メタデータ・DPCM（ノート番号昇順、重複禁止）・波形（64 要素、0～63）・パターン（`l`/`r`/`(d n)`/`(a b n)`/単一整数、音源別値域検査）を検査・出力します。同一 `(kind . id)` を別音源から参照した場合は初回のみ値域を再検査して番号を再利用します。

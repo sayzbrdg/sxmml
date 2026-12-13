@@ -3,7 +3,7 @@
 
 OPN・OPM の FM 音色、PCM 音色、波形メモリの登録手続き・マクロと、種類別音色表の操作手続きを提供します。
 
-実装は link:../../sxmml/voice.scm[voice.scm] にあります。音色の基底クラスは xref:classes.adoc#ref-classes-class-sxmml-voice[`<sxmml-voice>`] を参照してください。`util.match`、マクロ展開、ハッシュ表の動作は Gauche 0.9.15 に従います。
+実装は link:../../sxmml/voice.scm[voice.scm] にあります。音色の基底クラスは xref:classes.adoc[`<sxmml-voice>`] を参照してください。`util.match`、マクロ展開、ハッシュ表の動作は Gauche 0.9.15 に従います。
 
 == 検査規則と正規化
 
@@ -22,88 +22,6 @@ OPN・OPM 音色では未使用の定義も含めて登録時に全パラメー�
 * `AM`: 0～1
 
 OPN の演算子パラメータは 9～12 要素のいずれかで指定でき、非公開補助 `%4op-voice-shape` が省略項目を `0` で補って 12 要素 `(ar dr sr rr sl tl ks ml dt dt2 seg am)` へ揃えます（9 要素: `dt2=0, seg=0, am=0`、10 要素: `dt2=0, seg=0`、11 要素: `dt2=0`）。`<sxmml-opmn-voice>` は OPN・OPM 共通の内部表現を持ち、PMD 向け音色行では `DT2`・`SEG` を出力しません（詳細は xref:pmd-source.adoc[PMD ソース内部リファレンス] 参照）。
-
-// BEGIN AUTO-GENERATED API
-== 公開 API
-
-[[ref-voice-sxmml-opmn-operator-zip]]
-=== `++(sxmml-opmn-operator-zip op1 op2 op3 op4 afb)++`
-
-4 つの演算子値列 `op1`・`op2`・`op3`・`op4` から、スロット 1・3・2・4 の順で同位置の要素を交互に並べ、
-末尾に `afb` を加えた新しいリストを返す。4 列の長さが揃っていることを前提とする。
-
-[[ref-voice-sxmml-opn-voice-set-bang]]
-=== `++(sxmml-opn-voice-set! id alfb op1 op2 op3 op4)++`
-
-OPN 音色を検査・正規化し、新しい `<sxmml-opn-voice>` を現在の環境の `opn` 表へ登録・置換する。
-`alfb` は 2 要素、各演算子 `op1`～`op4` は 9～12 要素（省略項目は `0` で 12 要素へ補完）を要求し、
-範囲検査後に負の `DT`（−1～−3）を 5～7 へ正規化する。違反時は `<sxmml-value-error>`。
-
-[[ref-voice-define-opn-voice]]
-=== `++define-opn-voice++`
-
-* 種別: マクロ
-
-`(define-opn-voice id (al fb) op1 op2 op3 op4)` — OPN 音色を登録する公開マクロ。
-展開時に枠の個数・要素数と `id` を検査し、各枠の要素を式として評価する `++(list ...)++` へ展開して `sxmml-opn-voice-set!` を呼ぶ。
-構文・枠・名前違反は `<sxmml-form-syntax-error>`、実行時の値違反はフォーム位置付き `<sxmml-value-error>`。
-
-[[ref-voice-sxmml-voice-table-find]]
-=== `++(sxmml-voice-table-find env kind)++`
-
-環境オブジェクト `env` の `voice` スロットから、種類シンボル `kind` に対応するハッシュ表を返す。
-該当する種類の表が未登録の場合は表を作成せず `++#f++` を返す。
-
-[[ref-voice-sxmml-voice-set-bang]]
-=== `++(sxmml-voice-set! kind voice)++`
-
-現在の登録環境の `voice` 表に、種類シンボル `kind`・名前 `id` 別で `<sxmml-voice>` オブジェクト `voice` を登録・上書きする。
-`kind` や `voice` の型違反、`id` スロットがシンボルでない場合は `<sxmml-value-error>` を送出する。
-
-[[ref-voice-sxmml-pcm-voice-set-bang]]
-=== `++(sxmml-pcm-voice-set! id value)++`
-
-PCM 音色の参照値 `value` を持つ `<sxmml-voice>` を現在の環境の `pcm` 表へ登録・置換する。
-`value` の型は登録時には制限せず、各バックエンドが参照時に検査する。
-
-[[ref-voice-sxmml-opm-voice-set-bang]]
-=== `++(sxmml-opm-voice-set! id alfb op1 op2 op3 op4)++`
-
-OPM 音色を検査・正規化し、新しい `<sxmml-opm-voice>` を現在の環境の `opm` 表へ登録・置換する。
-`alfb` は 2 要素、各演算子 `op1`～`op4` は 11 要素 `(ar dr sr rr sl tl ks ml dt dt2 am)` を要求し、`seg = 0` を補って範囲検査と `DT` 正規化を行う。
-違反時は `<sxmml-value-error>`。
-
-[[ref-voice-define-opm-voice]]
-=== `++define-opm-voice++`
-
-* 種別: マクロ
-
-`(define-opm-voice id alfb op1 op2 op3 op4)` — OPM 音色を登録する公開マクロ。
-`id` を正規化し、`alfb`・`op1`～`op4` をリストを返す Scheme 式としてそのまま `sxmml-opm-voice-set!` へ渡す。
-引数個数・名前違反は `<sxmml-form-syntax-error>`。
-
-[[ref-voice-define-pcm-voice]]
-=== `++define-pcm-voice++`
-
-* 種別: マクロ
-
-`(define-pcm-voice id value)` — PCM 音色を登録する公開マクロ。
-`id` を正規化し、`value` 式を評価して `sxmml-pcm-voice-set!` へ渡す。引数個数・名前違反は `<sxmml-form-syntax-error>`。
-
-[[ref-voice-sxmml-waveform-set-bang]]
-=== `++(sxmml-waveform-set! id samples)++`
-
-シンボル `id` の波形メモリ定義（`<sxmml-voice>`）をプロパーリスト `samples` で現在の環境の `waveform` 表へ登録・置換する。
-`samples` がプロパーリストでない場合は `<sxmml-value-error>`。サンプル数や振幅範囲はバックエンド出力時に検査する。
-
-[[ref-voice-define-waveform]]
-=== `++define-waveform++`
-
-* 種別: マクロ
-
-`(define-waveform id value)` — 波形メモリを登録する公開マクロ。
-`id` を正規化し、`value` 式を評価して `sxmml-waveform-set!` へ渡す。引数個数・名前違反は `<sxmml-form-syntax-error>`。
-// END AUTO-GENERATED API
 
 == 内部補助手続きの群
 

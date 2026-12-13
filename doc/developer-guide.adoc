@@ -89,23 +89,26 @@ make check-emacs EMACS=/path/to/emacs
 
 man ページは `make man` で `doc/sxlc.1.md` から Pandoc により生成し、`make install` で配置する。Pandoc がない場合は man ページの生成・配置だけを省く。手順は xref:release-guide.adoc#man-ページの生成と配置[配布・互換性] に示す。
 
-開発者向け内部リファレンス（`++doc/internal-reference/*.adoc++` および `doc/internal-reference/index.adoc`）は、各モジュール解説の手書き層と、`tools/gen-internal-ref.scm` による公開 API・索引の自動生成層の 2 層で管理する。公開定義や直前 `;;` ドキュメントコメントを変更した際は、リポジトリのルートで次を実行して更新し、生成結果もコミットする。
+開発者向け内部リファレンスは 2 層で管理する。リポジトリの `++doc/internal-reference/*.adoc++` には設計解説だけを手書きで置き、公開定義の仕様は本体ソースコードの直前 `;;` ドキュメントコメントを正本とする。リポジトリのルートで次を実行すると、手書き設計解説と公開 API 節・全公開定義の名前順索引（`index.adoc`）を合成した完全版が `build/internal-reference/`（ソース外ビルド時はビルドディレクトリ配下の `internal-reference/`）へ生成される。手書きの `doc/internal-reference/` は書き換えない。
 
 [source,console]
 ----
 make internal-ref
 ----
 
-`make check` では `tools/` がある環境で `tools/test-gen-internal-ref.scm` が実行され、ツールの単体テストと現行リファレンスに対する `--check`（読み取り専用の同期検証）を行う（`make check` 自体は文書を書き換えない）。配布アーカイブには `tools/` を含めないため、配布物上では `make internal-ref` はエラー終了し、`make check` では `tools/` 配下のテストを省く。
+`make check` では `tools/` がある環境で `tools/test-gen-internal-ref.scm` が実行され、ツールの単体テストと現行リポジトリに対する一時ディレクトリへの生成検証（公開定義コメントの欠落や抽出エラーがないことの確認）を行う。配布アーカイブには `tools/` を含めないため、配布物上では `make internal-ref` はエラー終了し、`make check` では `tools/` 配下のテストを省く。
 
-AsciiDoc の資料は、Docker の Asciidoctor（またはローカルの `asciidoctor`）で HTML 表示を確認できる。リポジトリのルートから次を実行する。`-R doc` により元のディレクトリ構造を出力先にも保ち、文書間の相対リンクを使えるようにする。出力は新規の一時ディレクトリへ置き、ソースは読み取り専用でコンテナーに渡す。
+AsciiDoc の資料は、Docker の Asciidoctor（またはローカルの `asciidoctor`）で HTML 表示を確認できる。`make internal-ref` で生成した完全版内部リファレンスを含めて相互リンク付きで HTML 化する場合は、リポジトリのルートから次を実行する。
 
 [source,console]
 ----
-render_dir=$(mktemp -d /tmp/sxmml-internal-reference.XXXXXX)
+make internal-ref
+render_dir=$(mktemp -d /tmp/sxmml-doc.XXXXXX)
 docker run --rm -v "$PWD:/work:ro" -v "$render_dir:/out" -w /work \
-  asciidoctor/docker-asciidoctor:latest asciidoctor -R doc -D /out \
-  doc/*.adoc doc/internal-reference/*.adoc
+  asciidoctor/docker-asciidoctor:latest sh -c '
+    asciidoctor -D /out doc/*.adoc &&
+    asciidoctor -D /out/internal-reference build/internal-reference/*.adoc
+  '
 ----
 
 [[pmd-source-の仕様根拠と値の検査]]

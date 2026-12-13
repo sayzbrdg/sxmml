@@ -5,28 +5,6 @@
 
 モジュールの定義は link:../../sxmml/native.scm[native.scm]、C 接続スタブは link:../../src/lib/sxmml_nativelib.scm[sxmml_nativelib.scm] と link:../../src/lib/sxmml_optimizerlib.scm[sxmml_optimizerlib.scm] にあります。
 
-// BEGIN AUTO-GENERATED API
-== 公開 API
-
-[[ref-native-sxmml-native-repeat-tree-compress]]
-=== `++(sxmml-native-repeat-tree-compress items weights same? settings)++`
-
-`repeat-tree-compress` で検査済みの要素・重みベクタ・比較手続き `same?`・設定を受け、
-最小費用と反復木を 2 値で返す。二要素を比較するたびに `same?` を呼ぶ（真偽値必須）。
-
-[[ref-native-sxmml-native-ir-compress]]
-=== `++(sxmml-native-ir-compress items weights settings)++`
-
-optimizer が組み立てた要素・重みベクタと反復設定を受け取り、固定 IR 比較を用いて
-最小費用と反復木を 2 値で返す。数値の範囲は C コア呼び出し前に検査する。
-
-[[ref-native-make-sxmml-native-ir-comparison]]
-=== `++(make-sxmml-native-ir-comparison)++`
-
-固定 IR 比較を Scheme から呼び出す 2 引数手続きを返す。
-返却する手続きは GC 管理下の比較用文脈（アクセサキャッシュを含む）を保持する。
-// END AUTO-GENERATED API
-
 == 固定 IR 比較
 
 通常の命令は、実際のクラスと全スロットを比較します。派生クラスが追加したスロットも含めます。対応するスロットが両方とも未束縛なら等しく、片方だけが未束縛なら異なります。両方に値があれば `Scm_EqualP` で比較します。

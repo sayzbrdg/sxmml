@@ -1,310 +1,41 @@
-= sxmml 開発者向け内部リファレンス
+= sxmml 開発者向け内部リファレンス（設計解説）
 :toc: left
 
-この索引は、sxmml を保守・改修する際に各モジュールの設計解説と公開内部定義を名前から探すためのものです。動作環境は Gauche 0.9.15 です。内部の名前は MML 記述者向け API を示しません。公開機能の使い方は xref:../sxmml-reference-manual.adoc[MML 記述者向けリファレンス]、MML 文字列の記法は xref:../sxmml-mml-manual.adoc[MML コマンドマニュアル]を参照してください。
+このディレクトリには、sxmml を保守・改修するためのモジュール別設計解説（責務・データ構造・アルゴリズム・不変条件・非公開ヘルパー群の概要）を配置しています。動作環境は Gauche 0.9.15 です。内部の名前は MML 記述者向け API を示しません。公開機能の使い方は xref:../sxmml-reference-manual.adoc[MML 記述者向けリファレンス]、MML 文字列の記法は xref:../sxmml-mml-manual.adoc[MML コマンドマニュアル]を参照してください。
 
-モジュール間の流れは xref:../architecture.adoc[構成と設計]、改修手順と本リファレンスの再生成手順は xref:../developer-guide.adoc[開発・改修手順]、識別子の命名と改名の判断は xref:naming-conventions.adoc[命名規約]を参照してください。
+モジュール間の流れは xref:../architecture.adoc[構成と設計]、改修手順は xref:../developer-guide.adoc[開発・改修手順]、識別子の命名と改名の判断は xref:naming-conventions.adoc[命名規約]を参照してください。
 
-== 構成と読み方
+== 公開 API 一覧と名前順索引の生成
 
-各モジュールのページは、設計方針・データ構造・不変条件・非公開ヘルパー群の概要を記す手書き解説と、ソースコードから自動生成する「公開 API」節の 2 層で構成しています。
+各モジュールの公開（`export`）定義の仕様は、本体ソースコード（`++sxmml/*.scm++`・`++sxmml/backend/*.scm++`・`++src/lib/sxmml_*lib.scm++`）の直前 `;;` ドキュメントコメントを正本としています。
 
-* 掲載対象は `sxmml.scm`（集約のみ）を除く全モジュールの公開（`export`）定義です。非公開の `%`・`$` 補助手続きや `sxlc` の直下定義は名前順索引には含めず、各モジュールの解説内で群として説明します。
-* 各モジュールの公開 API 節はソースコードの定義順、本ページの名前順索引は識別子名の辞書順で自動生成しています。
-* `define-condition-type`・`define-record-type` はモジュール本文で定義フォーム単位にまとめ、名前順索引では公開シンボルごとに該当項目へリンクします。
+手書き設計解説と公開 API 節を合成した完全版と名前順索引は、リポジトリのルートで `make internal-ref` を実行することで `build/internal-reference/`（ソース外ビルド時は `<builddir>/internal-reference/`）へ生成できます。HTML 変換を含む手順は xref:../developer-guide.adoc#文書生成の現状[文書生成の現状]を参照してください。
 
-// BEGIN AUTO-GENERATED INDEX
-全 22 モジュールの公開定義（手続き 175 件、クラス 66 件、マクロ 15 件、合計 256 件）を掲載します。
+== モジュール別設計解説
 
-== モジュール別目次
-
-[cols="2,3,1",options="header"]
+[cols="2,3",options="header"]
 |===
-|モジュール |内容 |公開項目数
-|xref:classes.adoc[`sxmml.classes`] |クラスとエラー型 |67
-|xref:command.adoc[`sxmml.command`] |共通コマンド処理 |16
-|xref:compiler.adoc[`sxmml.compiler`] |コンパイル処理 |7
-|xref:environment.adoc[`sxmml.environment`] |状態管理 |36
-|xref:form.adoc[`sxmml.form`] |エラー文脈とフォーム位置 |8
-|xref:mml.adoc[`sxmml.mml`] |手続きとパーサー |2
-|xref:native.adoc[`sxmml.native`] |C 接続 |3
-|xref:optimizer.adoc[`sxmml.optimizer`] |IR 列最適化 |13
-|xref:output.adoc[`sxmml.output`] |出力準備 |4
-|xref:processor.adoc[`sxmml.processor`] |MML 加工 |3
-|xref:repeat-tree.adoc[`sxmml.repeat-tree`] |反復木による列の圧縮 |23
-|xref:util.adoc[`sxmml.util`] |補助手続き |1
-|xref:voice.adoc[`sxmml.voice`] |音色定義 |11
-|xref:fmp7-source.adoc[`sxmml.backend.fmp7-source`] |FMP7 ソース生成 |1
-|xref:fmp7.adoc[`sxmml.backend.fmp7`] |パート割り当てと IR 解析 |8
-|xref:mucom88-source.adoc[`sxmml.backend.mucom88-source`] |MUCOM88 ソース生成 |1
-|xref:mucom88.adoc[`sxmml.backend.mucom88`] |共通規則と状態解析 |18
-|xref:nsdlib-source.adoc[`sxmml.backend.nsdlib-source`] |NSD.Lib ソース生成 |1
-|xref:nsdlib.adoc[`sxmml.backend.nsdlib`] |トラック割り当てと IR 解析 |3
-|xref:pmd-binary.adoc[`sxmml.backend.pmd-binary`] |PMD バイナリ生成 |4
-|xref:pmd-source.adoc[`sxmml.backend.pmd-source`] |PMD ソース生成 |3
-|xref:pmd.adoc[`sxmml.backend.pmd`] |共通処理 |23
+|モジュール |内容
+|xref:classes.adoc[`sxmml.classes`] |クラスとエラー型
+|xref:command.adoc[`sxmml.command`] |共通コマンド処理
+|xref:compiler.adoc[`sxmml.compiler`] |コンパイル処理
+|xref:environment.adoc[`sxmml.environment`] |状態管理
+|xref:form.adoc[`sxmml.form`] |エラー文脈とフォーム位置
+|xref:mml.adoc[`sxmml.mml`] |手続きとパーサー
+|xref:native.adoc[`sxmml.native`] |C 接続
+|xref:optimizer.adoc[`sxmml.optimizer`] |IR 列最適化
+|xref:output.adoc[`sxmml.output`] |出力準備
+|xref:processor.adoc[`sxmml.processor`] |MML 加工
+|xref:repeat-tree.adoc[`sxmml.repeat-tree`] |反復木による列の圧縮
+|xref:util.adoc[`sxmml.util`] |補助手続き
+|xref:voice.adoc[`sxmml.voice`] |音色定義
+|xref:fmp7.adoc[`sxmml.backend.fmp7`] |パート割り当てと IR 解析
+|xref:fmp7-source.adoc[`sxmml.backend.fmp7-source`] |FMP7 ソース生成
+|xref:mucom88.adoc[`sxmml.backend.mucom88`] |共通規則と状態解析
+|xref:mucom88-source.adoc[`sxmml.backend.mucom88-source`] |MUCOM88 ソース生成
+|xref:nsdlib.adoc[`sxmml.backend.nsdlib`] |トラック割り当てと IR 解析
+|xref:nsdlib-source.adoc[`sxmml.backend.nsdlib-source`] |NSD.Lib ソース生成
+|xref:pmd.adoc[`sxmml.backend.pmd`] |共通処理
+|xref:pmd-source.adoc[`sxmml.backend.pmd-source`] |PMD ソース生成
+|xref:pmd-binary.adoc[`sxmml.backend.pmd-binary`] |PMD バイナリ生成
 |===
-
-== 名前順索引
-
-[cols="2,2,1,1",options="header"]
-|===
-|名前 |定義モジュール |種類 |本文
-|`++<sxmml-envelope>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-envelope[項目へ]
-|`++<sxmml-environment>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-environment[項目へ]
-|`++<sxmml-error>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-error[項目へ]
-|`++<sxmml-fmp7-lfo-set>++` |`sxmml.backend.fmp7` |クラス |xref:fmp7.adoc#ref-fmp7-class-sxmml-fmp7-lfo-set[項目へ]
-|`++<sxmml-form-syntax-error>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-form-syntax-error[項目へ]
-|`++<sxmml-lfo>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-lfo[項目へ]
-|`++<sxmml-mml-context>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-mml-context[項目へ]
-|`++<sxmml-mml-control>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-mml-control[項目へ]
-|`++<sxmml-mml-detune>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-mml-detune[項目へ]
-|`++<sxmml-mml-envelope>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-mml-envelope[項目へ]
-|`++<sxmml-mml-gate-time>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-mml-gate-time[項目へ]
-|`++<sxmml-mml-hardware-lfo>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-mml-hardware-lfo[項目へ]
-|`++<sxmml-mml-lfo-command>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-mml-lfo-command[項目へ]
-|`++<sxmml-mml-lfo-switch>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-mml-lfo-switch[項目へ]
-|`++<sxmml-mml-lfo>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-mml-lfo[項目へ]
-|`++<sxmml-mml-loop>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-mml-loop[項目へ]
-|`++<sxmml-mml-noise-frequency>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-mml-noise-frequency[項目へ]
-|`++<sxmml-mml-note>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-mml-note[項目へ]
-|`++<sxmml-mml-output-switch>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-mml-output-switch[項目へ]
-|`++<sxmml-mml-pan>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-mml-pan[項目へ]
-|`++<sxmml-mml-portamento>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-mml-portamento[項目へ]
-|`++<sxmml-mml-repeat-break>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-mml-repeat-break[項目へ]
-|`++<sxmml-mml-repeat-end>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-mml-repeat-end[項目へ]
-|`++<sxmml-mml-repeat-start>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-mml-repeat-start[項目へ]
-|`++<sxmml-mml-rest>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-mml-rest[項目へ]
-|`++<sxmml-mml-setting>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-mml-setting[項目へ]
-|`++<sxmml-mml-shared-setting>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-mml-shared-setting[項目へ]
-|`++<sxmml-mml-syntax-error>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-mml-syntax-error[項目へ]
-|`++<sxmml-mml-tempo-absolute>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-mml-tempo-absolute[項目へ]
-|`++<sxmml-mml-tempo>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-mml-tempo[項目へ]
-|`++<sxmml-mml-tie>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-mml-tie[項目へ]
-|`++<sxmml-mml-timed>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-mml-timed[項目へ]
-|`++<sxmml-mml-track-setting>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-mml-track-setting[項目へ]
-|`++<sxmml-mml-transpose-change>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-mml-transpose-change[項目へ]
-|`++<sxmml-mml-transpose>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-mml-transpose[項目へ]
-|`++<sxmml-mml-voice>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-mml-voice[項目へ]
-|`++<sxmml-mml-volume-change>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-mml-volume-change[項目へ]
-|`++<sxmml-mml-volume>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-mml-volume[項目へ]
-|`++<sxmml-mml>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-mml[項目へ]
-|`++<sxmml-mode>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-mode[項目へ]
-|`++<sxmml-mucom88-fm-voices>++` |`sxmml.backend.mucom88` |クラス |xref:mucom88.adoc#ref-mucom88-class-sxmml-mucom88-fm-voices[項目へ]
-|`++<sxmml-mucom88-lfo-set>++` |`sxmml.backend.mucom88` |クラス |xref:mucom88.adoc#ref-mucom88-class-sxmml-mucom88-lfo-set[項目へ]
-|`++<sxmml-opm-voice>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-opm-voice[項目へ]
-|`++<sxmml-opmn-voice>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-opmn-voice[項目へ]
-|`++<sxmml-opn-voice>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-opn-voice[項目へ]
-|`++<sxmml-output-environment>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-output-environment[項目へ]
-|`++<sxmml-output-result>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-output-result[項目へ]
-|`++<sxmml-output-track>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-output-track[項目へ]
-|`++<sxmml-pmd-binary-environment>++` |`sxmml.backend.pmd-binary` |クラス |xref:pmd-binary.adoc#ref-pmd-binary-class-sxmml-pmd-binary-environment[項目へ]
-|`++<sxmml-pmd-fm-voices>++` |`sxmml.backend.pmd` |クラス |xref:pmd.adoc#ref-pmd-class-sxmml-pmd-fm-voices[項目へ]
-|`++<sxmml-pmd-hardware-lfo-delay>++` |`sxmml.backend.pmd` |クラス |xref:pmd.adoc#ref-pmd-class-sxmml-pmd-hardware-lfo-delay[項目へ]
-|`++<sxmml-pmd-hardware-lfo>++` |`sxmml.backend.pmd` |クラス |xref:pmd.adoc#ref-pmd-class-sxmml-pmd-hardware-lfo[項目へ]
-|`++<sxmml-pmd-lfo-evolution>++` |`sxmml.backend.pmd` |クラス |xref:pmd.adoc#ref-pmd-class-sxmml-pmd-lfo-evolution[項目へ]
-|`++<sxmml-pmd-slot-mask>++` |`sxmml.backend.pmd` |クラス |xref:pmd.adoc#ref-pmd-class-sxmml-pmd-slot-mask[項目へ]
-|`++<sxmml-reference-error>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-reference-error[項目へ]
-|`++<sxmml-rhythm-dump>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-rhythm-dump[項目へ]
-|`++<sxmml-rhythm-emit>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-rhythm-emit[項目へ]
-|`++<sxmml-rhythm-pan>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-rhythm-pan[項目へ]
-|`++<sxmml-rhythm-volume-change>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-rhythm-volume-change[項目へ]
-|`++<sxmml-rhythm-volume>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-rhythm-volume[項目へ]
-|`++<sxmml-rhythm>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-rhythm[項目へ]
-|`++<sxmml-source-context>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-source-context[項目へ]
-|`++<sxmml-syntax-error>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-syntax-error[項目へ]
-|`++<sxmml-track-context>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-track-context[項目へ]
-|`++<sxmml-value-error>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-value-error[項目へ]
-|`++<sxmml-voice>++` |`sxmml.classes` |クラス |xref:classes.adoc#ref-classes-class-sxmml-voice[項目へ]
-|`++concat-left++` |`sxmml.repeat-tree` |手続き |xref:repeat-tree.adoc#ref-repeat-tree-concat-left[項目へ]
-|`++concat-right++` |`sxmml.repeat-tree` |手続き |xref:repeat-tree.adoc#ref-repeat-tree-concat-right[項目へ]
-|`++concat?++` |`sxmml.repeat-tree` |手続き |xref:repeat-tree.adoc#ref-repeat-tree-concat-p[項目へ]
-|`++define-envelope++` |`sxmml.environment` |マクロ |xref:environment.adoc#ref-environment-define-envelope[項目へ]
-|`++define-lfo++` |`sxmml.environment` |マクロ |xref:environment.adoc#ref-environment-define-lfo[項目へ]
-|`++define-metadata++` |`sxmml.environment` |マクロ |xref:environment.adoc#ref-environment-define-metadata[項目へ]
-|`++define-opm-voice++` |`sxmml.voice` |マクロ |xref:voice.adoc#ref-voice-define-opm-voice[項目へ]
-|`++define-opn-voice++` |`sxmml.voice` |マクロ |xref:voice.adoc#ref-voice-define-opn-voice[項目へ]
-|`++define-pcm-voice++` |`sxmml.voice` |マクロ |xref:voice.adoc#ref-voice-define-pcm-voice[項目へ]
-|`++define-track++` |`sxmml.environment` |マクロ |xref:environment.adoc#ref-environment-define-track[項目へ]
-|`++define-waveform++` |`sxmml.voice` |マクロ |xref:voice.adoc#ref-voice-define-waveform[項目へ]
-|`++final-count++` |`sxmml.repeat-tree` |手続き |xref:repeat-tree.adoc#ref-repeat-tree-final-count[項目へ]
-|`++final-prefix++` |`sxmml.repeat-tree` |手続き |xref:repeat-tree.adoc#ref-repeat-tree-final-prefix[項目へ]
-|`++final-suffix++` |`sxmml.repeat-tree` |手続き |xref:repeat-tree.adoc#ref-repeat-tree-final-suffix[項目へ]
-|`++final?++` |`sxmml.repeat-tree` |手続き |xref:repeat-tree.adoc#ref-repeat-tree-final-p[項目へ]
-|`++literal-index++` |`sxmml.repeat-tree` |手続き |xref:repeat-tree.adoc#ref-repeat-tree-literal-index[項目へ]
-|`++literal?++` |`sxmml.repeat-tree` |手続き |xref:repeat-tree.adoc#ref-repeat-tree-literal-p[項目へ]
-|`++make-concat++` |`sxmml.repeat-tree` |手続き |xref:repeat-tree.adoc#ref-repeat-tree-make-concat[項目へ]
-|`++make-final++` |`sxmml.repeat-tree` |手続き |xref:repeat-tree.adoc#ref-repeat-tree-make-final[項目へ]
-|`++make-literal++` |`sxmml.repeat-tree` |手続き |xref:repeat-tree.adoc#ref-repeat-tree-make-literal[項目へ]
-|`++make-repeat++` |`sxmml.repeat-tree` |手続き |xref:repeat-tree.adoc#ref-repeat-tree-make-repeat[項目へ]
-|`++make-repeat-tree-settings++` |`sxmml.repeat-tree` |手続き |xref:repeat-tree.adoc#ref-repeat-tree-make-repeat-tree-settings[項目へ]
-|`++make-sxmml-mml-parser++` |`sxmml.mml` |手続き |xref:mml.adoc#ref-mml-make-sxmml-mml-parser[項目へ]
-|`++make-sxmml-native-ir-comparison++` |`sxmml.native` |手続き |xref:native.adoc#ref-native-make-sxmml-native-ir-comparison[項目へ]
-|`++make-sxmml-output-environment++` |`sxmml.output` |手続き |xref:output.adoc#ref-output-make-sxmml-output-environment[項目へ]
-|`++make-sxmml-rhythm-parser++` |`sxmml.mml` |手続き |xref:mml.adoc#ref-mml-make-sxmml-rhythm-parser[項目へ]
-|`++mml++` |`sxmml.compiler` |マクロ |xref:compiler.adoc#ref-compiler-mml[項目へ]
-|`++mml-delay++` |`sxmml.processor` |マクロ |xref:processor.adoc#ref-processor-mml-delay[項目へ]
-|`++mml-echo++` |`sxmml.processor` |マクロ |xref:processor.adoc#ref-processor-mml-echo[項目へ]
-|`++mml-repeat++` |`sxmml.processor` |マクロ |xref:processor.adoc#ref-processor-mml-repeat[項目へ]
-|`++rename-track++` |`sxmml.environment` |マクロ |xref:environment.adoc#ref-environment-rename-track[項目へ]
-|`++repeat-body++` |`sxmml.repeat-tree` |手続き |xref:repeat-tree.adoc#ref-repeat-tree-repeat-body[項目へ]
-|`++repeat-count++` |`sxmml.repeat-tree` |手続き |xref:repeat-tree.adoc#ref-repeat-tree-repeat-count[項目へ]
-|`++repeat-tree-compress++` |`sxmml.repeat-tree` |手続き |xref:repeat-tree.adoc#ref-repeat-tree-repeat-tree-compress[項目へ]
-|`++repeat-tree-settings-allow-final?++` |`sxmml.repeat-tree` |手続き |xref:repeat-tree.adoc#ref-repeat-tree-repeat-tree-settings-allow-final-p[項目へ]
-|`++repeat-tree-settings-final-costs++` |`sxmml.repeat-tree` |手続き |xref:repeat-tree.adoc#ref-repeat-tree-repeat-tree-settings-final-costs[項目へ]
-|`++repeat-tree-settings-repeat-costs++` |`sxmml.repeat-tree` |手続き |xref:repeat-tree.adoc#ref-repeat-tree-repeat-tree-settings-repeat-costs[項目へ]
-|`++repeat-tree-settings-window++` |`sxmml.repeat-tree` |手続き |xref:repeat-tree.adoc#ref-repeat-tree-repeat-tree-settings-window[項目へ]
-|`++repeat-tree-settings?++` |`sxmml.repeat-tree` |手続き |xref:repeat-tree.adoc#ref-repeat-tree-repeat-tree-settings-p[項目へ]
-|`++repeat?++` |`sxmml.repeat-tree` |手続き |xref:repeat-tree.adoc#ref-repeat-tree-repeat-p[項目へ]
-|`++rhythm++` |`sxmml.compiler` |マクロ |xref:compiler.adoc#ref-compiler-rhythm[項目へ]
-|`++sxmml-bpm->timer-b++` |`sxmml.util` |手続き |xref:util.adoc#ref-util-sxmml-bpm-to-timer-b[項目へ]
-|`++sxmml-command-default-length-set!++` |`sxmml.command` |手続き |xref:command.adoc#ref-command-sxmml-command-default-length-set-bang[項目へ]
-|`++sxmml-command-loop!++` |`sxmml.command` |手続き |xref:command.adoc#ref-command-sxmml-command-loop-bang[項目へ]
-|`++sxmml-command-note!++` |`sxmml.command` |手続き |xref:command.adoc#ref-command-sxmml-command-note-bang[項目へ]
-|`++sxmml-command-note-length->ticks++` |`sxmml.command` |手続き |xref:command.adoc#ref-command-sxmml-command-note-length-to-ticks[項目へ]
-|`++sxmml-command-note-pitch++` |`sxmml.command` |手続き |xref:command.adoc#ref-command-sxmml-command-note-pitch[項目へ]
-|`++sxmml-command-note-transpose-set!++` |`sxmml.command` |手続き |xref:command.adoc#ref-command-sxmml-command-note-transpose-set-bang[項目へ]
-|`++sxmml-command-octave-set!++` |`sxmml.command` |手続き |xref:command.adoc#ref-command-sxmml-command-octave-set-bang[項目へ]
-|`++sxmml-command-octave-shift!++` |`sxmml.command` |手続き |xref:command.adoc#ref-command-sxmml-command-octave-shift-bang[項目へ]
-|`++sxmml-command-portamento!++` |`sxmml.command` |手続き |xref:command.adoc#ref-command-sxmml-command-portamento-bang[項目へ]
-|`++sxmml-command-repeat-break!++` |`sxmml.command` |手続き |xref:command.adoc#ref-command-sxmml-command-repeat-break-bang[項目へ]
-|`++sxmml-command-repeat-end!++` |`sxmml.command` |手続き |xref:command.adoc#ref-command-sxmml-command-repeat-end-bang[項目へ]
-|`++sxmml-command-repeat-start!++` |`sxmml.command` |手続き |xref:command.adoc#ref-command-sxmml-command-repeat-start-bang[項目へ]
-|`++sxmml-command-rest!++` |`sxmml.command` |手続き |xref:command.adoc#ref-command-sxmml-command-rest-bang[項目へ]
-|`++sxmml-command-rhythm-on!++` |`sxmml.command` |手続き |xref:command.adoc#ref-command-sxmml-command-rhythm-on-bang[項目へ]
-|`++sxmml-command-volume-down++` |`sxmml.command` |手続き |xref:command.adoc#ref-command-sxmml-command-volume-down[項目へ]
-|`++sxmml-command-volume-up++` |`sxmml.command` |手続き |xref:command.adoc#ref-command-sxmml-command-volume-up[項目へ]
-|`++sxmml-compile-mml!++` |`sxmml.compiler` |手続き |xref:compiler.adoc#ref-compiler-sxmml-compile-mml-bang[項目へ]
-|`++sxmml-compile-rhythm!++` |`sxmml.compiler` |手続き |xref:compiler.adoc#ref-compiler-sxmml-compile-rhythm-bang[項目へ]
-|`++sxmml-compile-string!++` |`sxmml.compiler` |手続き |xref:compiler.adoc#ref-compiler-sxmml-compile-string-bang[項目へ]
-|`++sxmml-compile-track-mml++` |`sxmml.compiler` |手続き |xref:compiler.adoc#ref-compiler-sxmml-compile-track-mml[項目へ]
-|`++sxmml-compile-track-rhythm++` |`sxmml.compiler` |手続き |xref:compiler.adoc#ref-compiler-sxmml-compile-track-rhythm[項目へ]
-|`++sxmml-default-output-path-get++` |`sxmml.environment` |手続き |xref:environment.adoc#ref-environment-sxmml-default-output-path-get[項目へ]
-|`++sxmml-default-output-path-set!++` |`sxmml.environment` |手続き |xref:environment.adoc#ref-environment-sxmml-default-output-path-set-bang[項目へ]
-|`++sxmml-envelope-get++` |`sxmml.environment` |手続き |xref:environment.adoc#ref-environment-sxmml-envelope-get[項目へ]
-|`++sxmml-envelope-set!++` |`sxmml.environment` |手続き |xref:environment.adoc#ref-environment-sxmml-envelope-set-bang[項目へ]
-|`++sxmml-environment++` |`sxmml.environment` |手続き |xref:environment.adoc#ref-environment-sxmml-environment[項目へ]
-|`++sxmml-error-with-context++` |`sxmml.form` |手続き |xref:form.adoc#ref-form-sxmml-error-with-context[項目へ]
-|`++sxmml-error?++` |`sxmml.classes` |手続き |xref:classes.adoc#ref-classes-sxmml-error-p[項目へ]
-|`++sxmml-fmp7-envelope-values++` |`sxmml.backend.fmp7` |手続き |xref:fmp7.adoc#ref-fmp7-sxmml-fmp7-envelope-values[項目へ]
-|`++sxmml-fmp7-for-each-track-ir++` |`sxmml.backend.fmp7` |手続き |xref:fmp7.adoc#ref-fmp7-sxmml-fmp7-for-each-track-ir[項目へ]
-|`++sxmml-fmp7-ir-optimize++` |`sxmml.backend.fmp7` |手続き |xref:fmp7.adoc#ref-fmp7-sxmml-fmp7-ir-optimize[項目へ]
-|`++sxmml-fmp7-ir-prepare++` |`sxmml.backend.fmp7` |手続き |xref:fmp7.adoc#ref-fmp7-sxmml-fmp7-ir-prepare[項目へ]
-|`++sxmml-fmp7-lfo-values++` |`sxmml.backend.fmp7` |手続き |xref:fmp7.adoc#ref-fmp7-sxmml-fmp7-lfo-values[項目へ]
-|`++sxmml-fmp7-pcm-reference-resolve++` |`sxmml.backend.fmp7` |手続き |xref:fmp7.adoc#ref-fmp7-sxmml-fmp7-pcm-reference-resolve[項目へ]
-|`++sxmml-fmp7-source-output++` |`sxmml.backend.fmp7-source` |手続き |xref:fmp7-source.adoc#ref-fmp7-source-sxmml-fmp7-source-output[項目へ]
-|`++sxmml-fmp7-tracks-prepare++` |`sxmml.backend.fmp7` |手続き |xref:fmp7.adoc#ref-fmp7-sxmml-fmp7-tracks-prepare[項目へ]
-|`++sxmml-form-call++` |`sxmml.form` |手続き |xref:form.adoc#ref-form-sxmml-form-call[項目へ]
-|`++sxmml-form-error++` |`sxmml.form` |手続き |xref:form.adoc#ref-form-sxmml-form-error[項目へ]
-|`++sxmml-form-location++` |`sxmml.form` |手続き |xref:form.adoc#ref-form-sxmml-form-location[項目へ]
-|`++sxmml-form-name->symbol++` |`sxmml.form` |手続き |xref:form.adoc#ref-form-sxmml-form-name-to-symbol[項目へ]
-|`++sxmml-form-syntax-error?++` |`sxmml.classes` |手続き |xref:classes.adoc#ref-classes-sxmml-form-syntax-error-p[項目へ]
-|`++sxmml-form-warn++` |`sxmml.form` |手続き |xref:form.adoc#ref-form-sxmml-form-warn[項目へ]
-|`++sxmml-form-warn-at++` |`sxmml.form` |手続き |xref:form.adoc#ref-form-sxmml-form-warn-at[項目へ]
-|`++sxmml-form-wrap++` |`sxmml.form` |手続き |xref:form.adoc#ref-form-sxmml-form-wrap[項目へ]
-|`++sxmml-ir-compress-repeats++` |`sxmml.optimizer` |手続き |xref:optimizer.adoc#ref-optimizer-sxmml-ir-compress-repeats[項目へ]
-|`++sxmml-ir-compress-repeats-batch++` |`sxmml.optimizer` |手続き |xref:optimizer.adoc#ref-optimizer-sxmml-ir-compress-repeats-batch[項目へ]
-|`++sxmml-ir-flatten++` |`sxmml.output` |手続き |xref:output.adoc#ref-output-sxmml-ir-flatten[項目へ]
-|`++sxmml-ir-merge-rests++` |`sxmml.optimizer` |手続き |xref:optimizer.adoc#ref-optimizer-sxmml-ir-merge-rests[項目へ]
-|`++sxmml-ir-optimize++` |`sxmml.optimizer` |手続き |xref:optimizer.adoc#ref-optimizer-sxmml-ir-optimize[項目へ]
-|`++sxmml-ir-optimize-full-repeat++` |`sxmml.optimizer` |手続き |xref:optimizer.adoc#ref-optimizer-sxmml-ir-optimize-full-repeat[項目へ]
-|`++sxmml-ir-optimize-local++` |`sxmml.optimizer` |手続き |xref:optimizer.adoc#ref-optimizer-sxmml-ir-optimize-local[項目へ]
-|`++sxmml-ir-optimize-with-repeat-expansion++` |`sxmml.optimizer` |手続き |xref:optimizer.adoc#ref-optimizer-sxmml-ir-optimize-with-repeat-expansion[項目へ]
-|`++sxmml-ir-optimize-with-repeats++` |`sxmml.optimizer` |手続き |xref:optimizer.adoc#ref-optimizer-sxmml-ir-optimize-with-repeats[項目へ]
-|`++sxmml-ir-register!++` |`sxmml.environment` |手続き |xref:environment.adoc#ref-environment-sxmml-ir-register-bang[項目へ]
-|`++sxmml-ir-relative-setting?++` |`sxmml.optimizer` |手続き |xref:optimizer.adoc#ref-optimizer-sxmml-ir-relative-setting-p[項目へ]
-|`++sxmml-ir-remove-redundant-settings++` |`sxmml.optimizer` |手続き |xref:optimizer.adoc#ref-optimizer-sxmml-ir-remove-redundant-settings[項目へ]
-|`++sxmml-ir-setting-key++` |`sxmml.optimizer` |手続き |xref:optimizer.adoc#ref-optimizer-sxmml-ir-setting-key[項目へ]
-|`++sxmml-ir-state-key++` |`sxmml.optimizer` |手続き |xref:optimizer.adoc#ref-optimizer-sxmml-ir-state-key[項目へ]
-|`++sxmml-lfo-get++` |`sxmml.environment` |手続き |xref:environment.adoc#ref-environment-sxmml-lfo-get[項目へ]
-|`++sxmml-lfo-set!++` |`sxmml.environment` |手続き |xref:environment.adoc#ref-environment-sxmml-lfo-set-bang[項目へ]
-|`++sxmml-metadata-get++` |`sxmml.environment` |手続き |xref:environment.adoc#ref-environment-sxmml-metadata-get[項目へ]
-|`++sxmml-metadata-set!++` |`sxmml.environment` |手続き |xref:environment.adoc#ref-environment-sxmml-metadata-set-bang[項目へ]
-|`++sxmml-mml-syntax-error?++` |`sxmml.classes` |手続き |xref:classes.adoc#ref-classes-sxmml-mml-syntax-error-p[項目へ]
-|`++sxmml-mode++` |`sxmml.environment` |マクロ |xref:environment.adoc#ref-environment-sxmml-mode[項目へ]
-|`++sxmml-mode-find++` |`sxmml.environment` |手続き |xref:environment.adoc#ref-environment-sxmml-mode-find[項目へ]
-|`++sxmml-mode-fixed++` |`sxmml.environment` |手続き |xref:environment.adoc#ref-environment-sxmml-mode-fixed[項目へ]
-|`++sxmml-mode-get++` |`sxmml.environment` |手続き |xref:environment.adoc#ref-environment-sxmml-mode-get[項目へ]
-|`++sxmml-mode-list++` |`sxmml.environment` |手続き |xref:environment.adoc#ref-environment-sxmml-mode-list[項目へ]
-|`++sxmml-mode-register!++` |`sxmml.environment` |手続き |xref:environment.adoc#ref-environment-sxmml-mode-register-bang[項目へ]
-|`++sxmml-mode-select!++` |`sxmml.environment` |手続き |xref:environment.adoc#ref-environment-sxmml-mode-select-bang[項目へ]
-|`++sxmml-mode-selected?++` |`sxmml.environment` |手続き |xref:environment.adoc#ref-environment-sxmml-mode-selected-p[項目へ]
-|`++sxmml-mucom88-default-osc-speed++` |`sxmml.backend.mucom88` |手続き |xref:mucom88.adoc#ref-mucom88-sxmml-mucom88-default-osc-speed[項目へ]
-|`++sxmml-mucom88-envelope-values++` |`sxmml.backend.mucom88` |手続き |xref:mucom88.adoc#ref-mucom88-sxmml-mucom88-envelope-values[項目へ]
-|`++sxmml-mucom88-fm-voice-number!++` |`sxmml.backend.mucom88` |手続き |xref:mucom88.adoc#ref-mucom88-sxmml-mucom88-fm-voice-number-bang[項目へ]
-|`++sxmml-mucom88-for-each-fm-voice++` |`sxmml.backend.mucom88` |手続き |xref:mucom88.adoc#ref-mucom88-sxmml-mucom88-for-each-fm-voice[項目へ]
-|`++sxmml-mucom88-for-each-track-ir++` |`sxmml.backend.mucom88` |手続き |xref:mucom88.adoc#ref-mucom88-sxmml-mucom88-for-each-track-ir[項目へ]
-|`++sxmml-mucom88-hardware-lfo-values++` |`sxmml.backend.mucom88` |手続き |xref:mucom88.adoc#ref-mucom88-sxmml-mucom88-hardware-lfo-values[項目へ]
-|`++sxmml-mucom88-hardware-osc-values++` |`sxmml.backend.mucom88` |手続き |xref:mucom88.adoc#ref-mucom88-sxmml-mucom88-hardware-osc-values[項目へ]
-|`++sxmml-mucom88-ir-optimize++` |`sxmml.backend.mucom88` |手続き |xref:mucom88.adoc#ref-mucom88-sxmml-mucom88-ir-optimize[項目へ]
-|`++sxmml-mucom88-ir-prepare++` |`sxmml.backend.mucom88` |手続き |xref:mucom88.adoc#ref-mucom88-sxmml-mucom88-ir-prepare[項目へ]
-|`++sxmml-mucom88-lfo-values++` |`sxmml.backend.mucom88` |手続き |xref:mucom88.adoc#ref-mucom88-sxmml-mucom88-lfo-values[項目へ]
-|`++sxmml-mucom88-metadata-entries++` |`sxmml.backend.mucom88` |手続き |xref:mucom88.adoc#ref-mucom88-sxmml-mucom88-metadata-entries[項目へ]
-|`++sxmml-mucom88-pcm-voice-number++` |`sxmml.backend.mucom88` |手続き |xref:mucom88.adoc#ref-mucom88-sxmml-mucom88-pcm-voice-number[項目へ]
-|`++sxmml-mucom88-setup!++` |`sxmml.backend.mucom88` |手続き |xref:mucom88.adoc#ref-mucom88-sxmml-mucom88-setup-bang[項目へ]
-|`++sxmml-mucom88-source-output++` |`sxmml.backend.mucom88-source` |手続き |xref:mucom88-source.adoc#ref-mucom88-source-sxmml-mucom88-source-output[項目へ]
-|`++sxmml-mucom88-track-prepare++` |`sxmml.backend.mucom88` |手続き |xref:mucom88.adoc#ref-mucom88-sxmml-mucom88-track-prepare[項目へ]
-|`++sxmml-mucom88-tracks-rename-native!++` |`sxmml.backend.mucom88` |手続き |xref:mucom88.adoc#ref-mucom88-sxmml-mucom88-tracks-rename-native-bang[項目へ]
-|`++sxmml-mucom88-tracks-select++` |`sxmml.backend.mucom88` |手続き |xref:mucom88.adoc#ref-mucom88-sxmml-mucom88-tracks-select[項目へ]
-|`++sxmml-native-ir-compress++` |`sxmml.native` |手続き |xref:native.adoc#ref-native-sxmml-native-ir-compress[項目へ]
-|`++sxmml-native-repeat-tree-compress++` |`sxmml.native` |手続き |xref:native.adoc#ref-native-sxmml-native-repeat-tree-compress[項目へ]
-|`++sxmml-nsdlib-dpcm-key++` |`sxmml.backend.nsdlib` |手続き |xref:nsdlib.adoc#ref-nsdlib-sxmml-nsdlib-dpcm-key[項目へ]
-|`++sxmml-nsdlib-sequence-prepare++` |`sxmml.backend.nsdlib` |手続き |xref:nsdlib.adoc#ref-nsdlib-sxmml-nsdlib-sequence-prepare[項目へ]
-|`++sxmml-nsdlib-source-output++` |`sxmml.backend.nsdlib-source` |手続き |xref:nsdlib-source.adoc#ref-nsdlib-source-sxmml-nsdlib-source-output[項目へ]
-|`++sxmml-nsdlib-tracks-prepare++` |`sxmml.backend.nsdlib` |手続き |xref:nsdlib.adoc#ref-nsdlib-sxmml-nsdlib-tracks-prepare[項目へ]
-|`++sxmml-opm-voice-set!++` |`sxmml.voice` |手続き |xref:voice.adoc#ref-voice-sxmml-opm-voice-set-bang[項目へ]
-|`++sxmml-opmn-operator-zip++` |`sxmml.voice` |手続き |xref:voice.adoc#ref-voice-sxmml-opmn-operator-zip[項目へ]
-|`++sxmml-opn-voice-set!++` |`sxmml.voice` |手続き |xref:voice.adoc#ref-voice-sxmml-opn-voice-set-bang[項目へ]
-|`++sxmml-option-get++` |`sxmml.environment` |手続き |xref:environment.adoc#ref-environment-sxmml-option-get[項目へ]
-|`++sxmml-option-set!++` |`sxmml.environment` |手続き |xref:environment.adoc#ref-environment-sxmml-option-set-bang[項目へ]
-|`++sxmml-output-track-find++` |`sxmml.output` |手続き |xref:output.adoc#ref-output-sxmml-output-track-find[項目へ]
-|`++sxmml-output-track-most-frequent-ticks++` |`sxmml.output` |手続き |xref:output.adoc#ref-output-sxmml-output-track-most-frequent-ticks[項目へ]
-|`++sxmml-pcm-voice-set!++` |`sxmml.voice` |手続き |xref:voice.adoc#ref-voice-sxmml-pcm-voice-set-bang[項目へ]
-|`++sxmml-pmd-binary-output++` |`sxmml.backend.pmd-binary` |手続き |xref:pmd-binary.adoc#ref-pmd-binary-sxmml-pmd-binary-output[項目へ]
-|`++sxmml-pmd-check-obsolete-metadata++` |`sxmml.backend.pmd` |手続き |xref:pmd.adoc#ref-pmd-sxmml-pmd-check-obsolete-metadata[項目へ]
-|`++sxmml-pmd-envelope-values++` |`sxmml.backend.pmd` |手続き |xref:pmd.adoc#ref-pmd-sxmml-pmd-envelope-values[項目へ]
-|`++sxmml-pmd-extended-settings++` |`sxmml.backend.pmd` |手続き |xref:pmd.adoc#ref-pmd-sxmml-pmd-extended-settings[項目へ]
-|`++sxmml-pmd-fm-voice-number!++` |`sxmml.backend.pmd` |手続き |xref:pmd.adoc#ref-pmd-sxmml-pmd-fm-voice-number-bang[項目へ]
-|`++sxmml-pmd-fm3ex-parts++` |`sxmml.backend.pmd` |手続き |xref:pmd.adoc#ref-pmd-sxmml-pmd-fm3ex-parts[項目へ]
-|`++sxmml-pmd-for-each-fm-voice++` |`sxmml.backend.pmd` |手続き |xref:pmd.adoc#ref-pmd-sxmml-pmd-for-each-fm-voice[項目へ]
-|`++sxmml-pmd-for-each-track-ir++` |`sxmml.backend.pmd` |手続き |xref:pmd.adoc#ref-pmd-sxmml-pmd-for-each-track-ir[項目へ]
-|`++sxmml-pmd-hardware-lfo-values++` |`sxmml.backend.pmd` |手続き |xref:pmd.adoc#ref-pmd-sxmml-pmd-hardware-lfo-values[項目へ]
-|`++sxmml-pmd-hardware-osc-values++` |`sxmml.backend.pmd` |手続き |xref:pmd.adoc#ref-pmd-sxmml-pmd-hardware-osc-values[項目へ]
-|`++sxmml-pmd-ir-optimize++` |`sxmml.backend.pmd` |手続き |xref:pmd.adoc#ref-pmd-sxmml-pmd-ir-optimize[項目へ]
-|`++sxmml-pmd-ir-prepare++` |`sxmml.backend.pmd` |手続き |xref:pmd.adoc#ref-pmd-sxmml-pmd-ir-prepare[項目へ]
-|`++sxmml-pmd-lfo-values++` |`sxmml.backend.pmd` |手続き |xref:pmd.adoc#ref-pmd-sxmml-pmd-lfo-values[項目へ]
-|`++sxmml-pmd-metadata-value++` |`sxmml.backend.pmd` |手続き |xref:pmd.adoc#ref-pmd-sxmml-pmd-metadata-value[項目へ]
-|`++sxmml-pmd-output-tracks-select++` |`sxmml.backend.pmd` |手続き |xref:pmd.adoc#ref-pmd-sxmml-pmd-output-tracks-select[項目へ]
-|`++sxmml-pmd-pcm-voice-number++` |`sxmml.backend.pmd` |手続き |xref:pmd.adoc#ref-pmd-sxmml-pmd-pcm-voice-number[項目へ]
-|`++sxmml-pmd-ppz-parts++` |`sxmml.backend.pmd` |手続き |xref:pmd.adoc#ref-pmd-sxmml-pmd-ppz-parts[項目へ]
-|`++sxmml-pmd-setup!++` |`sxmml.backend.pmd` |手続き |xref:pmd.adoc#ref-pmd-sxmml-pmd-setup-bang[項目へ]
-|`++sxmml-pmd-slot-set!++` |`sxmml.backend.pmd` |手続き |xref:pmd.adoc#ref-pmd-sxmml-pmd-slot-set-bang[項目へ]
-|`++sxmml-pmd-source-output++` |`sxmml.backend.pmd-source` |手続き |xref:pmd-source.adoc#ref-pmd-source-sxmml-pmd-source-output[項目へ]
-|`++sxmml-pmd3-binary-output++` |`sxmml.backend.pmd-binary` |手続き |xref:pmd-binary.adoc#ref-pmd-binary-sxmml-pmd3-binary-output[項目へ]
-|`++sxmml-pmd3-source-output++` |`sxmml.backend.pmd-source` |手続き |xref:pmd-source.adoc#ref-pmd-source-sxmml-pmd3-source-output[項目へ]
-|`++sxmml-pmd4-binary-output++` |`sxmml.backend.pmd-binary` |手続き |xref:pmd-binary.adoc#ref-pmd-binary-sxmml-pmd4-binary-output[項目へ]
-|`++sxmml-pmd4-source-output++` |`sxmml.backend.pmd-source` |手続き |xref:pmd-source.adoc#ref-pmd-source-sxmml-pmd4-source-output[項目へ]
-|`++sxmml-reference-error?++` |`sxmml.classes` |手続き |xref:classes.adoc#ref-classes-sxmml-reference-error-p[項目へ]
-|`++sxmml-resolution++` |`sxmml.environment` |手続き |xref:environment.adoc#ref-environment-sxmml-resolution[項目へ]
-|`++sxmml-resolution-get++` |`sxmml.environment` |手続き |xref:environment.adoc#ref-environment-sxmml-resolution-get[項目へ]
-|`++sxmml-resolution-set!++` |`sxmml.environment` |手続き |xref:environment.adoc#ref-environment-sxmml-resolution-set-bang[項目へ]
-|`++sxmml-run-compression-jobs++` |`sxmml.optimizer` |手続き |xref:optimizer.adoc#ref-optimizer-sxmml-run-compression-jobs[項目へ]
-|`++sxmml-source-context-location++` |`sxmml.classes` |手続き |xref:classes.adoc#ref-classes-sxmml-source-context-location[項目へ]
-|`++sxmml-source-context?++` |`sxmml.classes` |手続き |xref:classes.adoc#ref-classes-sxmml-source-context-p[項目へ]
-|`++sxmml-source-file++` |`sxmml.environment` |手続き |xref:environment.adoc#ref-environment-sxmml-source-file[項目へ]
-|`++sxmml-syntax-error?++` |`sxmml.classes` |手続き |xref:classes.adoc#ref-classes-sxmml-syntax-error-p[項目へ]
-|`++sxmml-track-clear!++` |`sxmml.environment` |手続き |xref:environment.adoc#ref-environment-sxmml-track-clear-bang[項目へ]
-|`++sxmml-track-context-track++` |`sxmml.classes` |手続き |xref:classes.adoc#ref-classes-sxmml-track-context-track[項目へ]
-|`++sxmml-track-context?++` |`sxmml.classes` |手続き |xref:classes.adoc#ref-classes-sxmml-track-context-p[項目へ]
-|`++sxmml-track-delete!++` |`sxmml.environment` |手続き |xref:environment.adoc#ref-environment-sxmml-track-delete-bang[項目へ]
-|`++sxmml-track-find++` |`sxmml.environment` |手続き |xref:environment.adoc#ref-environment-sxmml-track-find[項目へ]
-|`++sxmml-track-get++` |`sxmml.environment` |手続き |xref:environment.adoc#ref-environment-sxmml-track-get[項目へ]
-|`++sxmml-track-list++` |`sxmml.environment` |手続き |xref:environment.adoc#ref-environment-sxmml-track-list[項目へ]
-|`++sxmml-track-rename!++` |`sxmml.environment` |手続き |xref:environment.adoc#ref-environment-sxmml-track-rename-bang[項目へ]
-|`++sxmml-track-set!++` |`sxmml.environment` |手続き |xref:environment.adoc#ref-environment-sxmml-track-set-bang[項目へ]
-|`++sxmml-value-error?++` |`sxmml.classes` |手続き |xref:classes.adoc#ref-classes-sxmml-value-error-p[項目へ]
-|`++sxmml-voice-set!++` |`sxmml.voice` |手続き |xref:voice.adoc#ref-voice-sxmml-voice-set-bang[項目へ]
-|`++sxmml-voice-table-find++` |`sxmml.voice` |手続き |xref:voice.adoc#ref-voice-sxmml-voice-table-find[項目へ]
-|`++sxmml-waveform-set!++` |`sxmml.voice` |手続き |xref:voice.adoc#ref-voice-sxmml-waveform-set-bang[項目へ]
-|===
-// END AUTO-GENERATED INDEX

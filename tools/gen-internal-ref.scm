@@ -1,10 +1,10 @@
 #!/usr/bin/env gosh
 ;;;
-;;; 内部リファレンス（doc/internal-reference/）自動生成・整合検証ツール
+;;; 内部リファレンス自動生成ツール
 ;;;
 ;;; 使い方:
 ;;;   make internal-ref
-;;;   GAUCHE_DYNLOAD_PATH="$PWD/build" gosh -I. tools/gen-internal-ref.scm [--srcdir=DIR] [--check]
+;;;   GAUCHE_DYNLOAD_PATH="$PWD/build" gosh -I. tools/gen-internal-ref.scm [--srcdir=DIR] [--outdir=DIR]
 ;;;
 ;;; 仕様:
 ;;;   - $(srcdir)/sxmml/*.scm および $(srcdir)/sxmml/backend/*.scm の公開定義（export）を
@@ -12,11 +12,10 @@
 ;;;     実モジュールロード後のイントロスペクションの 3 層で抽出する。
 ;;;   - sxmml.native の C 拡張定義は $(srcdir)/src/lib/sxmml_*lib.scm の
 ;;;     (inline-stub ... (define-cproc ...)) から抽出する。
-;;;   - 各 doc/internal-reference/<module>.adoc の
-;;;     "// BEGIN AUTO-GENERATED API" 〜 "// END AUTO-GENERATED API" 間、および
-;;;     doc/internal-reference/index.adoc の
-;;;     "// BEGIN AUTO-GENERATED INDEX" 〜 "// END AUTO-GENERATED INDEX" 間を更新する。
-;;;   - --check 指定時はファイルへ書き込まず、差分・不備があれば終了値 1 で終了する。
+;;;   - $(srcdir)/doc/internal-reference/<module>.adoc の手書き設計解説を読み取り専用で参照し、
+;;;     公開 API 節を結合した完成版 .adoc 一式と名前順索引付き index.adoc（および
+;;;     naming-conventions.adoc のコピー）を --outdir 先へ出力する。
+;;;   - ソースツリー内の手書き .adoc ファイルは一切書き換えない。
 ;;;
 
 (use file.util)
@@ -25,10 +24,8 @@
 (use srfi.1)
 (use srfi.13)
 
-(define *api-begin-marker* "// BEGIN AUTO-GENERATED API")
-(define *api-end-marker* "// END AUTO-GENERATED API")
-(define *index-begin-marker* "// BEGIN AUTO-GENERATED INDEX")
-(define *index-end-marker* "// END AUTO-GENERATED INDEX")
+(define *generated-banner*
+  "// このファイルは tools/gen-internal-ref.scm により自動生成されました。直接編集しないでください。")
 
 (define (usage port)
   (for-each
@@ -37,7 +34,7 @@
      ""
      "Options:"
      "  --srcdir=DIR    ソースルートディレクトリ（既定: .）"
-     "  --check         書き込まずに生成結果との一致と規約違反のみ検証する"
+     "  --outdir=DIR    生成物の出力先ディレクトリ（既定: build/internal-reference）"
      "  -h, --help      このヘルプを表示して終了する")))
 
 ;;; 文字列・AsciiDoc 整形
@@ -401,7 +398,7 @@
            (make-def-entry 'generic nm (list nm) '() cmt (list (cons 'specs specs))))))
      (reverse order))))
 
-;;; モジュール情報の収集と検証
+;;; モジュール情報の収集と整形
 
 (define (classify-value mod sym entry)
   (let ([val (global-variable-ref mod sym #f)])
@@ -635,40 +632,7 @@
       (string-trim-both (string-drop title (string-length mod-prefix)))
       title)))
 
-;;; マーカー置換
-
-(define (replace-marker-block text begin-marker end-marker new-body path)
-  (let* ([lines (string-split text #\newline)]
-         ;; 末尾改行由来の最終空要素を扱う
-         [has-trailing-nl? (and (not (string-null? text))
-                                (char=? (string-ref text (- (string-length text) 1)) #\newline))]
-         [core-lines (if has-trailing-nl? (drop-right lines 1) lines)]
-         [begin-idxs (filter-map (^[l i] (and (string=? l begin-marker) i))
-                                 core-lines (iota (length core-lines)))]
-         [end-idxs (filter-map (^[l i] (and (string=? l end-marker) i))
-                               core-lines (iota (length core-lines)))])
-    (cond
-      [(not (= (length begin-idxs) 1))
-       (values #f (format "~a: marker ~s must appear exactly once (found ~a)"
-                          path begin-marker (length begin-idxs)))]
-      [(not (= (length end-idxs) 1))
-       (values #f (format "~a: marker ~s must appear exactly once (found ~a)"
-                          path end-marker (length end-idxs)))]
-      [(>= (car begin-idxs) (car end-idxs))
-       (values #f (format "~a: marker ~s appears after ~s"
-                          path begin-marker end-marker))]
-      [else
-       (let* ([bi (car begin-idxs)]
-              [ei (car end-idxs)]
-              [before (take core-lines (+ bi 1))]
-              [after (drop core-lines ei)]
-              [body-lines (if (string-null? new-body)
-                            '()
-                            (string-split new-body #\newline))]
-              [result-lines (append before body-lines after)])
-         (values (string-append (string-join result-lines "\n") "\n") #f))])))
-
-;;; モジュール処理と索引生成
+;;; モジュール処理と出力生成
 
 (define (process-module srcdir mod-spec errors)
   (let* ([mname (list-ref mod-spec 0)]
@@ -681,7 +645,6 @@
       (set! (car errors)
             (cons (format "~a: missing module documentation file ~a" mname adoc-rel)
                   (car errors))))
-    ;; モジュールロード
     (eval `(use ,mname) (interaction-environment))
     (let* ([mod (find-module mname)]
            [exps (module-exports mod)]
@@ -700,7 +663,6 @@
            [covered (make-hash-table 'eq?)]
            [anchor-seen (make-hash-table 'equal?)]
            [index-rows '()])
-      ;; 公開シンボルの網羅性・コメント必須・アンカー一意性検査
       (for-each
        (^[e]
          (let ([exp-syms (filter (cut memq <> exps) (def-entry-symbols e))])
@@ -743,10 +705,15 @@
              [summary (if (file-exists? adoc-path)
                         (extract-adoc-summary adoc-path mname)
                         "")])
-        (list mname slug adoc-rel adoc-path api-body summary (reverse index-rows))))))
+        (list mname slug adoc-path api-body summary (reverse index-rows))))))
 
-(define (render-index-body mod-results)
-  (let* ([all-rows (append-map (cut list-ref <> 6) mod-results)]
+(define (render-module-doc hand-written-text api-body)
+  (string-append *generated-banner* "\n"
+                 (string-trim-right hand-written-text) "\n\n"
+                 api-body "\n"))
+
+(define (render-index-doc mod-results)
+  (let* ([all-rows (append-map (cut list-ref <> 5) mod-results)]
          [sorted-rows
           (sort all-rows
                 (^[a b]
@@ -776,8 +743,8 @@
           (map (^[mr]
                  (let ([mname (list-ref mr 0)]
                        [slug (list-ref mr 1)]
-                       [summary (list-ref mr 5)]
-                       [cnt (length (list-ref mr 6))])
+                       [summary (list-ref mr 4)]
+                       [cnt (length (list-ref mr 5))])
                    (format "|xref:~a.adoc[`~a`] |~a |~a"
                            slug mname (adoc-table-cell summary) cnt)))
                mod-results)]
@@ -795,30 +762,40 @@
                            slug
                            anc)))
                sorted-rows)])
-    (string-join
-     (append
-      (list summary-line
-            ""
-            "== モジュール別目次"
-            ""
-            "[cols=\"2,3,1\",options=\"header\"]"
-            "|==="
-            "|モジュール |内容 |公開項目数")
-      toc-rows
-      (list "|==="
-            ""
-            "== 名前順索引"
-            ""
-            "[cols=\"2,2,1,1\",options=\"header\"]"
-            "|==="
-            "|名前 |定義モジュール |種類 |本文")
-      idx-rows
-      (list "|==="))
+    (string-append
+     (string-join
+      (append
+       (list *generated-banner*
+             "= sxmml 開発者向け内部リファレンス"
+             ":toc: left"
+             ""
+             "この索引は、sxmml を保守・改修する際に各モジュールの設計解説と公開内部定義を名前から探すためのものです。動作環境は Gauche 0.9.15 です。内部の名前は MML 記述者向け API を示しません。公開機能の使い方は xref:../sxmml-reference-manual.adoc[MML 記述者向けリファレンス]、MML 文字列の記法は xref:../sxmml-mml-manual.adoc[MML コマンドマニュアル]を参照してください。"
+             ""
+             "モジュール間の流れは xref:../architecture.adoc[構成と設計]、改修手順は xref:../developer-guide.adoc[開発・改修手順]、識別子の命名と改名の判断は xref:naming-conventions.adoc[命名規約]を参照してください。"
+             ""
+             summary-line
+             ""
+             "== モジュール別目次"
+             ""
+             "[cols=\"2,3,1\",options=\"header\"]"
+             "|==="
+             "|モジュール |内容 |公開項目数")
+       toc-rows
+       (list "|==="
+             ""
+             "== 名前順索引"
+             ""
+             "[cols=\"2,2,1,1\",options=\"header\"]"
+             "|==="
+             "|名前 |定義モジュール |種類 |本文")
+       idx-rows
+       (list "|==="))
+      "\n")
      "\n")))
 
 (define (main args)
   (let ([srcdir "."]
-        [check-only? #f]
+        [outdir "build/internal-reference"]
         [show-help? #f])
     (let ([rest
            (guard (e [else
@@ -827,7 +804,7 @@
                       (exit 2)])
              (parse-options (cdr args)
                (["srcdir=s" (s) (set! srcdir s)]
-                ["check" () (set! check-only? #t)]
+                ["outdir=s" (s) (set! outdir s)]
                 ["h|help" () (set! show-help? #t)]
                 [else (opt . _)
                       (format (current-error-port) "error: unknown option: ~a~%" opt)
@@ -842,7 +819,6 @@
         (exit 2))
       (let* ([abs-srcdir (sys-normalize-pathname srcdir :absolute #t :canonicalize #t)]
              [modules (discover-modules abs-srcdir)]
-             [index-path (build-path abs-srcdir "doc" "internal-reference" "index.adoc")]
              [errors (list '())])
         (when (null? modules)
           (format (current-error-port) "error: no modules found under ~a~%" abs-srcdir)
@@ -854,55 +830,26 @@
           (unless (null? err-list)
             (for-each (^[msg] (format (current-error-port) "error: ~a~%" msg)) err-list)
             (exit 1))
-          (let ([targets '()]
-                [marker-errors '()])
+          (make-directory* outdir)
+          (let ([written 0])
             (for-each
              (^[mr]
-               (let* ([adoc-rel (list-ref mr 2)]
-                      [adoc-path (list-ref mr 3)]
-                      [api-body (list-ref mr 4)]
-                      [orig (file->string adoc-path)])
-                 (receive (updated err)
-                     (replace-marker-block orig *api-begin-marker* *api-end-marker*
-                                           api-body adoc-rel)
-                   (if err
-                     (push! marker-errors err)
-                     (push! targets (list adoc-rel adoc-path orig updated))))))
+               (let* ([slug (list-ref mr 1)]
+                      [src-adoc (list-ref mr 2)]
+                      [api-body (list-ref mr 3)]
+                      [out-path (build-path outdir (string-append slug ".adoc"))]
+                      [combined (render-module-doc (file->string src-adoc) api-body)])
+                 (with-output-to-file out-path (^[] (display combined)))
+                 (inc! written)))
              mod-results)
-            (if (not (file-exists? index-path))
-              (push! marker-errors "doc/internal-reference/index.adoc: file not found")
-              (let ([orig (file->string index-path)]
-                    [idx-body (render-index-body mod-results)])
-                (receive (updated err)
-                    (replace-marker-block orig *index-begin-marker* *index-end-marker*
-                                          idx-body "doc/internal-reference/index.adoc")
-                  (if err
-                    (push! marker-errors err)
-                    (push! targets (list "doc/internal-reference/index.adoc"
-                                         index-path orig updated))))))
-            (unless (null? marker-errors)
-              (for-each (^[msg] (format (current-error-port) "error: ~a~%" msg))
-                        (reverse marker-errors))
-              (exit 1))
-            (let ([changed (filter (^[t] (not (string=? (list-ref t 2) (list-ref t 3))))
-                                   (reverse targets))])
-              (cond
-                [check-only?
-                 (if (null? changed)
-                   (exit 0)
-                   (begin
-                     (format (current-error-port)
-                             "error: internal reference is out of date (~a file(s) differ):~%"
-                             (length changed))
-                     (for-each (^[t] (format (current-error-port) "  ~a~%" (car t))) changed)
-                     (exit 1)))]
-                [else
-                 (for-each
-                  (^[t]
-                    (with-output-to-file (list-ref t 1)
-                      (^[] (display (list-ref t 3)))))
-                  changed)
-                 (format (current-output-port)
-                         "Updated ~a file(s) (checked ~a file(s)).~%"
-                         (length changed) (length targets))
-                 (exit 0)]))))))))
+            (let ([idx-path (build-path outdir "index.adoc")])
+              (with-output-to-file idx-path (^[] (display (render-index-doc mod-results))))
+              (inc! written))
+            (let ([naming-src (build-path abs-srcdir "doc" "internal-reference" "naming-conventions.adoc")])
+              (when (file-exists? naming-src)
+                (copy-file naming-src (build-path outdir "naming-conventions.adoc") :if-exists :supersede)
+                (inc! written)))
+            (format (current-output-port)
+                    "Generated ~a file(s) in ~a (index: ~a).~%"
+                    written outdir (build-path outdir "index.adoc"))
+            (exit 0)))))))

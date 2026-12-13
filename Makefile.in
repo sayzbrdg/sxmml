@@ -126,7 +126,7 @@ uninstall :
 
 clean :
 	rm -f $(ARCHFILES) $(NATIVE_OBJECTS) $(NATIVE_GENERATED_C)
-	rm -rf core $(TARGET) $(GENERATED) *~ test.log so_locations
+	rm -rf core $(TARGET) $(GENERATED) $(artifact_prefix)internal-reference *~ test.log so_locations
 
 distclean : clean
 	rm -rf $(CONFIG_GENERATED)
@@ -153,7 +153,7 @@ internal-ref : $(ARCHFILES)
 	@if test ! -f "$(srcdir)/tools/gen-internal-ref.scm"; then \
 	  echo "tools/gen-internal-ref.scm is not found; cannot generate internal reference" >&2; exit 1; \
 	fi
-	$(TEST_ENV) $(GOSH) -I. -I"$(srcdir)" "$(srcdir)/tools/gen-internal-ref.scm" --srcdir "$(srcdir)"
+	$(TEST_ENV) $(GOSH) -I. -I"$(srcdir)" "$(srcdir)/tools/gen-internal-ref.scm" --srcdir "$(srcdir)" --outdir "$(artifact_prefix)internal-reference"
 
 
 # Local variables:

@@ -5,55 +5,6 @@ MML 文字列を解析して IR 列を作ります。`mml` と `rhythm` は、�
 
 実装は link:../../sxmml/compiler.scm[compiler.scm] にあります。
 
-// BEGIN AUTO-GENERATED API
-== 公開 API
-
-[[ref-compiler-sxmml-compile-mml-bang]]
-=== `++(sxmml-compile-mml! str ctx)++`
-
-`ctx` に対応する通常 MML パーサーを使い、`sxmml-compile-string!` で文字列 `str` を解析して IR 列と更新後 `ctx` を 2 値で返す。
-
-[[ref-compiler-sxmml-compile-rhythm-bang]]
-=== `++(sxmml-compile-rhythm! str ctx)++`
-
-`ctx` に対応するリズム MML パーサーを使い、`sxmml-compile-string!` で文字列 `str` を解析して IR 列と更新後 `ctx` を 2 値で返す。
-
-[[ref-compiler-sxmml-compile-string-bang]]
-=== `++(sxmml-compile-string! parser str ctx)++`
-
-文字列 `str` を `parser` で解析し、生成した IR のリスト（`++#f++` は除外）と更新後の `ctx` を 2 値で返す。
-`str` が文字列でない場合は `<sxmml-value-error>`、PEG の `<parse-error>` は `<sxmml-mml-syntax-error>` に変換し、
-取得できるトラック名を `<sxmml-track-context>` として添える。未知の Gauche 例外はそのまま送出する。
-
-[[ref-compiler-sxmml-compile-track-mml]]
-=== `++(sxmml-compile-track-mml track str)++`
-
-登録済みトラック `track` の文脈を取得して `sxmml-compile-mml!` を呼ぶ。
-未登録トラックの場合は `<sxmml-track-context>` を添えた `<sxmml-reference-error>` を送出する。
-
-[[ref-compiler-sxmml-compile-track-rhythm]]
-=== `++(sxmml-compile-track-rhythm track str)++`
-
-登録済みトラック `track` の文脈を取得して `sxmml-compile-rhythm!` を呼ぶ。
-未登録トラックの場合は `<sxmml-track-context>` を添えた `<sxmml-reference-error>` を送出する。
-
-[[ref-compiler-mml]]
-=== `++mml++`
-
-* 種別: マクロ
-
-`++(mml track body ...)++` / `++(mml (track ...) body ...)++` — 本文を 1 度評価して `write-tree` で文字列化し、
-指定トラック順に通常 MML としてコンパイル・登録する公開マクロ。形式・トラック名違反は `<sxmml-form-syntax-error>`。
-
-[[ref-compiler-rhythm]]
-=== `++rhythm++`
-
-* 種別: マクロ
-
-`++(rhythm track body ...)++` / `++(rhythm (track ...) body ...)++` — `mml` と同じ書式で、
-本文をリズム MML としてコンパイル・登録する公開マクロ。
-// END AUTO-GENERATED API
-
 == マクロ展開の内部構成
 
 非公開手続き `%mml-form-expand` が `mml`・`rhythm` 両マクロの展開を共通化しています。

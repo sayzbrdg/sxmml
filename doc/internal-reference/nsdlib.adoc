@@ -17,30 +17,6 @@ NSD.Lib 向けのソース生成（xref:nsdlib-source.adoc[`sxmml.backend.nsdlib
 * `vrc6-pulse`: TR6・TR7（最大 2 本、ドライバー `"nsd_vrc6.bin"`）
 * `vrc6-saw`: TR8（最大 1 本、ドライバー `"nsd_vrc6.bin"`）
 
-// BEGIN AUTO-GENERATED API
-== 公開 API
-
-[[ref-nsdlib-sxmml-nsdlib-tracks-prepare]]
-=== `++(sxmml-nsdlib-tracks-prepare env)++`
-
-出力環境 `env` から空でないトラックを集め、使用する拡張ドライバー名（`++"nsd_fds.bin"++`・`++"nsd_vrc6.bin"++`・`++#f++`）と
-TR 番号順の `(TR番号 音源種別 出力トラック)` リストを 2 値で返す。
-非空トラックでの音源未指定・FDS/VRC6 併用・音源本数上限超過は `<sxmml-value-error>`、未対応音源は警告して除外する。
-
-[[ref-nsdlib-sxmml-nsdlib-dpcm-key]]
-=== `++(sxmml-nsdlib-dpcm-key key)++`
-
-明示オクターブ付き音名文字列 `key`（`++^o(\d+)([a-g])([-+]*)$++`）を、`o1c` を `0` とする 0～95 のノート番号へ変換する。
-書式違反や範囲外は `<sxmml-value-error>`。
-
-[[ref-nsdlib-sxmml-nsdlib-sequence-prepare]]
-=== `++(sxmml-nsdlib-sequence-prepare ir)++`
-
-IR 列 `ir` の反復と `L` 位置を構造化・検査し、`<sxmml-mml-lfo-command>` を含む場合は到達状態を解析して
-各 LFO 操作へ出力動作（定義 ID・停止 `++#f++`・省略 `++#t++`）を注釈したノード列を返す。
-反復構造・チャンネル・LFO 到達状態の曖昧さ違反は `<sxmml-value-error>`。
-// END AUTO-GENERATED API
-
 == 内部手続きの群
 
 反復構造化（`%sequence-tree`）::

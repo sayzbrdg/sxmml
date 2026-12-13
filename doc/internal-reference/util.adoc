@@ -3,20 +3,6 @@
 
 BPM から PMD 用の Timer B 値を算出する補助手続きを提供します。実装は link:../../sxmml/util.scm[util.scm] にあります。数値演算と `floor` は Gauche 0.9.15 の動作に従います。
 
-// BEGIN AUTO-GENERATED API
-== 公開 API
-
-[[ref-util-sxmml-bpm-to-timer-b]]
-=== `++(sxmml-bpm->timer-b bpm :optional (res #f))++`
-
-正の BPM `bpm` と解像度 `res` から PMD 用の Timer B 値を計算して返す。
-`res` を省略するか `++#f++` にした場合は、現在の環境の `sxmml-resolution-get` を使用する。環境は変更しない。
-
-計算式は `++floor(256 - 208000 / (bpm * res))++` である。
-算出結果が 0～255 の範囲外になった場合は `<sxmml-value-error>` を送出する。
-ゼロ除算や非数値引数など Gauche の演算エラーは捕捉せずそのまま送出する。
-// END AUTO-GENERATED API
-
 == 実行例
 
 次の例では、既定の解像度 24 の環境で BPM 120 を PMD 用 Timer B 値へ変換します。

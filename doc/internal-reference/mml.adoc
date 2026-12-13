@@ -15,22 +15,6 @@
 
 共通コマンド層が送出する既知の `<sxmml-value-error>`（音長 0、分解能を超える付点、`L` や反復の規則違反など）は、公開パーサーの実行境界（`%make-parser-with-context`）で同じ本文の `<sxmml-mml-syntax-error>` へ変換します。
 
-// BEGIN AUTO-GENERATED API
-== 公開 API
-
-[[ref-mml-make-sxmml-mml-parser]]
-=== `++(make-sxmml-mml-parser ctx)++`
-
-通常 MML 用のトップレベル PEG パーサーを返す。
-`ctx` を解析文脈として束縛し、`<sxmml-value-error>` を同じ本文の `<sxmml-mml-syntax-error>` へ変換する境界を設ける。
-
-[[ref-mml-make-sxmml-rhythm-parser]]
-=== `++(make-sxmml-rhythm-parser ctx)++`
-
-リズム MML 用のトップレベル PEG パーサーを返す。
-`ctx` を解析文脈として束縛し、`<sxmml-value-error>` を同じ本文の `<sxmml-mml-syntax-error>` へ変換する境界を設ける。
-// END AUTO-GENERATED API
-
 == 内部パーサー群の構成
 
 * **解析文脈と構築補助**: 動的パラメータ `sxmml-mml-context` で現在の `<sxmml-mml-context>` を受け渡し、`rope\->number`・`rope\->positive-number`・`rope\->symbol`・`%$return`・`%make-mml-value-parser`・`%make-mml-command-parser`・`%make-mml-context-value-parser`・`$registered-command` などの補助群で各命令パーサーを組み立てています。
