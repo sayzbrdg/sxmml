@@ -3,11 +3,11 @@
 
 複数のバックエンド（PMD・FMP7・MUCOM88・NSD.Lib）で共有する、バックエンド固有仕様に依存しない補助手続きを提供します。
 
-実装は link:../../sxmml/backend-util.scm[backend-util.scm] にあります。`sxmml` モジュール自体はこのモジュールを `extend` せず、`src/sxlc.in` の `sxmml.backend.*` 自動読み込み対象にも含みません。依存方向は `sxmml.backend.*` → `sxmml.backend-util` → `sxmml.classes`・`sxmml.form`・`sxmml.optimizer` の一方向に保ちます。
+実装は link:../../sxmml/backend-util.scm[backend-util.scm] にあります。`sxmml` モジュール自体はこのモジュールを `extend` せず、`src/sxlc.in` の `++sxmml.backend.*++` 自動読み込み対象にも含みません。依存方向は `++sxmml.backend.*++` → `sxmml.backend-util` → `sxmml.classes`・`sxmml.form`・`sxmml.optimizer` の一方向に保ちます。
 
 == 責務と設計方針
 
-このモジュールには、エラー型・メッセージ・検査順などのバックエンド固有仕様を損なわずそのまま共有できる純粋な補助手続きだけを置きます。
+このモジュールには、エラー型・メッセージ・検査順などのバックエンド固有仕様を損なわずそのまま共有できる、バックエンド非依存の補助手続きだけを置きます。
 
 * **エラー文脈・検査・参照・整形**: `sxmml-backend-with-track-context` は xref:form.adoc[`sxmml.form`] の `sxmml-error-with-context` を使い、既知の `<sxmml-error>` かつ `<sxmml-track-context>` 未付与のときにだけトラック名を添えて再送出します。整数範囲検査・ハッシュ表参照・数値 CSV 整形は同一のエラー型・書式を共有します。
 * **ファイル出力と警告**: `sxmml-backend-output-file-atomic` と `sxmml-backend-output-text-file` は、出力先と同一ディレクトリに一時ファイルを作成して書き出し、完了後に `sys-rename` で原子的に置換します（途中失敗時は既存の出力ファイルを保護）。出力先 `#f` の検査タイミングは各バックエンドに委ねます。

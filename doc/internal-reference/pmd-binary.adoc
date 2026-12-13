@@ -56,10 +56,10 @@ L トラックの IR を K トラック（`%pmd-rhythm-deploy-track-u8vector-set
 PMD4 では続けて CP932 の NUL 終端文字列群と位置表を書き込み、R トラック末尾のメタ情報位置表ポインタを確定します。PCM 音色の番号解決は xref:pmd.adoc[`sxmml-pmd-pcm-voice-number`] を使います。
 
 出力::
-`%pmd-binary-output` が `sxmml-pmd-check-obsolete-metadata` で `filename` 警告を確認した後、先頭 `0x00`、ヘッダ、各トラック領域を一時ファイルへ書いて出力先へリネームします。
+`%pmd-binary-output` が `sxmml-pmd-check-obsolete-metadata` で `filename` 警告を確認した後、先頭 `0x00`、ヘッダ、各トラック領域を xref:backend-util.adoc[`sxmml.backend-util`] の原子的ファイル書き出しで出力します。
 
 補助::
-`%short\->le-bytes` は 16 ビット整数をリトルエンディアン 2 バイトに分けます。`%note-number\->pmd-note` は音高を PMD の 1 バイト表現へ変換し、`o1c`～`o8b` の範囲外は `%note-number\->name` の音名表記で `<sxmml-value-error>` を送出します。
+`%short\->le-bytes` は 16 ビット整数をリトルエンディアン 2 バイトに分けます。`%note-number\->pmd-note` は音高を PMD の 1 バイト表現へ変換し、`o1c`～`o8b` の範囲外は xref:pmd.adoc[`sxmml.backend.pmd`] の音名変換を使う `%note-number\->name` の表記で `<sxmml-value-error>` を送出します。LFO・エンベロープ参照や一部整数範囲検査も xref:backend-util.adoc[`sxmml.backend-util`] を使用します。
 +
 `%size-check` は先頭 `0x00` を除くデータ長が 65534 バイト（総サイズ 65535 バイト）を超えないか検査し、超過時はパラメータ `%pmd-section` が示す場所を添えて `<sxmml-error>` を送出します。`%shift-jis-u8vector-copy!` は文字列を CP932 の NUL 終端バイト列として書き込みます。`%ticks-update!` は採用トラックから最大の合計 tick と loop tick を更新します。
 

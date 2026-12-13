@@ -107,7 +107,20 @@
                (slot-ref copied 'channel)))
   (test* "上書き引数が奇数個なら <sxmml-value-error> を送出する"
          (test-error <sxmml-value-error>)
-         (sxmml-backend-ir-copy orig 'channel)))
+         (sxmml-backend-ir-copy orig 'channel))
+  (let* ([unbound (make <sxmml-mml-note>)]
+         [plain (sxmml-backend-ir-copy unbound)]
+         [partial (sxmml-backend-ir-copy unbound 'ticks 24)])
+    (test* "0 個上書きおよび部分上書きで未束縛スロットは未束縛のまま保持する"
+           '(#f #f #f #t #f #f #t 24)
+           (list (eq? unbound plain)
+                 (slot-bound? unbound 'value)
+                 (slot-bound? plain 'value)
+                 (slot-bound? plain 'ticks)
+                 (slot-ref plain 'ticks)
+                 (slot-bound? partial 'value)
+                 (slot-bound? partial 'ticks)
+                 (slot-ref partial 'ticks)))))
 
 ;; sxmml-backend-hardware-lfo-command?
 (test* "hardware チャンネルの LFO 命令のみ真を返す"
@@ -187,8 +200,9 @@
        [n (make <sxmml-mml-note> :value 48 :ticks 12)]
        ;; 長さ 12: 先頭 v1 のあと (v2 n) が 5 回＋n が 1 回（合計 n が 6 回）
        [ir (list v1 v2 n v2 n v2 n v2 n v2 n n)])
-  (test* "level 0 は入力をそのまま返す" ir
-         (sxmml-backend-ir-optimize ir 0))
+  (test* "level 0 以下は入力をそのまま返す" (list ir ir)
+         (list (sxmml-backend-ir-optimize ir 0)
+               (sxmml-backend-ir-optimize ir -1)))
   (test* "level 1 は局所整理のみ行う（先頭 v1 のみ除去）" 11
          (length (sxmml-backend-ir-optimize ir 1)))
   (test* "level 2 は冗長設定も除去する（残る v2 4 個を除去）" 7
@@ -197,10 +211,10 @@
          (length (sxmml-backend-ir-optimize ir 2
                    :local-target? (^[x] (not (is-a? x <sxmml-mml-volume>)))
                    :state-target? (^[x] (not (is-a? x <sxmml-mml-volume>))))))
-  (test* "level 3・4・9 で反復圧縮が動作する"
-         '(#t #t #t)
+  (test* "level 3・4・5・9 で反復圧縮が動作する"
+         '(#t #t #t #t)
          (map (^[lv] (any (cut is-a? <> <sxmml-mml-repeat-start>)
                           (sxmml-backend-ir-optimize ir lv :max-depth 16)))
-              '(3 4 9))))
+              '(3 4 5 9))))
 
 (test-end :exit-on-failure #t)

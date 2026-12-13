@@ -28,7 +28,6 @@
 
 (define-module sxmml.backend.pmd-source
   (use gauche.collection)
-  (use file.util)
   (use util.match)
   (use sxmml.classes)
   (use sxmml.environment)
