@@ -4,7 +4,7 @@
 
 ### 内部実装・文書の整理
 
-- `AGENTS.md` を現行の文書構成・各種ガイド参照（`doc/developer-guide.adoc`・`doc/release-guide.adoc` 等）・2 層内部リファレンス運用・変更種別に応じた確認手順に合わせて見直し、タイポ修正と関連文書の「本体のソースコード」表記統一を行った（#262）。
+- `AGENTS.md` を現行の文書構成・各種ガイド参照（`doc/developer-guide.adoc`・`doc/release-guide.adoc` 等）・2 層内部リファレンス運用・変更種別に応じた確認手順に合わせて見直し、タイポの修正と、関連文書に残っていた「製品コード」表記の「本体のソースコード」への書き換えを行った（#262）。
 - 開発者向け内部リファレンス（`doc/internal-reference/`）を、リポジトリ管理の手書き設計解説層とビルド生成の公開 API・索引層の 2 層構造へ再編し、自動生成ツール `tools/gen-internal-ref.scm` および生成ターゲット `make internal-ref`（`build/internal-reference/` へ合成済み `.adoc` 一式と名前順索引 `index.adoc` を出力）を導入した。全 22 モジュール（`nsdlib-source.adoc` を `nsdlib.adoc` / `nsdlib-source.adoc` へ分割して 1 モジュール 1 ファイルに統一）の公開定義 256 件へ直前 `;;` ドキュメントコメントを整備し、`make check` 時は `tools/test-gen-internal-ref.scm` で単体テストと一時ディレクトリへの生成検証を行う（#259）。
 - 本体ソースコードのコメント記述規約（日本語統一、Why 中心・issue 番号非参照、Scheme の `;;;`（3 行枠の大見出し／1 行の小見出し）・`;;`（公開定義直前の必須ドキュメントコメントおよび Why 補足）・`;` の使い分け、Emacs Lisp の日本語 docstring、C の `/* ... */`）を `doc/developer-guide.adoc` に定め、残っていた英語コメント・誤見出し・見出し形式の不統一・issue 番号参照を整理した（#261）。
 - 本体のソースコード（`sxmml.scm`・`sxmml/`・`src/`・`emacs/` の全 31 ファイル）のライセンスヘッダ規約（BSD 3-Clause 全文・`2024-2026` 統一、Scheme / Emacs Lisp は `;;;`、C / ヘッダは `/* ... */`、SPDX 1 行表記なし）を `doc/developer-guide.adoc` に定め、未記載ファイルへの補完および既存ファイル・`LICENSE` の表記統一を行った（#260）。

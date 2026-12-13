@@ -11,7 +11,7 @@
   - `developer-guide.adoc`（ビルド・テスト実行・文書生成・コーディングルール・ライセンスヘッダ・ソース中コメント規約）
   - `verification.adoc`（要求と検証方針・テストスイート一覧）
   - `release-guide.adoc`（配布確認・リリース手順・`NEWS.md` および GitHub Release 本文の書き方）
-- モジュール別内部リファレンスは `doc/internal-reference/` に配置されている。リポジトリには手書きの設計解説と `naming-conventions.adoc` のみを置き、公開定義の仕様は本体のソースコード直前 `;;` ドキュメントコメントを正本とする（完全版および名前順索引は `make internal-ref` で `build/internal-reference/` へ生成する）
+- モジュール別内部リファレンスは `doc/internal-reference/` に配置されている。リポジトリには手書きの設計解説・`index.adoc`・`naming-conventions.adoc` のみを置き、公開定義の仕様は本体のソースコード中の定義直前 `;;` ドキュメントコメントを正本とする（完全版および名前順索引は `make internal-ref` で `build/internal-reference/` へ生成する）
 
 ## ブランチ運用
 - 作業の起点は常に main ブランチとする。作業ブランチは main の最新から作成すること
@@ -30,7 +30,7 @@
    - コードを変更するときは、テストを先に書き、想定どおりの理由で失敗することを確かめてから実装する
    - 期待値を手で計算したときは、実装の出力と突き合わせて根拠を確かめる
    - 文書（利用者向け、`doc/internal-reference/` の設計解説、関連ガイド、`NEWS.md`）も更新する。AsciiDoc を編集したときは `asciidoctor --failure-level=WARN` と HTML 実出力で崩れやリンク切れがないことを確かめ、公開定義や `doc/internal-reference/` を変更したときは `make internal-ref` の生成も確認する
-   - コード・ビルド・テスト・配布構成を変更したときは `make check`（`emacs/sxmml-mode.el` 変更時は `make check-emacs` も）と `tools/distcheck.sh -r <ブランチ名>` で確かめる。文書のみの変更時は、上記の AsciiDoc・HTML 確認（および `doc/internal-reference/` 変更時は `make check TESTS=gen-internal-ref`）でよい
+   - コード・ビルド・テスト・配布構成を変更したときは `make check`（`emacs/sxmml-mode.el` や `test/test-sxmml-mode.el` 変更時は `make check-emacs` も）と `tools/distcheck.sh -r <ブランチ名>` で確かめる。文書のみの変更時は、上記の AsciiDoc・HTML 確認（`doc/sxlc.1.md` 変更時は `make man`、`doc/internal-reference/` 変更時は `make check TESTS=gen-internal-ref` も）でよい
    - 別のエージェントにブランチ全体をレビューさせる。読み取りだけで、GitHub には書き込まない。比べる範囲は `git merge-base origin/main <ブランチ名>` からとする
    - レビューの指摘は、直すか、理由を付けて見送る
 7. PR の作成：メンテナーの了承を得てから push し、作成する。本文は、概要（`Closes #番号`）、変更、確認、レビューの指摘の扱い、関連の順に書く
