@@ -39,26 +39,33 @@
           sxmml-command-note-pitch sxmml-command-note-length->ticks))
 (select-module sxmml.command)
 
+;; `ctx` の `default-length` スロットを `denominator` に更新し、`#f` を返す。
+;; `denominator` が `0` の場合は `<sxmml-value-error>` を送出する。
 (define (sxmml-command-default-length-set! ctx denominator)
   (%check-note-length denominator)
   (slot-set! ctx 'default-length denominator)
   #f)
 
+;; `ctx` の `current-octave` スロットを `octave` に更新し、`#f` を返す。
 (define (sxmml-command-octave-set! ctx octave)
   (slot-set! ctx 'current-octave octave)
   #f)
 
+;; `ctx` の `current-octave` スロットへオクターブ単位の差分 `delta` を加算し、`#f` を返す。
 (define (sxmml-command-octave-shift! ctx delta)
   (slot-set! ctx 'current-octave (+ (slot-ref ctx 'current-octave) delta))
   #f)
 
+;; `K$` に相当する `ctx` の `current-transpose` スロットを半音単位の `semitones` に設定し、`#f` を返す。
 (define (sxmml-command-note-transpose-set! ctx semitones)
   (slot-set! ctx 'current-transpose semitones)
   #f)
 
+;; `ctx` の `volume-delta` を `value` に持つ `<sxmml-mml-volume-change>` を返す。`ctx` は変更しない。
 (define (sxmml-command-volume-up ctx)
   (make <sxmml-mml-volume-change> :value (slot-ref ctx 'volume-delta)))
 
+;; `ctx` の `volume-delta` の符号を反転した値を `value` に持つ `<sxmml-mml-volume-change>` を返す。`ctx` は変更しない。
 (define (sxmml-command-volume-down ctx)
   (make <sxmml-mml-volume-change> :value (- (slot-ref ctx 'volume-delta))))
 
@@ -67,18 +74,23 @@
     (set-car! current (+ (car current) ticks)))
   (hash-table-update! (slot-ref ctx 'ticks-statistics) ticks (cut + 1 <>) 0))
 
+;; tick を記録し、`value` に `pitch`、`ticks` に `ticks` を持つ `<sxmml-mml-note>` を返す。
 (define (sxmml-command-note! ctx pitch ticks)
   (%record-ticks! ctx ticks)
   (make <sxmml-mml-note> :value pitch :ticks ticks))
 
+;; tick を記録し、`value` が `#f`、`ticks` に `ticks` を持つ `<sxmml-mml-rest>` を返す。
 (define (sxmml-command-rest! ctx ticks)
   (%record-ticks! ctx ticks)
   (make <sxmml-mml-rest> :value #f :ticks ticks))
 
+;; tick を記録し、`value` に `(start-pitch . end-pitch)`、`ticks` に `ticks` を持つ `<sxmml-mml-portamento>` を返す。
 (define (sxmml-command-portamento! ctx start-pitch end-pitch ticks)
   (%record-ticks! ctx ticks)
   (make <sxmml-mml-portamento> :value (cons start-pitch end-pitch) :ticks ticks))
 
+;; `loop-exists` を `#t` にし、`current-ticks` 先頭ペアの `cdr` へ現在累計 tick を記録して `<sxmml-mml-loop>` を返す。
+;; 反復の内側または同一トラック内の 2 回目以降は `<sxmml-value-error>` を送出する。
 (define (sxmml-command-loop! ctx)
   (unless (null? (slot-ref ctx 'repeat-stack))
     (error <sxmml-value-error> "loop command cannot be used inside repeats"))
@@ -89,6 +101,8 @@
     (set-cdr! current (car current)))
   (make <sxmml-mml-loop>))
 
+;; tick を記録し、指定楽器スロットを `#t` に設定した `<sxmml-rhythm-emit>` を返す。
+;; `instruments` は `bass`・`snare`・`tom`・`cymbal`・`hihat`・`rimshot` のシンボルリスト。
 (define (sxmml-command-rhythm-on! ctx instruments ticks)
   (let1 args (fold (^[instrument rest]
                      (cons* (make-keyword instrument) #t rest))
@@ -96,11 +110,14 @@
     (%record-ticks! ctx ticks)
     (apply make <sxmml-rhythm-emit> :value #t :ticks ticks args)))
 
+;; `repeat-stack` へ `#f`、`current-ticks` へ `(0 . 0)` を積み、`<sxmml-mml-repeat-start>` を返す。
 (define (sxmml-command-repeat-start! ctx)
   (slot-push! ctx 'repeat-stack #f)
   (slot-push! ctx 'current-ticks (cons 0 0))
   (make <sxmml-mml-repeat-start>))
 
+;; 反復脱出位置の tick を記録し、`repeat-stack` 先頭へ現在の `(default-length current-octave current-transpose)` を保存して
+;; `<sxmml-mml-repeat-break>` を返す。反復外または同一反復内の 2 回目以降は `<sxmml-value-error>` を送出する。
 (define (sxmml-command-repeat-break! ctx)
   (let1 stack (slot-ref ctx 'repeat-stack)
     (cond [(null? stack)
@@ -114,6 +131,8 @@
                           (slot-ref ctx 'current-transpose)))
     (make <sxmml-mml-repeat-break>)))
 
+;; 反復を終了して tick を親累計へ加算し（脱出があれば復元状態も戻す）、`value` に `count` を持つ `<sxmml-mml-repeat-end>` を返す。
+;; 対応する反復開始がない場合、または `count` が正の正確な整数でない場合は `<sxmml-value-error>` を送出する。
 (define (sxmml-command-repeat-end! ctx count)
   (when (null? (slot-ref ctx 'repeat-stack))
     (error <sxmml-value-error> "repeat end appeared before repeat start"))
@@ -131,6 +150,7 @@
       (slot-set! ctx 'current-transpose (caddr settings)))
     (make <sxmml-mml-repeat-end> :value count)))
 
+;; `current-octave * 12 + pitch-class + accidental + current-transpose` を計算して返す。`ctx` は変更しない。
 (define (sxmml-command-note-pitch ctx pitch-class accidental)
   (+ (* (slot-ref ctx 'current-octave) 12) pitch-class accidental
      (slot-ref ctx 'current-transpose)))
@@ -139,6 +159,8 @@
   (when (eqv? denominator 0)
     (error <sxmml-value-error> "invalid note length: 0 (expected an integer >= 1)")))
 
+;; 分解能 `resolution`、分母 `denominator`（`#f` は `ctx` の `default-length`）、付点数 `dots` から音長（tick 数）を計算して返す。
+;; 分母が `0` または付点計算で 2 で割り切れなくなった場合は `<sxmml-value-error>` を送出する。`ctx` は変更しない。
 (define (sxmml-command-note-length->ticks ctx resolution denominator dots)
   (let* ([length (or denominator (slot-ref ctx 'default-length))]
          [base (begin (%check-note-length length) (/ (* resolution 4) length))])

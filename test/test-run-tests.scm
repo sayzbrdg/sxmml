@@ -79,14 +79,19 @@
           (write-dummy-test (build-path srcdir "test" "test-b.scm") "test-b" record)
           (write-dummy-test (build-path srcdir "test" "test-a.scm") "test-a" record)
           (write-dummy-test (build-path srcdir "test" "test-helpers.scm") "test-helpers" record)
+          (with-output-to-file (build-path srcdir "tools" "gen-internal-ref.scm")
+            (^[] (display "(error \"should not run\")\n")))
           (write-dummy-test (build-path srcdir "tools" "test-measure-optimize.scm")
                             "measure-optimize" record)
+          (write-dummy-test (build-path srcdir "tools" "test-gen-internal-ref.scm")
+                            "gen-internal-ref" record)
 
           (receive (st out err) (run-runner `("--srcdir" ,srcdir "--list") :cwd builddir)
-            (test* "--list は test-helpers 先頭・辞書順・tools 末尾で列挙する"
+            (test* "--list は test-helpers 先頭・辞書順・tools/test-* 末尾辞書順で列挙する"
                    '(0 ("test/test-helpers.scm"
                         "test/test-a.scm"
                         "test/test-b.scm"
+                        "tools/test-gen-internal-ref.scm"
                         "tools/test-measure-optimize.scm"))
                    (list st (remove string-null? (string-split out #\newline)))))
 
@@ -95,7 +100,7 @@
               (run-runner `("--srcdir" ,srcdir "--gosh" ,gosh-bin "--log" ,logfile) :cwd builddir)
             (let1 log-lines (read-lines-if-exists logfile)
               (test* "全実行は所定順で実行し終了値0かつログ末尾が passed."
-                     '(0 ("test-helpers" "test-a" "test-b" "measure-optimize") "passed.")
+                     '(0 ("test-helpers" "test-a" "test-b" "gen-internal-ref" "measure-optimize") "passed.")
                      (list st (read-lines-if-exists record)
                            (and (pair? log-lines) (last log-lines))))))
 
@@ -134,7 +139,7 @@
               (run-runner '("--srcdir") :cwd builddir)
             (test* "値必須オプションの値欠落は終了値 2" 2 st))
 
-          ;; tools/ がない場合は tools/test-measure-optimize.scm を自動スキップ
+          ;; tools/ がない場合は tools/test-*.scm を自動スキップ
           (remove-directory* (build-path srcdir "tools"))
           (receive (st out err)
               (run-runner `("--srcdir" ,srcdir "--list") :cwd builddir)

@@ -293,6 +293,8 @@
       (for-each emit nodes)
       (finish!))))
 
+;; 出力環境 `env` から Open MUCOM88（v1.7 準拠）向け `.muc` ファイルを CP932（CRLF）で一時ファイル経由にて生成し、
+;; `<sxmml-output-result>` を返す。出力先が `#f` または分解能（1～63）・メタデータ・音色数（最大 32）等の違反時は `<sxmml-value-error>`。
 (define (sxmml-mucom88-source-output env)
   (let* ([path (slot-ref env 'output)]
          [resolution (%integer "resolution" (slot-ref env 'resolution) 1 63)]

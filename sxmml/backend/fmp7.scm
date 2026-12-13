@@ -37,8 +37,10 @@
           sxmml-fmp7-lfo-values sxmml-fmp7-envelope-values sxmml-fmp7-pcm-reference-resolve))
 (select-module sxmml.backend.fmp7)
 
-;; 最適化前の到達状態解析で解決した FMP7 ソフトウェア LFO 設定命令。
-;; sxmml-ir-setting-key / sxmml-ir-state-key には登録しない（Pass 1 境界かつ Pass 2 対象外）。
+;; 最適化前に到達状態と同一時刻内の先頭スイッチ吸収を解決した FMP7 ソフトウェア LFO 設定命令クラス。
+;; `sxmml-ir-setting-key` / `sxmml-ir-state-key` には登録しない（Pass 1 境界かつ Pass 2 対象外）。
+;; `value`（継承）は LFO 定義 ID、`channel` は正規化済みチャンネル（`'A`～`'D`）、
+;; `suffix` は直後に出力するスイッチ指定（`#f`: 付加なし、`0`: `S<ch>0`、`1`: `S<ch>1`）。
 (define-class <sxmml-fmp7-lfo-set> (<sxmml-mml-track-setting>)
   ([channel :init-keyword :channel :init-value 'A]
    [suffix :init-keyword :suffix :init-value #f]))
@@ -53,6 +55,9 @@
   (format #f "~a~a" (integer->char (+ (char->integer #\A) (quotient index 10)))
           (remainder index 10)))
 
+;; 出力環境 `env` から FMP7 対応音源（`opn`・`opm`・`ssg`・`pcm`）のトラックを集め、
+;; パート名昇順の `(出力トラック パート名文字列 音源種別)` リストを返す。
+;; 音源未指定・パート重複・上限超過（合計 64 本・音源別 32 本）は `<sxmml-value-error>`、未対応音源は警告して除外する。
 (define (sxmml-fmp7-tracks-prepare env)
   (define (collect name track tracks)
     (let1 kind (slot-ref track 'sound-source)
@@ -147,6 +152,9 @@
             [else (loop (cdr rest) (cons (car rest) acc))])))
   (reverse! (collect nodes '())))
 
+;; IR 列 `ir` の反復構造と `L` 位置を検査し、`<sxmml-mml-lfo-command>` を含む場合はチャンネル正規化（`#f` → `'A`）と
+;; 到達状態解析・先頭スイッチ吸収・`<sxmml-fmp7-lfo-set>` 化を行って元の反復区切りを保った平坦 IR 列を返す。
+;; 反復構造・チャンネル・曖昧な LFO 状態の違反は `<sxmml-value-error>`。
 (define (sxmml-fmp7-ir-prepare ir)
   (let1 tree (%repeat-sequence ir)
     (if (any (cut is-a? <> <sxmml-mml-lfo-command>) ir)
@@ -195,9 +203,13 @@
                                                        :local-target? %fmp7-optimize-target?
                                                        :state-target? %fmp7-optimize-target?)]))
 
+;; `sxmml-fmp7-ir-prepare` で前処理した IR 列へ、最適化レベル `level`（0〜4, 9）に応じた最適化を適用して返す。
+;; LFO 関連命令は Pass 1・Pass 2 の対象外とする。`level = 9` で 3,072 要素を超える最初の区間は標準エラーへ警告する。
 (define (sxmml-fmp7-ir-optimize ir level :optional (track-name #f))
   (%ir-optimize-prepared (sxmml-fmp7-ir-prepare ir) level track-name))
 
+;; `tracks` の各 IR へ前処理と最適化（必要に応じ並列反復圧縮）を行い、パート順に `(emit track part kind ir)` を呼ぶ。
+;; いずれの経路でも `<sxmml-error>` には `<sxmml-track-context>` を付加する。
 (define (sxmml-fmp7-for-each-track-ir emit tracks env)
   (define level (slot-ref env 'optimize))
   (define jobs (slot-ref env 'jobs))
@@ -341,6 +353,8 @@
     (errorf <sxmml-value-error> "invalid ~a: ~s (expected an integer from ~a to ~a)" label value low high))
   value)
 
+;; `<sxmml-lfo>` の種類（`default`/`triangle`/`saw`/`square`/`one-shot`/`random`）と 4～6 個の値を検査し、
+;; FMP7 の `MV` 用 7 値リスト `(delay speed rate depth wave sync offset)` を返す。違反時は `<sxmml-value-error>`。
 (define (sxmml-fmp7-lfo-values lfo)
   (let* ([type (slot-ref lfo 'type)]
          [wave (assq type '((default . 0) (triangle . 0) (saw . 1) (square . 2) (one-shot . 3) (random . 4)))]
@@ -354,6 +368,8 @@
             (cdr wave) (%bounded "LFO sync" (list-ref options 0 1) 0 1)
             (%bounded "LFO offset" (list-ref options 1 0) -32768 32767)))))
 
+;; `<sxmml-envelope>` の種類（`default`: 6 値・タグ `E`、`extended`: 13 値・タグ `EX`、各 0～255）を検査し、
+;; `(タグシンボル 値リスト)` を返す。違反時は `<sxmml-value-error>`。
 (define (sxmml-fmp7-envelope-values env)
   (let* ([type (slot-ref env 'type)] [data (slot-ref env 'value)]
          [spec (assq type '((default E 6) (extended EX 13)))])
@@ -363,6 +379,8 @@
     (for-each (cut %bounded "envelope value" <> 0 255) data)
     (list (cadr spec) data)))
 
+;; 出力環境 `env` の `pcmfile` メタデータと PCM 音色オブジェクト `voice` から `(ファイル名 サンプル番号)` を解決して返す。
+;; 形式不正・添字やサンプル番号（0～65535）の範囲外・ファイル名禁止文字（`/`・`\`・`"`・CR・LF）は `<sxmml-value-error>`。
 (define (sxmml-fmp7-pcm-reference-resolve env voice)
   (define (indexed index)
     (let* ([files (hash-table-get (slot-ref env 'metadata) 'pcmfile '())]

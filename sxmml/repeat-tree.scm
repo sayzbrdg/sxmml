@@ -52,13 +52,16 @@
 
 ;; フィールドは変更不可。子や添字の妥当性は検査で確かめる
 
+;; 添字 `index` にある入力要素を表す不変レコード型。
 (define-record-type <literal> (make-literal index) literal?
   (index literal-index))
+;; `left` を展開した後に `right` を続けて展開する連結ノードの不変レコード型。
 (define-record-type <concat> (make-concat left right) concat?
   (left concat-left) (right concat-right))
+;; `body` を `count` 回展開する反復ノードの不変レコード型。
 (define-record-type <repeat> (make-repeat count body) repeat?
   (count repeat-count) (body repeat-body))
-;; (prefix suffix)^(count-1) prefix を表す
+;; `(prefix suffix)^(count-1) prefix`（最終回に後半 `suffix` を省く反復）を表す不変レコード型。
 (define-record-type <final> (make-final count prefix suffix) final?
   (count final-count) (prefix final-prefix) (suffix final-suffix))
 
@@ -66,6 +69,8 @@
 ;;; 設定
 ;;;
 
+;; 通常反復・最終回省略反復の費用表、最終回省略反復の使用可否、窓幅を保持する設定レコード型。
+;; インスタンス生成には `make-repeat-tree-settings` を使用する。
 (define-record-type <repeat-tree-settings>
   (%make-repeat-tree-settings repeat-costs final-costs allow-final window)
   repeat-tree-settings?
@@ -86,7 +91,9 @@
            (errorf "repeat-tree: cost pairs require increasing exact counts >= 2 and exact fees >= 0: ~s"
                    pairs)])))
 
-;; 使わない表も含めて全体を検査する
+;; 通常反復用の `repeat-costs` と最終回省略反復用の `final-costs`（各 `((回数 . 制御費用) ...)` で回数 2 以上昇順重複なし・費用 0 以上）、
+;; `allow-final?`（真偽値）、`window`（1 以上の正確な整数）をすべて検査・コピーして `<repeat-tree-settings>` を返す。
+;; 値違反時は `repeat-tree:` で始まるエラーを送出する。
 (define (make-repeat-tree-settings repeat-costs final-costs allow-final? window)
   (unless (boolean? allow-final?)
     (errorf "repeat-tree: the final flag must be a boolean: ~s" allow-final?))
@@ -111,6 +118,9 @@
                          (errorf "repeat-tree: weights must be exact integers > 0: ~s" w)))
                    weights))
 
+;; 同じ長さの空でないベクタ `items`・`weights`（各要素は正の正確な整数）、同値比較手続き `same?`（真偽値を返す停止する同値関係）、
+;; および `make-repeat-tree-settings` で作った `settings` を受け取り、最小費用と反復木を 2 値で返す。
+;; 引数・設定・数値範囲・比較戻り値の違反時はエラーを送出する。
 (define (repeat-tree-compress items weights same? settings)
   (%check-input items weights settings)
   (sxmml-native-repeat-tree-compress items weights same? settings))

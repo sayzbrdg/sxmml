@@ -36,26 +36,31 @@
           sxmml-form-name->symbol))
 (select-module sxmml.form)
 
-;; フォームの開始位置を "ファイル:行" で返す。わからなければ #f
+;; `debug-source-info` からフォーム `form` の開始位置を `"ファイル:行"` 形式の文字列で返す。取得できなければ `#f`。
 (define (sxmml-form-location form)
   (match (debug-source-info form)
     [(file line . _) #"~|file|:~|line|"]
     [_ #f]))
 
-;; 同じ種類の文脈がある場合は内側の情報を残す。
+;; `e` が `<sxmml-error>` であり、`context` が真かつ同クラスのコンディションを `e` がまだ持たない場合に
+;; `make-compound-condition` で合成して返す。それ以外は `e` をそのまま返す（元のコンディションは変更しない）。
 (define (sxmml-error-with-context e context)
   (if (and (sxmml-error? e) context
            (not (condition-has-type? e (class-of context))))
     (make-compound-condition e context)
     e))
 
-;; 展開時の形の誤りに、取得できるフォーム位置だけを添える。
+;; `fmt` と `args` から本文を組み立てた `<sxmml-form-syntax-error>` を生成し、
+;; `sxmml-form-location` で位置が取得できる場合のみ `<sxmml-source-context>` を添えて送出する。
 (define (sxmml-form-error form fmt . args)
   (let1 location (sxmml-form-location form)
     (raise (sxmml-error-with-context
             (make-condition <sxmml-form-syntax-error> 'message (apply format #f fmt args))
             (and location (make-condition <sxmml-source-context> 'source-location location))))))
 
+;; MML 用の定義名 `name` を検査し、interned なシンボルへ正規化して返す。
+;; 識別子（シンボル）または数値を受け付け、空文字列・空白文字・波括弧（`{`・`}`）を含まないことを検査する。
+;; 違反時は `sxmml-form-error` で `<sxmml-form-syntax-error>` を送出する。種類名・メタデータキー・トラック名には使わない。
 (define (sxmml-form-name->symbol form macro-name name)
   (let* ([sym (cond [(identifier? name) (identifier->symbol name)]
                     [(number? name) (string->symbol (number->string name))]
@@ -71,16 +76,18 @@
 (define-method report-additional-condition ((context <sxmml-source-context>) out)
   (format out "    at ~a\n" (sxmml-source-context-location context)))
 
-;; 定義のマクロの警告を、フォームの位置を付けて標準エラー出力に書く
+;; `sxmml-form-location` で `form` の位置を取得し、`sxmml-form-warn-at` で標準エラー出力へ警告を表示する。
 (define (sxmml-form-warn form fmt . args)
   (apply sxmml-form-warn-at (sxmml-form-location form) fmt args))
 
-;; 実行時の警告を、展開時に取った位置 location を付けて標準エラー出力に書く
+;; 展開時に取得した位置文字列 `location`（または `#f`）と本文から、
+;; `warning: 位置: 本文`（`location` が `#f` なら `warning: 本文`）を標準エラー出力へ 1 行表示する。
 (define (sxmml-form-warn-at location fmt . args)
   (format (current-error-port) "warning: ~a\n"
           (%message->located-message location (apply format #f fmt args))))
 
-;; 既知の入力エラーだけにフォーム位置を付け、未知の例外はそのまま通す。
+;; `thunk` を呼び出して戻り値を返す。`location` が真のとき、実行中に既知の `<sxmml-error>` が送出された場合だけ
+;; `<sxmml-source-context>` を添えて再送出する。未知の例外はそのまま通す。
 (define (sxmml-form-call location thunk)
   (if location
     (guard (e [(sxmml-error? e)
@@ -89,8 +96,8 @@
       (thunk))
     (thunk)))
 
-;; 定義のマクロの展開で、登録の呼び出し call を、フォームの位置を付ける
-;; sxmml-form-call で包む。rename はマクロの名前の付け替えの手続きである
+;; マクロ展開時に登録呼び出し `call` を `(sxmml-form-call 位置 (lambda () call))` の形へ包んだ式を返す。
+;; `sxmml-form-call` と `lambda` は `rename` でリネームする。
 (define (sxmml-form-wrap form rename call)
   `(,(rename 'sxmml-form-call) ,(sxmml-form-location form) (,(rename 'lambda) () ,call)))
 

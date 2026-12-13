@@ -7,6 +7,7 @@ sxmml.gpd
 # generating files
 sxlc
 sxlc.1
+/build/internal-reference/
 
 # test
 test.log

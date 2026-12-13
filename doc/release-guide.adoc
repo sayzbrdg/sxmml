@@ -12,7 +12,7 @@
 
 `./configure` は `Makefile`、`sxmml.gpd`、`VERSION` を生成する。`VERSION` と `sxmml.gpd` のバージョンは `package.scm` の `:version` の値である。ソースディレクトリでビルドすると、`sxlc` および必須の C 拡張 `++sxmml_native++` 共有ライブラリとその中間ファイルは `build/` に生成される。ソース外ビルドでは `configure` を実行したディレクトリに生成される。
 
-`make check` は `sxlc` と `++sxmml_native++` 共有ライブラリを作り、`test/` 配下のテスト（および `tools/` があれば計測ツールテスト）を実行する。検査の内容は xref:developer-guide.adoc[開発・改修手順] を参照する。
+`make check` は `sxlc` と `++sxmml_native++` 共有ライブラリを作り、`test/` 配下のテスト（および `tools/` があれば `tools/` 配下のツールテスト）を実行する。検査の内容は xref:developer-guide.adoc[開発・改修手順] を参照する。
 
 `Makefile.in` の `install` 規則は、`sxlc`、`SCMFILES` に列挙された Scheme ファイル、共有ライブラリ、`sxmml.gpd` をそれぞれ実行ファイルディレクトリ、Gauche のパッケージ用ライブラリ、アーキテクチャ別ライブラリ、`.packages` に配置する。Pandoc がある場合は、`sxlc.1` も `mandir` の `man1` に配置する（<<man-ページの生成と配置,man ページの生成と配置>>）。実際のインストール先は `./configure` の結果で変わるため、生成された `Makefile` を確認する。
 
@@ -145,7 +145,7 @@ tools/distcheck.sh [-r REV] [-m MAKE] [-w DIR] [-k] [-h]
 |===
 |除外するもの |理由
 |`AGENTS.md` |AI エージェント向けのリポジトリでの作業規則であり、配布物の利用者には意味を持たない
-|`tools/` |`tools/distcheck.sh` は Git リポジトリを前提とし、アーカイブ内では動作しない。`tools/measure-optimize.scm` は開発で最適化の水準を比べる道具である。`make check` は、`tools/` があるときだけその検査を行う
+|`tools/` |`tools/distcheck.sh` は Git リポジトリを前提とし、アーカイブ内では動作しない。`tools/measure-optimize.scm`（計測ツール）や `tools/gen-internal-ref.scm`（内部リファレンス生成ツール）は開発作業専用の道具である。`make check` は、`tools/` があるときだけその検査（`++tools/test-*.scm++`）を行う
 |===
 
 開発専用のファイルを追加する場合は、同じ基準で `++DIST_EXCLUDE++` に加える。

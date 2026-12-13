@@ -78,7 +78,7 @@ flowchart LR
    - 各バックエンドとも一時ファイルへ書き出してから出力先へ原子的に置換し、実際の出力先と採用トラック名を持つ `<sxmml-output-result>` を返す。
 . `sxlc` は結果の採用トラック名に対応する集計を表示する。出力先が `#f` のバックエンドでは `Translate` 表示と `-c` の後処理を省く。変換失敗時は 0 以外の終了値で終了し、既存の出力ファイルを変更しない。
 
-`classes.scm` は `<sxmml-environment>` と `<sxmml-mml-context>` などのデータ構造を定義する。`<sxmml-environment>` は解像度・各種定義表（`voice` は種類から名前別表を引く 2 段表）・`options` 表・`default-output-path`・選択中モードを保持し、各 `<sxmml-mml-context>` はトラック名・パート・音源種別・解析状態・登録列・tick 統計を保持する。単一 IR オブジェクトのスロット変更でトラック文脈の値が自動で同期するとは限らないため、スロットを直接編集する場合は関連する文脈値も更新する必要がある。詳細は xref:internal-reference/classes.adoc#ref-classes-class-sxmml-mml-context[トラック文脈] を参照する。
+`classes.scm` は `<sxmml-environment>` と `<sxmml-mml-context>` などのデータ構造を定義する。`<sxmml-environment>` は解像度・各種定義表（`voice` は種類から名前別表を引く 2 段表）・`options` 表・`default-output-path`・選択中モードを保持し、各 `<sxmml-mml-context>` はトラック名・パート・音源種別・解析状態・登録列・tick 統計を保持する。単一 IR オブジェクトのスロット変更でトラック文脈の値が自動で同期するとは限らないため、スロットを直接編集する場合は関連する文脈値も更新する必要がある。詳細は xref:internal-reference/classes.adoc[クラスとエラー型] を参照する。
 
 [[公開境界と拡張点]]
 == 公開境界と拡張点

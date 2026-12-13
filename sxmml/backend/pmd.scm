@@ -47,12 +47,17 @@
   '((A opn 4) (B opn 4) (C opn 4) (D opn 4) (E opn 4) (F opn 4)
     (G ssg 1) (H ssg 1) (I ssg 1) (J pcm 16) (L rhythm 1)))
 
+;; 現在の登録環境へ PMD の既定 11 トラック（`A`～`F`: `opn`・`volume-delta 4`、`G`～`I`: `ssg`・`1`、
+;; `J`: `pcm`・`16`、`L`: `rhythm`・`1`）を登録する。
 (define (sxmml-pmd-setup!)
   (for-each (match-lambda
               [(part source delta)
                (sxmml-track-set! part :part part :sound-source source :volume-delta delta)])
             %pmd-parts))
 
+;; 出力環境 `env` から PMD 対象トラックを選び、先頭 11 要素に固定パート `A`～`J`・`L`（不在は `#f`）、
+;; 続いて非空の `fm3ex`（最大 3 本）・`ppz8`（最大 8 本）トラックを名前昇順で並べたリストを返す。
+;; パート競合・音源不一致・拡張トラックへの `:part` 明示・本数超過は `<sxmml-value-error>`、未対応音源は警告して除外する。
 (define (sxmml-pmd-output-tracks-select env :optional (backend 'pmd-source))
   (define tracks (make-hash-table eq-comparator))
   (define fm3ex-tracks ())
@@ -96,16 +101,20 @@
           (sort-by fm3ex-tracks (^[t] (symbol->string (slot-ref t 'name))))
           (sort-by ppz-tracks (^[t] (symbol->string (slot-ref t 'name))))))
 
+;; `tracks` の固定パート 11 本より後ろにある非 `#f` の `'fm3ex` トラック本数ぶん、拡張パート名（`X`～`Z`）のリストを返す。
 (define (sxmml-pmd-fm3ex-parts tracks)
   (take '(X Y Z)
         (count (^[t] (and t (eq? (slot-ref t 'sound-source) 'fm3ex)))
                (drop tracks (length %pmd-parts)))))
 
+;; `tracks` の固定パート 11 本より後ろにある非 `#f` の `'ppz8` トラック本数ぶん、拡張パート名（`a`～`h`）のリストを返す。
 (define (sxmml-pmd-ppz-parts tracks)
   (take '(a b c d e f g h)
         (count (^[t] (and t (eq? (slot-ref t 'sound-source) 'ppz8)))
                (drop tracks (length %pmd-parts)))))
 
+;; 出力環境 `env` の `pcm` 音色表・メタデータから音色名 `name` を PMD のネイティブ音色番号（0～255）へ解決する。
+;; `source` は既定 `'pcm`、PPZ8 パートは `'ppz8`（`バンク × 128 + n`）。未定義は `<sxmml-reference-error>`、形式・範囲違反は `<sxmml-value-error>`。
 (define (sxmml-pmd-pcm-voice-number env name :optional (source 'pcm))
   (define ppz? (eq? source 'ppz8))
   (define (sample n max)
@@ -135,6 +144,8 @@
       (sample n 255)
       (errorf <sxmml-reference-error> "undefined PCM voice: ~a" name))))
 
+;; メタデータ表から曲単位拡張設定 `detune`・`envelopespeed`・`lfospeed` の登録済み項目を `(キー . 値)` 連想リストで返す。
+;; 各値は `'normal` または `'extend` に限り、それ以外は `<sxmml-value-error>`。
 (define (sxmml-pmd-extended-settings metadata)
   (filter-map
    (^[key]
@@ -146,6 +157,8 @@
             (cons key value))))
    '(detune envelopespeed lfospeed)))
 
+;; メタデータ表 `metadata` から `key` を取得し、PMD の形式（`pcmfile` 最大 1 件・`ppzfile` 最大 2 件を `,` 連結、`memo` は文字列リスト、他は文字列または `#f`）で検査して返す。
+;; 型・件数違反は `<sxmml-value-error>`。
 (define (sxmml-pmd-metadata-value metadata key)
   (let1 value (hash-table-get metadata key #f)
     (cond [(and value (memq key '(pcmfile ppzfile)) (not (string? value)))
@@ -163,11 +176,14 @@
           (errorf <sxmml-value-error> "invalid metadata value: ~a is ~s (expected a string)" key value))
         value])))
 
+;; 出力 1 回分の FM 音色採番状態（0～255 番の番号表と順序ベクタ）を保持するクラス。
 (define-class <sxmml-pmd-fm-voices> ()
   ([definitions :init-keyword :definitions]
    [numbers :init-form (make-hash-table eq-comparator)]
    [ordered :init-form (make-vector 256 #f)]))
 
+;; `voices` で `id` に初出順の番号（0～255）を割り当てて返す（採番済みなら既存番号を返す）。
+;; 未定義は `<sxmml-reference-error>`、257 種類目以降は `<sxmml-error>`。
 (define (sxmml-pmd-fm-voice-number! voices id)
   (let1 numbers (slot-ref voices 'numbers)
     (or (hash-table-get numbers id #f)
@@ -181,6 +197,7 @@
           (hash-table-put! numbers id number)
           number))))
 
+;; `voices` に採番された全 FM 音色について、番号昇順に `(proc 番号 定義)` を呼び出し、使用件数を返す。
 (define (sxmml-pmd-for-each-fm-voice proc voices)
   (let ([count (hash-table-num-entries (slot-ref voices 'numbers))]
         [ordered (slot-ref voices 'ordered)])
@@ -214,18 +231,23 @@
     (5 . ((0 31) (0 31) (0 31) (0 15) (0 15)))
     (6 . ((0 31) (0 31) (0 31) (0 15) (0 15) (0 15)))))
 
+;; `<sxmml-lfo>` の種類（`default`/`triangle` は 4 値、`evolution` は 1～3 値で 1 値時は第 2 値 `0` を補完）と範囲を検査して値リストを返す。
+;; 違反時は `<sxmml-value-error>`。
 (define (sxmml-pmd-lfo-values lfo)
   (if (eq? (slot-ref lfo 'type) 'evolution)
     (let1 value (%pmd-definition-values "LFO" lfo %pmd-lfo-types %pmd-lfo-evolution-ranges "1, 2 or 3")
       (if (= (length value) 1) (list (car value) 0) value))
     (%pmd-definition-values "LFO" lfo %pmd-lfo-types %pmd-lfo-ranges "4")))
 
+;; `<sxmml-lfo>` がハードウェア LFO 発振器定義（種類 `opna-osc`、2 値: 0～1・0～7）として妥当か検査して値リストを返す。違反時は `<sxmml-value-error>`。
 (define (sxmml-pmd-hardware-osc-values lfo)
   (%pmd-definition-values "LFO" lfo %pmd-hardware-osc-types %pmd-hardware-osc-ranges "2"))
 
+;; `<sxmml-lfo>` がハードウェア LFO パート感度定義（種類 `hardware`、2～3 値: 0～7・0～3・0～255）として妥当か検査して値リストを返す。違反時は `<sxmml-value-error>`。
 (define (sxmml-pmd-hardware-lfo-values lfo)
   (%pmd-definition-values "LFO" lfo %pmd-hardware-lfo-types %pmd-hardware-lfo-ranges "2 or 3"))
 
+;; `<sxmml-envelope>` の種類（`default`）と 4・5・6 値の範囲を検査して値リストを返す。違反時は `<sxmml-value-error>`。
 (define (sxmml-pmd-envelope-values envelope)
   (%pmd-definition-values "envelope" envelope %pmd-envelope-types %pmd-envelope-ranges "4, 5 or 6"))
 
@@ -247,24 +269,27 @@
                 value (cdr range))
       value)))
 
+;; メタデータ表に非推奨キー `filename` が登録されていれば標準エラー出力へ警告を表示する。
 (define (sxmml-pmd-check-obsolete-metadata metadata)
   (when (hash-table-get metadata 'filename #f)
     (format (current-error-port)
             "warning: metadata 'filename' is ignored; use the -o option of sxlc to set the output file\n")))
 
-;; PMD の MD/MDB（evolution LFO）を表す IR。共通最適化器で通常の <sxmml-mml-lfo> と
-;; 同じキーへまとめられないよう、最適化キーを持たない <sxmml-mml-track-setting> を継承する。
+;; PMD の `MD`/`MDB`（`evolution` LFO）を表す IR クラス。
+;; 共通最適化器で通常の `<sxmml-mml-lfo>` と同じキーへまとめられないよう、最適化キーを持たない `<sxmml-mml-track-setting>` を継承する。
 (define-class <sxmml-pmd-lfo-evolution> (<sxmml-mml-track-setting>)
   ([channel :init-keyword :channel :init-value #f]))
 
-;; PMD の H コマンド（PMS/AMS）と #D コマンド（Delay）を表す IR。
-;; 最適化前に channel = 'hardware の LFO コマンドから解決し、Pass 1・Pass 2 で個別に整理できるようにする。
-
+;; PMD の `H` コマンド（ハードウェア LFO のパート別 PMS・AMS 設定、`value` は `(pms . ams)`）を表す IR クラス。
+;; `sxmml-ir-setting-key`・`sxmml-ir-state-key` に `'pmd-hardware-lfo` を登録し Pass 1・Pass 2 に参加する。
 (define-class <sxmml-pmd-hardware-lfo> (<sxmml-mml-track-setting>) ())
+;; PMD4 の `#D` コマンド（ハードウェア LFO のパート別ディレイ、`value` は 0～255、`id` は元 LFO 定義 ID）を表す IR クラス。
+;; `sxmml-ir-setting-key`・`sxmml-ir-state-key` に `'pmd-hardware-lfo-delay` を登録し Pass 1・Pass 2 に参加する。
 (define-class <sxmml-pmd-hardware-lfo-delay> (<sxmml-mml-track-setting>)
   ([id :init-keyword :id :init-value #f]))
 
-;; PMD4 の s コマンド（FM スロット選択・マスク 0〜15）を表す IR。
+;; PMD4 の `s` コマンド（FM スロット選択・マスク 0～15）を表す IR クラス。
+;; `sxmml-ir-setting-key`・`sxmml-ir-state-key` に `'pmd-slot-mask` を登録し Pass 1・Pass 2・反復圧縮に参加する。
 (define-class <sxmml-pmd-slot-mask> (<sxmml-mml-track-setting>) ())
 
 (define-method sxmml-ir-setting-key ((obj <sxmml-pmd-hardware-lfo>)) 'pmd-hardware-lfo)
@@ -274,6 +299,8 @@
 (define-method sxmml-ir-state-key ((obj <sxmml-pmd-hardware-lfo-delay>)) 'pmd-hardware-lfo-delay)
 (define-method sxmml-ir-state-key ((obj <sxmml-pmd-slot-mask>)) 'pmd-slot-mask)
 
+;; 現在の登録環境にあるトラック `track` へ、スロット番号リスト `slots`（1～4 の重複なし正確な整数リスト）に対応する
+;; `<sxmml-pmd-slot-mask>` を登録する。型・範囲・重複違反は `<sxmml-value-error>`、未登録トラックは `<sxmml-reference-error>`。
 (define (sxmml-pmd-slot-set! track slots)
   (unless (symbol? track)
     (errorf <sxmml-value-error> "invalid track name: ~s (expected a symbol)" track))
@@ -445,6 +472,9 @@
                 (class-slots (class-of obj)))
       (slot-set! result 'channel 'A))))
 
+;; PMD 向けの IR 前処理を行う。非 FM トラックでのハードウェア LFO・スロット選択の拒否、
+;; `channel = 'hardware` の不動点解決（`<sxmml-pmd-hardware-lfo>`・`<sxmml-pmd-hardware-lfo-delay>` 化）、
+;; `evolution` LFO の `<sxmml-pmd-lfo-evolution>` 化、省略チャンネル `#f` の `'A` 正規化を行う（入力は変更しない）。
 (define (sxmml-pmd-ir-prepare ir env :optional (source #f))
   (when (and source (not (memq source '(opn fm3ex)))
              (any %pmd-hardware-lfo-command? ir))
@@ -483,6 +513,8 @@
 (define (%pmd-non-voice-target? obj)
   (not (is-a? obj <sxmml-mml-voice>)))
 
+;; 選択済みトラック列 `tracks` の各 IR へ前処理と最適化（FM3EX 使用時の C・FM3EX やスロット選択使用トラックの `@` 保護、
+;; 必要に応じた並列反復圧縮）を行い、固定・FM3EX・PPZ8 順に `(emit index part source track ir)` を呼ぶ。
 (define (sxmml-pmd-for-each-track-ir emit tracks env)
   (define level (slot-ref env 'optimize))
   (define jobs (slot-ref env 'jobs))
@@ -524,6 +556,8 @@
                      (output i spec t (if t (sxmml-pmd-ir-optimize ir level #f protect?) '())))
                    (iota (length tracks)) specs tracks prepared protects)]))
 
+;; 整列済み IR 列 `ir` へ最適化レベル `level`（0～4, 9）に応じた最適化を適用して返す（入力は変更しない）。
+;; `protect-voice?` が真または `<sxmml-pmd-slot-mask>` を含む場合は `<sxmml-mml-voice>` を整理・冗長除去の対象外とする。
 (define (sxmml-pmd-ir-optimize ir level :optional (track-name #f) (protect-voice? #f))
   (define (warn count)
     (format (current-error-port)
