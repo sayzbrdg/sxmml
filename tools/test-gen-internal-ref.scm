@@ -68,7 +68,7 @@
               ""
               "(define (%private-helper x) x)"
               ""
-              ";; 変換関数 `a->b` の説明。"
+              ";; 変換関数 `a->b` と `a++b]` の説明。"
               ";;"
               ";; 2 段落目の補足。"
               "(define (alpha-fn x :optional (y #f)) (list x y))"
@@ -184,7 +184,7 @@
                      '(#t #t #t #t #t #t #t #t #t #t #t #t)
                      (list (boolean (string-contains alpha-doc "[[ref-alpha-alpha-fn]]"))
                            (boolean (string-contains alpha-doc "(alpha-fn x :optional (y #f))"))
-                           (boolean (string-contains alpha-doc "変換関数 `++a->b++` の説明。\n\n2 段落目の補足。"))
+                           (boolean (string-contains alpha-doc "変換関数 `++a->b++` と pass:[<code>a++b&#93;</code>] の説明。\n\n2 段落目の補足。"))
                            (boolean (string-contains alpha-doc "(alpha-param [value])"))
                            (boolean (string-contains alpha-doc "alpha-alias"))
                            (boolean (string-contains alpha-doc "[[ref-alpha-class-alpha-sub]]"))
@@ -259,9 +259,31 @@
               (test* "アンカー衝突時は終了値 1 で診断を出す"
                      '(1 #t)
                      (list st (boolean (string-contains err "anchor collision")))))
+            (write-text beta-scm
+                        (string-join
+                         '("(define-module sxmml.backend.beta"
+                           "  (export beta-missing-form))"
+                           "(select-module sxmml.backend.beta)"
+                           "(eval '(define (beta-missing-form x) x) (current-module))"
+                           "")
+                         "\n"))
+            (receive (st out err) (run-gen work outdir '())
+              (test* "定義フォームが見つからない公開シンボルは終了値 1 で診断を出す"
+                     '(1 #t)
+                     (list st (boolean (string-contains err "has no matching definition form")))))
             (write-text beta-scm orig))
 
-          ;; 3. CLI オプション（--help は終了値 0、未知オプションは終了値 2）
+          ;; 3. モジュール解説 .adoc ファイル欠落時は終了値 1
+          (let* ([beta-adoc (build-path work "doc" "internal-reference" "beta.adoc")]
+                 [orig-adoc (file->string beta-adoc)])
+            (remove-files beta-adoc)
+            (receive (st out err) (run-gen work outdir '())
+              (test* "モジュール .adoc 欠落時は終了値 1 で診断を出す"
+                     '(1 #t)
+                     (list st (boolean (string-contains err "missing module documentation file")))))
+            (write-text beta-adoc orig-adoc))
+
+          ;; 4. CLI オプション（--help は終了値 0、未知オプションは終了値 2）
           (receive (st out err) (run-gen work #f '("--help"))
             (test* "--help は終了値 0 で使い方を表示する"
                    '(0 #t)
@@ -276,11 +298,14 @@
         (receive (st out err) (run-gen repo-root tmp-out '())
           (let* ([idx-path (build-path tmp-out "index.adoc")]
                  [idx (if (file-exists? idx-path) (file->string idx-path) "")])
-            (test* "現行リポジトリ全体から 22 モジュール・256 件の内部リファレンスを生成できる"
-                   '(0 #t #t)
+            (test* "現行リポジトリ全体から 22 モジュール・256 件の内部リファレンスを正しい順序で生成できる"
+                   '(0 #t #t #t)
                    (list st
                          (boolean (string-contains idx "全 22 モジュールの公開定義（手続き 175 件、クラス 66 件、マクロ 15 件、合計 256 件）"))
-                         (file-exists? (build-path tmp-out "naming-conventions.adoc"))))))
+                         (file-exists? (build-path tmp-out "naming-conventions.adoc"))
+                         (let ([p-fmp7 (string-contains idx "xref:fmp7.adoc[")]
+                               [p-fmp7s (string-contains idx "xref:fmp7-source.adoc[")])
+                           (and p-fmp7 p-fmp7s (< p-fmp7 p-fmp7s)))))))
       (remove-directory* tmp-out))))
 
 (test-end :exit-on-failure #t)

@@ -41,8 +41,8 @@
 
 (define (adoc-code text)
   (let1 s (if (string? text) text (x->string text))
-    (if (string-contains s "++")
-      (string-append "pass:c[<code>"
+    (if (or (string-contains s "++") (string-contains s "`"))
+      (string-append "pass:[<code>"
                      (regexp-replace-all* s
                                           #/&/ "&amp;"
                                           #/</ "&lt;"
@@ -129,7 +129,7 @@
                (and (string-suffix? ".scm" name)
                     (file-is-regular? (build-path dir name))))
              (directory-list dir :children? #t))
-     string<?)
+     (^[a b] (string<? (string-drop-right a 4) (string-drop-right b 4))))
     '()))
 
 (define (discover-modules srcdir)
@@ -256,7 +256,7 @@
                              (let ([lhs (cadr form)]
                                    [rhs (and (pair? (cddr form)) (caddr form))])
                                (cond
-                                 [(pair? lhs)
+                                 [(and (pair? lhs) (symbol? (car lhs)))
                                   (let ([nm (car lhs)]
                                         [formals (cdr lhs)])
                                     (list (make-def-entry 'proc nm (list nm) formals comment '())))]
