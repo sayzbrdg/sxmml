@@ -150,6 +150,8 @@
   (for-each emit ir)
   (display "\r\n"))
 
+;; 出力環境 `env` から FMP7 向け `.mwi` ファイルを CP932（CRLF）で一時ファイル経由にて生成し、`<sxmml-output-result>` を返す。
+;; 出力先が `#f` の場合、または定義数上限超過（FM・PCM・エンベロープ各 256 件）・値域・メタデータ違反時は `<sxmml-value-error>`。
 (define (sxmml-fmp7-source-output env)
   (let ([path (slot-ref env 'output)] [tracks (sxmml-fmp7-tracks-prepare env)]
         [numbers (make-hash-table equal-comparator)] [counts (make-hash-table eq-comparator)]

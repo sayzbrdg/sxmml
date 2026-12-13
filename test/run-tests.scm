@@ -5,7 +5,7 @@
 ;;; 規約:
 ;;;   - $(srcdir)/test/test-*.scm を自動検出する（test-helpers.scm を先頭、残りは辞書順）。
 ;;;   - テスト用補助モジュールおよび本ファイル自身は test- 接頭辞を付けず自動除外する。
-;;;   - $(srcdir)/tools/test-measure-optimize.scm が存在するときだけ末尾に追加する。
+;;;   - $(srcdir)/tools/test-*.scm が存在するときだけ末尾に辞書順で追加する。
 ;;;   - 各テストファイルは (test-end :exit-on-failure #t) で終了し、失敗時に非 0 で終了する。
 ;;;
 
@@ -56,10 +56,21 @@
                          (cons (string-append "test/" name)
                                (build-path test-dir name)))
                        ordered)]
-         [tools-test (build-path srcdir "tools" "test-measure-optimize.scm")])
-    (if (file-is-regular? tools-test)
-      (append entries (list (cons "tools/test-measure-optimize.scm" tools-test)))
-      entries)))
+         [tools-dir (build-path srcdir "tools")]
+         [tools-names (if (file-is-directory? tools-dir)
+                        (sort
+                         (filter (^[name]
+                                   (and (string-prefix? "test-" name)
+                                        (string-suffix? ".scm" name)
+                                        (file-is-regular? (build-path tools-dir name))))
+                                 (directory-list tools-dir :children? #t))
+                         string<?)
+                        '())]
+         [tools-entries (map (^[name]
+                               (cons (string-append "tools/" name)
+                                     (build-path tools-dir name)))
+                             tools-names)])
+    (append entries tools-entries)))
 
 (define (strip-leading-dot-slash s)
   (if (string-prefix? "./" s)

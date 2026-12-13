@@ -3,7 +3,7 @@
 
 定義・設定・加工マクロおよびコンパイラで使う、フォーム位置の取得、エラーへの文脈付加、定義名の正規化、位置付き警告の出力を提供します。
 
-実装は link:../../sxmml/form.scm[form.scm] にあります。このモジュールは 9 手続きを定義し、8 手続きを公開します。ほかに `report-additional-condition` のメソッドを 1 件定義しますが、索引の手続き件数には重複計上しません。`sxmml` モジュール自体はこのモジュールを `extend` しません。エラーの分類と意味は xref:classes.adoc#ref-classes-class-sxmml-error[エラーの分類]を参照してください。
+実装は link:../../sxmml/form.scm[form.scm] にあります。`sxmml` モジュール自体はこのモジュールを `extend` しません。エラーの分類と意味は xref:classes.adoc#ref-classes-class-sxmml-error[エラーの分類]を参照してください。
 
 == エラー文脈とフォーム位置の扱い
 
@@ -11,62 +11,58 @@
 
 未定義の Scheme 変数やユーザー式の中で起きた Gauche 由来の例外は `<sxmml-form-syntax-error>` や別エラーへ包み直さず、そのまま送出します。ソース位置を持たない `eval` などのフォームでは、位置を補わず `#f` として扱います。
 
-== 公開手続き
+// BEGIN AUTO-GENERATED API
+== 公開 API
 
 [[ref-form-sxmml-form-location]]
-=== `(sxmml-form-location form)`
+=== `++(sxmml-form-location form)++`
 
-`debug-source-info` からフォーム `form` の開始位置を取得し、`ファイル:行` 形式の文字列を返します。ソース位置が取得できない場合は `#f` を返します。
+`debug-source-info` からフォーム `form` の開始位置を `++"ファイル:行"++` 形式の文字列で返す。取得できなければ `++#f++`。
 
 [[ref-form-sxmml-error-with-context]]
-=== `(sxmml-error-with-context e context)`
+=== `++(sxmml-error-with-context e context)++`
 
-`e` が `<sxmml-error>` であり、`context` が真かつ同クラス（`(class-of context)`）のコンディションを `e` がまだ持たない場合に、`make-compound-condition` で合成したコンディションを返します。それ以外の場合は `e` をそのまま返します。元のコンディションは変更しません。
-
-[[ref-form-sxmml-form-name-to-symbol]]
-=== `(sxmml-form-name\->symbol form macro-name name)`
-
-MML 用の定義名 `name` を検査し、interned なシンボルへ正規化して返します。識別子（シンボル）または数値を受け付け、空文字列・空白文字・波括弧（`{`・`}`）を含まないことを検査します。
-
-違反時は `sxmml-form-error` で次の本文の `<sxmml-form-syntax-error>` を送出します。
-
-* 型違反: `invalid <macro-name> name: <値> (expected a symbol or number)`
-* 禁止文字・空名: `invalid <macro-name> name: <シンボル> (expected a non-empty name without whitespace or braces)`
-
-種類名・メタデータキー・トラック名には使用しません。
+`e` が `<sxmml-error>` であり、`context` が真かつ同クラスのコンディションを `e` がまだ持たない場合に
+`make-compound-condition` で合成して返す。それ以外は `e` をそのまま返す（元のコンディションは変更しない）。
 
 [[ref-form-sxmml-form-error]]
-=== `(sxmml-form-error form fmt arg ...)`
+=== `++(sxmml-form-error form fmt . args)++`
 
-`fmt` と `arg ...` から本文を組み立てた `<sxmml-form-syntax-error>` を生成し、`sxmml-form-location` で位置が取得できる場合のみ `<sxmml-source-context>` を添えて送出します。
+`fmt` と `args` から本文を組み立てた `<sxmml-form-syntax-error>` を生成し、
+`sxmml-form-location` で位置が取得できる場合のみ `<sxmml-source-context>` を添えて送出する。
+
+[[ref-form-sxmml-form-name-to-symbol]]
+=== `++(sxmml-form-name->symbol form macro-name name)++`
+
+MML 用の定義名 `name` を検査し、interned なシンボルへ正規化して返す。
+識別子（シンボル）または数値を受け付け、空文字列・空白文字・波括弧（`++{++`・`++}++`）を含まないことを検査する。
+違反時は `sxmml-form-error` で `<sxmml-form-syntax-error>` を送出する。種類名・メタデータキー・トラック名には使わない。
 
 [[ref-form-sxmml-form-warn]]
-=== `(sxmml-form-warn form fmt arg ...)`
+=== `++(sxmml-form-warn form fmt . args)++`
 
-`sxmml-form-location` で `form` の位置を取得し、`sxmml-form-warn-at` で標準エラー出力へ警告を表示します。
+`sxmml-form-location` で `form` の位置を取得し、`sxmml-form-warn-at` で標準エラー出力へ警告を表示する。
 
 [[ref-form-sxmml-form-warn-at]]
-=== `(sxmml-form-warn-at location fmt arg ...)`
+=== `++(sxmml-form-warn-at location fmt . args)++`
 
-展開時に取得した位置文字列 `location`（または `#f`）と本文から、`warning: 位置: 本文`（位置が `#f` の場合は `warning: 本文`）を標準エラー出力へ 1 行表示します。
+展開時に取得した位置文字列 `location`（または `++#f++`）と本文から、
+`warning: 位置: 本文`（`location` が `++#f++` なら `warning: 本文`）を標準エラー出力へ 1 行表示する。
 
 [[ref-form-sxmml-form-call]]
-=== `(sxmml-form-call location thunk)`
+=== `++(sxmml-form-call location thunk)++`
 
-`thunk` を呼び出してその戻り値を返します。`location` が真のとき、`thunk` の実行中に既知の `<sxmml-error>` が送出された場合だけ `<sxmml-source-context>` を添えて再送出します。未知の Gauche 例外や非コンディション例外はそのまま通します。`location` が `#f` のときは `thunk` を直接呼びます。
+`thunk` を呼び出して戻り値を返す。`location` が真のとき、実行中に既知の `<sxmml-error>` が送出された場合だけ
+`<sxmml-source-context>` を添えて再送出する。未知の例外はそのまま通す。
 
 [[ref-form-sxmml-form-wrap]]
-=== `(sxmml-form-wrap form rename call)`
+=== `++(sxmml-form-wrap form rename call)++`
 
-マクロ展開時に登録呼び出し `call` を `(sxmml-form-call 位置 (lambda () call))` の形へ包んだ式を返します。`位置` は `sxmml-form-location` で取得し、`sxmml-form-call` と `lambda` は `rename` でリネームします。
+マクロ展開時に登録呼び出し `call` を `(sxmml-form-call 位置 (lambda () call))` の形へ包んだ式を返す。
+`sxmml-form-call` と `lambda` は `rename` でリネームする。
+// END AUTO-GENERATED API
 
-== 非公開手続き
+== 内部補助と標準報告メソッド
 
-[[ref-form-internal-message-to-located-message]]`(%message\->located-message location message)`::
-位置文字列 `location` が真なら `位置: 本文`、偽なら `message` をそのまま返します。`sxmml-form-warn-at` の警告表示で使用し、エラーコンディションの本文生成には使いません。
-
-== 標準報告のメソッド
-
-`(report-additional-condition (context <sxmml-source-context>) out)` は、出力ポート `out` へ ``    at ファイル:行`` と改行を出力します。Gauche の `report-error` がこのメソッドを呼ぶため、ライブラリとして標準報告を使う場合にもフォーム位置を確認できます。
-
-なお、`<sxmml-track-context>` に対する `report-additional-condition` メソッドは定義していません。CLI（`sxlc`）は既知のエラーについて標準報告を呼ばず、取得できるフォーム位置とトラック情報を診断行にまとめて標準エラー出力へ表示します。
+* 非公開補助 `%message\->located-message`: 位置文字列が真なら `位置: 本文`、偽なら本文をそのまま返します。`sxmml-form-warn-at` の警告表示専用であり、エラーコンディション本文には使いません。
+* `(report-additional-condition (context <sxmml-source-context>) out)`: 出力ポート `out` へ `++    at ファイル:行++` と改行を出力します。Gauche の `report-error` がこのメソッドを呼ぶため、ライブラリとして標準報告を使う場合にもフォーム位置を確認できます。なお、`<sxmml-track-context>` に対する同メソッドは定義しておらず、CLI（`sxlc`）がフォーム位置とトラック情報をまとめて標準エラー出力へ表示します。

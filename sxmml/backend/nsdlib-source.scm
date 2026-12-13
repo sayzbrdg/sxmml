@@ -230,6 +230,8 @@
     (sequence (sxmml-nsdlib-sequence-prepare (slot-ref track 'ir)))
     (newline)))
 
+;; 出力環境 `env` から NSD.Lib 向け `.nsd` ファイルを UTF-8（BOM なし・LF）で一時ファイル経由にて生成し、`<sxmml-output-result>` を返す。
+;; 出力先が `#f` の場合は `<sxmml-value-error>`（`output file is not specified`）。最適化レベルにかかわらず反復圧縮は呼ばない。
 (define (sxmml-nsdlib-source-output env)
   (receive (driver rows) (sxmml-nsdlib-tracks-prepare env)
     (let* ([path (slot-ref env 'output)] [definitions (open-output-string)]

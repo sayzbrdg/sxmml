@@ -49,23 +49,33 @@
 ;;; 環境情報
 ;;;
 
+;; 現在の楽曲環境を保持するパラメータ。初期値は新規の `<sxmml-environment>` インスタンス。
 (define sxmml-environment (make-parameter (make <sxmml-environment>)))
+;; 入力ソースファイル名を保持するパラメータ。初期値は `#f`。出力ファイル名の決定時などに参照する。
 (define sxmml-source-file (make-parameter #f))
-;; 真の場合、ソース中の sxmml-mode を無視する (sxlc の -m 指定を優先するため)
+;; モードが CLI などで確定済みかを示すパラメータ。初期値は `#f`。
+;; 真の間はソース中の `sxmml-mode` マクロによるモード選択を警告付きで無視する（`sxlc` の `-m` 指定を優先するため）。
 (define sxmml-mode-fixed (make-parameter #f))
 
+;; 現在の環境の `resolution` スロット（四分音符あたりの tick 数、既定 24）を返す。
 (define (sxmml-resolution-get)
   (slot-ref (sxmml-environment) 'resolution))
+;; 現在の環境の `resolution` スロットを正の整数 `resolution` に設定する。
+;; 整数でない値、0、負数を渡すと `<sxmml-value-error>` を送出する。
 (define (sxmml-resolution-set! resolution)
   (unless (and (integer? resolution) (positive? resolution))
     (errorf <sxmml-value-error> "invalid resolution: ~s (expected a positive integer)" resolution))
   (slot-set! (sxmml-environment) 'resolution resolution))
 
+;; `sxmml-resolution-set!` の別名。同じ値検査と状態変更を行う。
 (define sxmml-resolution sxmml-resolution-set!)
 
+;; ソースから設定した既定出力先をそのまま返す。未設定または `#f` 解除後は `#f`。
 (define (sxmml-default-output-path-get)
   (slot-ref (sxmml-environment) 'default-output-path))
 
+;; 現在の環境の `default-output-path` スロットを文字列または `#f`（解除）に設定する。
+;; 文字列でも `#f` でもない場合は `<sxmml-value-error>` を送出する。
 (define (sxmml-default-output-path-set! path)
   (unless (or (string? path) (not path))
     (errorf <sxmml-value-error> "invalid default output path: ~s (expected a string or #f)" path))
@@ -76,10 +86,14 @@
   (unless (symbol? name)
     (errorf <sxmml-value-error> "invalid option name: ~s (expected a symbol)" name)))
 
+;; 現在の環境の `options` 表からシンボル `name` の設定値を返す（大文字・小文字区別、未登録は `undefined`）。
+;; `name` がシンボルでない場合は `<sxmml-value-error>` を送出する。
 (define (sxmml-option-get name)
   (%option-name-check name)
   (hash-table-get (slot-ref (sxmml-environment) 'options) name (undefined)))
 
+;; 現在の環境の `options` 表へシンボル `name` と任意の値 `value` を登録・置換する。
+;; `name` がシンボルでない場合は `<sxmml-value-error>` を送出する。
 (define (sxmml-option-set! name value)
   (%option-name-check name)
   (hash-table-set! (slot-ref (sxmml-environment) 'options) name value))
@@ -93,6 +107,8 @@
   (unless (symbol? name)
     (errorf <sxmml-value-error> "invalid mode name: ~s (expected a symbol)" name)))
 
+;; `<sxmml-mode>` インスタンス `mode` を共有モード表へ登録する。
+;; 型・各スロット・既存モード名や別名との衝突を全件検査してから更新し、違反時は `<sxmml-value-error>` で共有表を変更しない。
 (define (sxmml-mode-register! mode)
   (unless (is-a? mode <sxmml-mode>)
     (errorf <sxmml-value-error> "invalid mode: ~s (expected a <sxmml-mode> instance)" mode))
@@ -117,26 +133,36 @@
                 names)
       (for-each (cut hash-table-set! %sxmml-modes <> mode) names))))
 
+;; 正式名または別名のシンボル `name` で共有モード表を検索し、一致する `<sxmml-mode>`（未登録は `#f`）を返す。
+;; `name` がシンボルでない場合は `<sxmml-value-error>` を送出する。
 (define (sxmml-mode-find name)
   (%mode-name-check name)
   (hash-table-get %sxmml-modes name #f))
 
+;; 共有モード表に登録されている `<sxmml-mode>` の重複なしリストを返す。順序は規定しない。
 (define (sxmml-mode-list)
   (delete-duplicates (hash-table-values %sxmml-modes) eq?))
 
+;; 現在の環境で選択中の `<sxmml-mode>` を返す。未選択なら `#f`。
 (define (sxmml-mode-get)
   (slot-ref (sxmml-environment) 'mode))
 
+;; 正式名または別名のシンボル `name` が現在の選択モードと一致するかを返す。
+;; `name` がシンボルでない場合は `<sxmml-value-error>` を送出する。
 (define (sxmml-mode-selected? name)
   (and-let1 mode (sxmml-mode-find name)
     (eq? mode (sxmml-mode-get))))
 
+;; 正式名または別名のシンボル `name` のモードを選択し、現在の環境の `mode` スロットを更新して `setup` があれば実行する。
+;; `name` がシンボルでない場合は `<sxmml-value-error>`、未登録の場合は `<sxmml-reference-error>` を送出する。
 (define (sxmml-mode-select! name)
   (let1 mode (or (sxmml-mode-find name)
                 (errorf <sxmml-reference-error> "undefined mode: ~a" name))
     (slot-set! (sxmml-environment) 'mode mode)
     (and-let1 setup (slot-ref mode 'setup) (setup))))
 
+;; `(sxmml-mode name)` — モード名 `name` をクオートして選択する公開マクロ。
+;; 構文・識別子違反時は `<sxmml-form-syntax-error>`。`(sxmml-mode-fixed)` が真のときは警告を出して無視する。
 (define-syntax sxmml-mode
   (er-macro-transformer
     (^[form rename id=?]
@@ -159,13 +185,16 @@
 ;;; メタデータ
 ;;;
 
+;; 現在の環境の `metadata` 表から `key` に対応する値を返す。未登録なら `#f`。
 (define (sxmml-metadata-get key)
   (hash-table-get (slot-ref (sxmml-environment) 'metadata) key #f))
+;; 現在の環境の `metadata` 表へ `key` と `value` を登録・上書きする。
 (define (sxmml-metadata-set! key value)
   (hash-table-set! (slot-ref (sxmml-environment) 'metadata) key value))
 
-;; 値は式として評価する。括弧の中が全て文字列の旧書式 (key ("a" "b")) は、展開時に
-;; 警告を出して文字列のリストとして受け付ける。値の型はバックエンドが検査する
+;; `(define-metadata key value)` — `key` を小文字シンボルへ正規化し、`value` を式として評価して `sxmml-metadata-set!` へ渡す公開マクロ。
+;; 括弧の中が全て文字列の旧書式 `(define-metadata key ("a" "b"))` は展開時に非推奨警告を出して文字列リストとして受理する。
+;; 形式・キー違反は `<sxmml-form-syntax-error>`。値の型は各バックエンドが検査する。
 (define-syntax define-metadata
   (er-macro-transformer
     (^[form rename id=?]
@@ -189,14 +218,20 @@
 ;;; LFO
 ;;;
 
+;; 現在の環境の `lfo` 表から `id` に対応する `<sxmml-lfo>` を返す。未登録の場合は Gauche のハッシュ表検索エラー。
 (define (sxmml-lfo-get id)
   (hash-table-get (slot-ref (sxmml-environment) 'lfo) id))
+;; `<sxmml-lfo>` を生成して現在の環境の `lfo` 表へ登録・上書きする。
+;; `data` がプロパーリストでない場合は `<sxmml-value-error>` を送出し既存値を保持する。
 (define (sxmml-lfo-set! id type data)
   (unless (list? data)
     (errorf <sxmml-value-error> "invalid LFO values: ~a is ~s (expected a proper list)" id data))
   (hash-table-set! (slot-ref (sxmml-environment) 'lfo) id
                    (make <sxmml-lfo> :id id :type type :value data)))
 
+;; `(define-lfo id [type] value)` — LFO 定義を登録する公開マクロ（`type` 省略時は `default`）。
+;; 新書式は `value` を式として評価し、旧書式 `(value ...)` は展開時に非推奨警告を出して `(list ...)` へ展開する。
+;; 形式・名前・種類違反は `<sxmml-form-syntax-error>`。
 (define-syntax define-lfo
   (er-macro-transformer
     (^[form rename id=?]
@@ -207,14 +242,19 @@
 ;;; エンベロープ
 ;;;
 
+;; 現在の環境の `envelope` 表から `id` に対応する `<sxmml-envelope>` を返す。未登録の場合は Gauche のハッシュ表検索エラー。
 (define (sxmml-envelope-get id)
   (hash-table-get (slot-ref (sxmml-environment) 'envelope) id))
+;; `<sxmml-envelope>` を生成して現在の環境の `envelope` 表へ登録・上書きする。
+;; `data` がプロパーリストでない場合は `<sxmml-value-error>` を送出し既存値を保持する。
 (define (sxmml-envelope-set! id type data)
   (unless (list? data)
     (errorf <sxmml-value-error> "invalid envelope values: ~a is ~s (expected a proper list)" id data))
   (hash-table-set! (slot-ref (sxmml-environment) 'envelope) id
                    (make <sxmml-envelope> :id id :type type :value data)))
 
+;; `(define-envelope id [type] value)` — エンベロープ定義を登録する公開マクロ（`type` 省略時は `default`）。
+;; 新書式・旧書式の扱いと構文検査は `define-lfo` と共通。
 (define-syntax define-envelope
   (er-macro-transformer
     (^[form rename id=?]
@@ -256,8 +296,11 @@
 ;;; トラック
 ;;;
 
+;; 現在の環境の `track` 表から `track` に対応する `<sxmml-mml-context>` を返す。未登録なら `#f`。
 (define (sxmml-track-get track)
   (hash-table-get (slot-ref (sxmml-environment) 'track) track #f))
+;; 初期化引数 `params` から新しい `<sxmml-mml-context>` を生成し、`track` 表へ登録・置換する。
+;; `:sound-source` の型違反（シンボルまたは `#f` 以外）および他トラックとの `:part` 重複は `<sxmml-value-error>` とし、`track` 表を変更しない。
 (define (sxmml-track-set! track . params)
   (let* ([tracks (slot-ref (sxmml-environment) 'track)]
          [ctx (apply make <sxmml-mml-context> :track track params)]
@@ -273,6 +316,8 @@
       (errorf <sxmml-value-error> "invalid track ~s part: ~s (already assigned to track ~s)"
               track part (car owner)))
     (hash-table-set! tracks track ctx)))
+;; 登録済みトラックの名前を `old-name` から `new-name` へ変更する。同じコンテキストを保持するためパート・IR・解析状態は引き継がれる。
+;; 型違反・移動先重複は `<sxmml-value-error>`、移動元未登録は `<sxmml-reference-error>` とし、失敗時は状態を変更しない。
 (define (sxmml-track-rename! old-name new-name)
   (unless (symbol? old-name)
     (errorf <sxmml-value-error> "invalid rename-track source: ~s (expected a symbol)" old-name))
@@ -287,22 +332,30 @@
     (slot-set! ctx 'track new-name)
     (hash-table-set! tracks new-name ctx)
     (hash-table-delete! tracks old-name)))
+;; 現在の環境の `track` 表から `track` を削除する。
 (define (sxmml-track-delete! track)
   (hash-table-delete! (slot-ref (sxmml-environment) 'track) track))
+;; 現在の環境の `track` 表からすべてのトラックを削除する。
 (define (sxmml-track-clear!)
   (hash-table-clear! (slot-ref (sxmml-environment) 'track)))
+;; 現在の環境に登録されているトラック名のリストを返す。順序は保証しない。
 (define (sxmml-track-list)
   (hash-table-keys (slot-ref (sxmml-environment) 'track)))
+;; 現在の環境の `track` 表から、`part` が真かつ `part` スロットが `eq?` で一致する最初のトラック名を返す。該当なしは `#f`。
 (define (sxmml-track-find part)
   (hash-table-find (slot-ref (sxmml-environment) 'track)
                    (^[k v] (and part (eq? (slot-ref v 'part) part) k))))
 
+;; 登録済みトラック `track` の `compiled-data` へ IR 列 `ir` を cons 木で追加する。`track` 未登録時は何もしない。
 (define (sxmml-ir-register! ir track)
   (if-let1 ctx (sxmml-track-get track)
     (slot-set! ctx 'compiled-data (if (null? (slot-ref ctx 'compiled-data))
                                     ir
                                     (cons (slot-ref ctx 'compiled-data) ir)))))
 
+;; `(define-track track param ...)` / `(define-track (track ...) param ...)` — 1 つまたは複数のトラックを登録する公開マクロ。
+;; 空リストや複数指定での `:part` 指定、識別子以外のトラック名は `<sxmml-form-syntax-error>`。
+;; 複数指定では指定順に展開し、パラメータ式はトラックごとに評価する。
 (define-syntax define-track
   (er-macro-transformer
     (^[form rename id=?]
@@ -328,6 +381,8 @@
          (build-track-registration track param)]
         ))))
 
+;; `(rename-track old-name new-name)` — トラックの登録名を変更する公開マクロ。
+;; 構文・識別子違反は `<sxmml-form-syntax-error>`。展開先で `sxmml-track-rename!` を呼ぶ。
 (define-syntax rename-track
   (er-macro-transformer
     (^[form rename id=?]

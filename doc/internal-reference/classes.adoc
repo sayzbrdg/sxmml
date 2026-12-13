@@ -1,13 +1,11 @@
 = `sxmml.classes` のクラスとエラー型
 :toc: left
 
-環境・出力準備・MML オブジェクト・リズムオブジェクト・設定定義・エラーおよび文脈のコンディション型を定義するモジュールです。
-
-実装は link:../../sxmml/classes.scm[classes.scm] にあります。このモジュールは通常クラス 49 件とコンディション型 8 件（計 57 クラス）、およびコンディション用の述語 8 件・アクセサ 2 件（計 10 手続き）の合計 67 定義を持ち、`export-all` ですべて公開します。
+環境・出力準備・MML オブジェクト・リズムオブジェクト・設定定義・エラーおよび文脈のコンディション型を定義するモジュールです。実装は link:../../sxmml/classes.scm[classes.scm] にあり、`export-all` ですべて公開します。
 
 スロットの初期化は Gauche 0.9.15 の `define-class`、`:init-keyword`、`:init-value`、`:init-form` に従います。MML 文字列の記法は xref:../sxmml-mml-manual.adoc[MML コマンドマニュアル]を参照してください。
 
-== 共通の仕様
+== 共通の仕様と設計方針
 
 クラスのインスタンス作成書式は `(make クラス [:初期化キーワード 値] ...)` です。`make` は新しいオブジェクトを生成し、既存の sxmml 環境を変更しません。スロットは `slot-ref` で参照し、処理中に `slot-set!` などで更新します。
 
@@ -16,288 +14,553 @@
 * `:init-form` で生成するハッシュ表や木はインスタンス作成ごとに新しく作られるため、別インスタンスと共有しません。
 * 不正な初期化引数や未定義スロットへのアクセスは Gauche のオブジェクト操作エラーになります。業務上の値の範囲や妥当性はクラス定義では検査しません。
 
-== 環境と出力のクラス
+=== MML・リズム IR の継承階層
+
+`<sxmml-mml>` は `value` スロットを持ち、役割・スコープ別の抽象基底クラス（`<sxmml-mml-timed>`・`<sxmml-mml-control>`・`<sxmml-mml-setting>`・`<sxmml-mml-track-setting>`・`<sxmml-mml-shared-setting>`・`<sxmml-mml-lfo-command>`）を介して各命令クラスへ継承します。`<sxmml-rhythm>` 系は `<sxmml-mml>` と 6 楽器スロットを持ち、各具象クラスが役割別の抽象基底クラスを多重継承します。
+
+=== エラーと文脈のコンディション設計
+
+既知の入力エラーは `define-condition-type` で定義したコンディション型で通知します。ソース位置とトラック名は独立したミキシンコンディションとして複合コンディションに合成し、エラー本文へは埋め込みません。型判定には各コンディション型の述語または `condition-has-type?` を使います（`load` が付加する情報を含む複合コンディションにも対応するため、`is-a?` だけでは判定しません）。Gauche 由来の未知の例外や内部 IR・最適化の不整合は `<sxmml-error>` へ変換しません。
+
+// BEGIN AUTO-GENERATED API
+== 公開 API
 
 [[ref-classes-class-sxmml-mode]]
-=== `<sxmml-mode>`
+=== `++<sxmml-mode>++`
 
-バックエンドモードの登録情報を保持するクラスです（親クラスなし）。生成しただけでは共有表への登録や初期設定は行わず、型と名前衝突の検査は `sxmml-mode-register!` で行います。
+* 種別: クラス（親クラス: なし）
+* スロット:
+** `++name++`（`:init-keyword` `++:name++`、初期値 `++#f++`）
+** `++aliases++`（`:init-keyword` `++:aliases++`、初期値 `++()++`）
+** `++setup++`（`:init-keyword` `++:setup++`、初期値 `++#f++`）
+** `++backend++`（`:init-keyword` `++:backend++`、初期値 `++#f++`）
+** `++output-extension++`（`:init-keyword` `++:output-extension++`、初期値 `++#f++`）
 
-* `name`（`:name`, 初期値 `#f`）: モードの正式名シンボル（登録時に必須）。
-* `aliases`（`:aliases`, 初期値 `()`）: 別名シンボルのリスト。
-* `setup`（`:setup`, 初期値 `#f`）: モード選択時に引数なしで呼ぶ手続き、または `#f`。
-* `backend`（`:backend`, 初期値 `#f`）: `<sxmml-output-environment>` を受けて `<sxmml-output-result>` を返す手続き（登録時に必須）。
-* `output-extension`（`:output-extension`, 初期値 `#f`）: 既定の出力拡張子文字列、または `#f`。
+バックエンドモードの登録情報を保持するクラス。
+生成しただけでは共有表への登録や初期設定は行わず、型と名前衝突の検査は `sxmml-mode-register!` で行う。
+`name` は正式名シンボル、`aliases` は別名シンボルリスト、`setup` は選択時に呼ぶ 0 引数手続きまたは `++#f++`、
+`backend` は `<sxmml-output-environment>` を受けて `<sxmml-output-result>` を返す手続き、
+`output-extension` は既定の出力拡張子文字列または `++#f++`。
 
 [[ref-classes-class-sxmml-environment]]
-=== `<sxmml-environment>`
+=== `++<sxmml-environment>++`
 
-楽曲コンパイル全体の設定と登録表を保持するクラスです（親クラスなし）。
+* 種別: クラス（親クラス: なし）
+* スロット:
+** `++resolution++`（`:init-keyword` `++:resolution++`、初期値 `++24++`）
+** `++options++`（初期式 `++(make-hash-table eq-comparator)++`）
+** `++default-output-path++`（初期値 `++#f++`）
+** `++metadata++`（初期式 `++(make-hash-table eq-comparator)++`）
+** `++lfo++`（初期式 `++(make-hash-table eq-comparator)++`）
+** `++envelope++`（初期式 `++(make-hash-table eq-comparator)++`）
+** `++voice++`（初期式 `++(make-hash-table eq-comparator)++`）
+** `++track++`（初期式 `++(make-hash-table eq-comparator)++`）
+** `++mode++`（`:init-keyword` `++:mode++`、初期値 `++#f++`）
 
-* `resolution`（`:resolution`, 初期値 `24`）: 四分音符あたりの tick 数。
-* `options`（初期化キーワードなし, `eq-comparator` の新しい空ハッシュ表）: 利用者定義の設定表。
-* `default-output-path`（初期化キーワードなし, 初期値 `#f`）: ソースで指定した既定出力先（最終的な出力先決定は `sxlc` が担当）。
-* `metadata`・`lfo`・`envelope`・`voice`・`track`（いずれも初期化キーワードなし, `eq-comparator` の新しい空ハッシュ表）: 各種定義とトラックの登録表（`voice` は種類シンボルをキー、名前別の定義表を値とするハッシュ表）。
-* `mode`（`:mode`, 初期値 `#f`）: 現在選択中の `<sxmml-mode>`。
+楽曲コンパイル全体の設定と登録表を保持するクラス。
+`resolution` は四分音符あたりの tick 数、`options` は利用者設定表、`default-output-path` は既定出力先、
+`metadata`・`lfo`・`envelope`・`voice`・`track` は各種登録表（`voice` は種類別→名前別の 2 段表）、
+`mode` は選択中の `<sxmml-mode>`。
 
 [[ref-classes-class-sxmml-output-environment]]
-=== `<sxmml-output-environment>`
+=== `++<sxmml-output-environment>++`
 
-各バックエンドへ渡す出力用の定義表・設定・トラック表を保持するクラスです（親クラスなし）。全スロットが同名の初期化キーワードを持ちます。xref:output.adoc#ref-output-make-sxmml-output-environment[`make-sxmml-output-environment`] 経由で作成する場合は `:output` と `:optimize` が必須です。
+* 種別: クラス（親クラス: なし）
+* スロット:
+** `++resolution++`（`:init-keyword` `++:resolution++`、初期値 `++24++`）
+** `++metadata++`（`:init-keyword` `++:metadata++`、初期式 `++(make-hash-table eq-comparator)++`）
+** `++voice++`（`:init-keyword` `++:voice++`、初期式 `++(make-hash-table eq-comparator)++`）
+** `++envelope++`（`:init-keyword` `++:envelope++`、初期式 `++(make-hash-table eq-comparator)++`）
+** `++lfo++`（`:init-keyword` `++:lfo++`、初期式 `++(make-hash-table eq-comparator)++`）
+** `++track++`（`:init-keyword` `++:track++`、初期式 `++(make-hash-table eq-comparator)++`）
+** `++jobs++`（`:init-keyword` `++:jobs++`、初期値 `++1++`）
+** `++optimize++`（`:init-keyword` `++:optimize++`、初期値 `++0++`）
+** `++output++`（`:init-keyword` `++:output++`、初期値 `++#f++`）
+** `++source++`（`:init-keyword` `++:source++`、初期値 `++#f++`）
 
-* `resolution`（`:resolution`, 初期値 `24`）
-* `metadata`・`voice`・`envelope`・`lfo`・`track`（各同名の初期化キーワード, `eq-comparator` の新しい空ハッシュ表）
-* `jobs`（`:jobs`, 初期値 `1`）
-* `optimize`（`:optimize`, 初期値 `0`）
-* `output`（`:output`, 初期値 `#f`）
-* `source`（`:source`, 初期値 `#f`）
+各バックエンドへ渡す出力用の定義表・設定・トラック表を保持するクラス。
+`make-sxmml-output-environment` 経由で生成する場合は `:output` と `:optimize` が必須。
 
 [[ref-classes-class-sxmml-output-track]]
-=== `<sxmml-output-track>`
+=== `++<sxmml-output-track>++`
 
-平坦化済みの IR と確定した音長集計を保持する出力トラックのクラスです（親クラスなし）。全スロットが同名の初期化キーワードを持ちます。
+* 種別: クラス（親クラス: なし）
+* スロット:
+** `++name++`（`:init-keyword` `++:name++`、初期値 `++#f++`）
+** `++part++`（`:init-keyword` `++:part++`、初期値 `++#f++`）
+** `++sound-source++`（`:init-keyword` `++:sound-source++`、初期値 `++#f++`）
+** `++ir++`（`:init-keyword` `++:ir++`、初期値 `++()++`）
+** `++total-ticks++`（`:init-keyword` `++:total-ticks++`、初期値 `++0++`）
+** `++loop-ticks++`（`:init-keyword` `++:loop-ticks++`、初期値 `++0++`）
+** `++loop-exists++`（`:init-keyword` `++:loop-exists++`、初期値 `++#f++`）
+** `++ticks-statistics++`（`:init-keyword` `++:ticks-statistics++`、初期式 `++(make-hash-table eqv-comparator)++`）
 
-* `name`（`:name`, 初期値 `#f`）: トラック名シンボル。
-* `part`（`:part`, 初期値 `#f`）: 明示指定されたパート、または `#f`。
-* `sound-source`（`:sound-source`, 初期値 `#f`）: 音源種別のシンボル、または未指定の `#f`。
-* `ir`（`:ir`, 初期値 `()`）: 平坦化済みの IR リスト。
-* `total-ticks`（`:total-ticks`, 初期値 `0`）: トラック全体の総 tick 数。
-* `loop-ticks`（`:loop-ticks`, 初期値 `0`）: ループ区間の tick 数。
-* `loop-exists`（`:loop-exists`, 初期値 `#f`）: `L` コマンドの有無。
-* `ticks-statistics`（`:ticks-statistics`, `eqv-comparator` の新しい空ハッシュ表）: 音長ごとの出現回数表。
+平坦化済みの IR と確定した音長集計を保持する出力トラックのクラス。
+`ir` は平坦化済み IR リスト、`total-ticks` は総 tick 数、`loop-ticks` はループ区間 tick 数、
+`loop-exists` は `L` コマンドの有無、`ticks-statistics` は音長ごとの出現回数表。
 
 [[ref-classes-class-sxmml-output-result]]
-=== `<sxmml-output-result>`
+=== `++<sxmml-output-result>++`
 
-バックエンドが出力した結果を保持するクラスです（親クラスなし）。
+* 種別: クラス（親クラス: なし）
+* スロット:
+** `++output++`（`:init-keyword` `++:output++`、初期値 `++#f++`）
+** `++track-names++`（`:init-keyword` `++:track-names++`、初期値 `++()++`）
 
-* `output`（`:output`, 初期値 `#f`）: 実際の出力先。
-* `track-names`（`:track-names`, 初期値 `()`）: 出力に採用した sxmml トラック名のリスト。
-
-[[ref-classes-class-sxmml-mml-context]]
-=== `<sxmml-mml-context>`
-
-トラック単位の解析状態と蓄積済み IR を保持するクラスです（親クラスなし）。
-
-* `track`（`:track`, 初期値 `#f`）: トラック名シンボル。
-* `part`（`:part`, 初期値 `#f`）: 割り当てパート、または `#f`。
-* `sound-source`（`:sound-source`, 初期値 `#f`）: 音源種別のシンボル、または未指定の `#f`。
-* `default-length`（`:default-length`, 初期値 `4`）: 既定音長の分母。
-* `volume-delta`（`:volume-delta`, 初期値 `1`）: 相対音量コマンド `)` / `(` の変化幅。
-* `current-octave`（`:current-octave`, 初期値 `4`）: 現在のオクターブ。
-* `current-transpose`（`:current-transpose`, 初期値 `0`）: `K$` による現在のノート移調量（半音単位）。
-* `current-ticks`（初期化キーワードなし, `:init-form (acons 0 0 ())`）: `(累計 tick . ループ／脱出位置 tick)` のスタック。
-* `loop-exists`（`:loop-exists`, 初期値 `#f`）: `L` コマンド出現済みフラグ。
-* `compiled-data`（初期化キーワードなし, 初期値 `()`）: 登録済み IR の cons 木。
-* `repeat-stack`（初期化キーワードなし, 初期値 `()`）: 反復ネストごとの脱出復元状態スタック。
-* `ticks-statistics`（初期化キーワードなし, `eqv-comparator` の新しい空ハッシュ表）: 音長ごとの出現回数表。
-
-== MML オブジェクトのクラス
-
-`<sxmml-mml>` は `value` スロット（`:value`, 初期値未指定）を持ち、役割・スコープ別の抽象基底クラス（`<sxmml-mml-timed>`・`<sxmml-mml-control>`・`<sxmml-mml-setting>`・`<sxmml-mml-track-setting>`・`<sxmml-mml-shared-setting>`・`<sxmml-mml-lfo-command>`）を介して各命令クラスへ継承します。`<sxmml-mml-timed>` は `ticks` スロット（`:ticks`, 初期値 `#f`）、`<sxmml-mml-lfo-command>` は `channel` スロット（`:channel`, 初期値 `#f`）を持ちます。特記しないクラスは親クラスのスロットをそのまま継承します。インスタンスを生成しただけではトラックへ自動登録されません。
-
-[[ref-classes-class-sxmml-mml]]`<sxmml-mml>`::
-親なし。MML オブジェクトの基底クラスです。固有スロットは `value`（`:value`, 初期値未指定）です。
-
-[[ref-classes-class-sxmml-mml-timed]]`<sxmml-mml-timed>`::
-親は `<sxmml-mml>` です。時間を消費するイベントの抽象基底クラスです。固有スロットは `ticks`（`:ticks`, 初期値 `#f`）です。
-
-[[ref-classes-class-sxmml-mml-control]]`<sxmml-mml-control>`::
-親は `<sxmml-mml>` です。時間を消費しない発音・構造制御命令の抽象基底クラスです。
-
-[[ref-classes-class-sxmml-mml-setting]]`<sxmml-mml-setting>`::
-親は `<sxmml-mml>` です。状態を変更する設定命令の抽象基底クラスです。
-
-[[ref-classes-class-sxmml-mml-track-setting]]`<sxmml-mml-track-setting>`::
-親は `<sxmml-mml-setting>` です。トラック（パート）局所の状態を変更する設定命令の抽象基底クラスです。
-
-[[ref-classes-class-sxmml-mml-shared-setting]]`<sxmml-mml-shared-setting>`::
-親は `<sxmml-mml-setting>` です。音源全体または曲全体で共有される状態を変更する設定命令の抽象基底クラスです。最適化器では第 1 パス（局所整理）のみ対象になり、第 2 パス（単一トラック状態追跡）では構造上対象外となります。
-
-[[ref-classes-class-sxmml-mml-note]]`<sxmml-mml-note>`::
-親は `<sxmml-mml-timed>` です。単音の音符を表します。
-
-[[ref-classes-class-sxmml-mml-rest]]`<sxmml-mml-rest>`::
-親は `<sxmml-mml-timed>` です。休符を表します。
-
-[[ref-classes-class-sxmml-mml-portamento]]`<sxmml-mml-portamento>`::
-親は `<sxmml-mml-timed>` です。開始音・終了音と長さを持つポルタメントを表します。
-
-[[ref-classes-class-sxmml-mml-tie]]`<sxmml-mml-tie>`::
-親は `<sxmml-mml-control>` です。タイを表します。
-
-[[ref-classes-class-sxmml-mml-loop]]`<sxmml-mml-loop>`::
-親は `<sxmml-mml-control>` です。ループ位置を表します。
-
-[[ref-classes-class-sxmml-mml-repeat-start]]`<sxmml-mml-repeat-start>`::
-親は `<sxmml-mml-control>` です。反復開始を表します。
-
-[[ref-classes-class-sxmml-mml-repeat-break]]`<sxmml-mml-repeat-break>`::
-親は `<sxmml-mml-control>` です。反復脱出位置を表します。
-
-[[ref-classes-class-sxmml-mml-repeat-end]]`<sxmml-mml-repeat-end>`::
-親は `<sxmml-mml-control>` です。反復終了と回数を表します。
-
-[[ref-classes-class-sxmml-mml-volume]]`<sxmml-mml-volume>`::
-親は `<sxmml-mml-track-setting>` です。音量指定を表します。
-
-[[ref-classes-class-sxmml-mml-volume-change]]`<sxmml-mml-volume-change>`::
-親は `<sxmml-mml-track-setting>` です。音量の相対変更を表します。
-
-[[ref-classes-class-sxmml-mml-gate-time]]`<sxmml-mml-gate-time>`::
-親は `<sxmml-mml-track-setting>` です。ゲート時間指定を表します。
-
-[[ref-classes-class-sxmml-mml-transpose]]`<sxmml-mml-transpose>`::
-親は `<sxmml-mml-track-setting>` です。移調値指定を表します。
-
-[[ref-classes-class-sxmml-mml-transpose-change]]`<sxmml-mml-transpose-change>`::
-親は `<sxmml-mml-track-setting>` です。移調値の相対変更を表します。
-
-[[ref-classes-class-sxmml-mml-detune]]`<sxmml-mml-detune>`::
-親は `<sxmml-mml-track-setting>` です。デチューン指定を表します。
-
-[[ref-classes-class-sxmml-mml-voice]]`<sxmml-mml-voice>`::
-親は `<sxmml-mml-track-setting>` です。音色指定を表します。
-
-[[ref-classes-class-sxmml-mml-pan]]`<sxmml-mml-pan>`::
-親は `<sxmml-mml-track-setting>` です。パン指定を表します。
-
-[[ref-classes-class-sxmml-mml-lfo-command]]`<sxmml-mml-lfo-command>`::
-親は `<sxmml-mml-track-setting>` です。LFO の選択・切替に共通する抽象基底クラスです。固有スロットは `channel`（`:channel`, 初期値 `#f`）です。
-
-[[ref-classes-class-sxmml-mml-lfo]]`<sxmml-mml-lfo>`::
-親は `<sxmml-mml-lfo-command>` です。LFO 指定を表します。
-
-[[ref-classes-class-sxmml-mml-lfo-switch]]`<sxmml-mml-lfo-switch>`::
-親は `<sxmml-mml-lfo-command>` です。LFO の有効化・無効化を表します。
-
-[[ref-classes-class-sxmml-mml-envelope]]`<sxmml-mml-envelope>`::
-親は `<sxmml-mml-track-setting>` です。エンベロープ指定を表します。
-
-[[ref-classes-class-sxmml-mml-output-switch]]`<sxmml-mml-output-switch>`::
-親は `<sxmml-mml-track-setting>` です。出力切り替え指定を表します。
-
-[[ref-classes-class-sxmml-mml-tempo]]`<sxmml-mml-tempo>`::
-親は `<sxmml-mml-shared-setting>` です。テンポ指定を表します。
-
-[[ref-classes-class-sxmml-mml-tempo-absolute]]`<sxmml-mml-tempo-absolute>`::
-親は `<sxmml-mml-shared-setting>` です。絶対テンポ指定を表します。
-
-[[ref-classes-class-sxmml-mml-noise-frequency]]`<sxmml-mml-noise-frequency>`::
-親は `<sxmml-mml-shared-setting>` です。ノイズ周波数指定を表します。
-
-[[ref-classes-class-sxmml-mml-hardware-lfo]]`<sxmml-mml-hardware-lfo>`::
-親は `<sxmml-mml-shared-setting>` です。ハードウェア LFO の音源共有発振器設定（`H数値` / `H{名前}`）を表します。`value` に定義 ID のシンボルを保持します。
-
-== リズムオブジェクトのクラス
-
-`<sxmml-rhythm>` 系は `<sxmml-mml>` を継承し、`value` および 6 楽器（`bass`・`snare`・`tom`・`cymbal`・`hihat`・`rimshot`）のスロットを同名の初期化キーワード（既定値 `#f`）で初期化できます。各具象クラスは役割に応じて `<sxmml-mml-timed>`・`<sxmml-mml-control>`・`<sxmml-mml-track-setting>` を多重継承します。
-
-[[ref-classes-class-sxmml-rhythm]]`<sxmml-rhythm>`::
-親は `<sxmml-mml>` です。楽器別リズム値の基底クラスです。固有スロットは `value`・`bass`・`snare`・`tom`・`cymbal`・`hihat`・`rimshot`（すべて `:同名`, 初期値 `#f`）です。
-
-[[ref-classes-class-sxmml-rhythm-emit]]`<sxmml-rhythm-emit>`::
-親は `<sxmml-rhythm>` と `<sxmml-mml-timed>` です。時間を消費するリズム発音イベントを表します。
-
-[[ref-classes-class-sxmml-rhythm-dump]]`<sxmml-rhythm-dump>`::
-親は `<sxmml-rhythm>` と `<sxmml-mml-control>` です。時間を消費しないリズム発音停止（ダンプ、`!`）を表します。
-
-[[ref-classes-class-sxmml-rhythm-volume]]`<sxmml-rhythm-volume>`::
-親は `<sxmml-rhythm>` と `<sxmml-mml-track-setting>` です。リズム音量指定を表します。
-
-[[ref-classes-class-sxmml-rhythm-volume-change]]`<sxmml-rhythm-volume-change>`::
-親は `<sxmml-rhythm>` と `<sxmml-mml-track-setting>` です。楽器ごとの音量相対変更を表します。
-
-[[ref-classes-class-sxmml-rhythm-pan]]`<sxmml-rhythm-pan>`::
-親は `<sxmml-rhythm>` と `<sxmml-mml-track-setting>` です。楽器ごとのパン指定を表します。
-
-== 登録する設定値と音色のクラス
-
-次の 3 つの基底クラス（`<sxmml-lfo>`・`<sxmml-envelope>`・`<sxmml-voice>`）のスロットには初期化キーワードがありますが、既定値は定義していません。`<sxmml-opmn-voice>` は OPM と OPN に共通する音色型であり、バックエンドによって使用するパラメータが異なります。
-
-[[ref-classes-class-sxmml-lfo]]`<sxmml-lfo>`::
-親なし。LFO 定義を表します。固有スロットは `id`（`:id`）、`type`（`:type`）、`value`（`:value`）です。
-
-[[ref-classes-class-sxmml-envelope]]`<sxmml-envelope>`::
-親なし。エンベロープ定義を表します。固有スロットは `id`（`:id`）、`type`（`:type`）、`value`（`:value`）です。
-
-[[ref-classes-class-sxmml-voice]]`<sxmml-voice>`::
-親なし。音色定義の基底クラスです（音色番号はバックエンドが決定するため保持しません）。固有スロットは `id`（`:id`）、`value`（`:value`）です。
-
-[[ref-classes-class-sxmml-opmn-voice]]`<sxmml-opmn-voice>`::
-親は `<sxmml-voice>` です。OPM・OPN 共通の 4 演算子音色を表します。
-
-[[ref-classes-class-sxmml-opm-voice]]`<sxmml-opm-voice>`::
-親は `<sxmml-opmn-voice>` です。OPM 音色を表します。
-
-[[ref-classes-class-sxmml-opn-voice]]`<sxmml-opn-voice>`::
-親は `<sxmml-opmn-voice>` です。OPN 音色を表します。
-
-== エラーと文脈のコンディション型
-
-既知の入力エラーは `define-condition-type` で定義したコンディション型で通知します。ソース位置とトラック名は独立したミキシンコンディションとして複合コンディションに合成し、エラー本文へは埋め込みません。インスタンスは `make-condition`（または同名の初期化キーワードを用いた `make`）で生成できます。
-
-型判定には各コンディション型の述語または `condition-has-type?` を使います（`load` が付加する情報を含む複合コンディションにも対応するため、`is-a?` だけでは判定しません）。Gauche 由来の未知の例外や内部 IR・最適化の不整合は `<sxmml-error>` へ変換しません。
+バックエンドが出力した結果（実際の出力先 `output` と採用トラック名リスト `track-names`）を保持するクラス。
 
 [[ref-classes-class-sxmml-error]]
-=== `<sxmml-error>`
+=== `++<sxmml-error>++`
 
-親は `<error>` です。既知の入力エラーの基底コンディション型で、生成物や音色数・トラック長などの制約違反にも直接使います。スロットはありません。
+* 種別: コンディション型（親: `++<error>++`）
+* 述語: [[ref-classes-sxmml-error-p]]`++(sxmml-error? obj)++`
 
-* [[ref-classes-sxmml-error-p]]`(sxmml-error? obj)`: `<sxmml-error>` の述語です。
+既知の入力エラーの基底コンディション型。生成物サイズや音色数・トラック長などの制約違反にも直接使う。
 
 [[ref-classes-class-sxmml-syntax-error]]
-=== `<sxmml-syntax-error>`
+=== `++<sxmml-syntax-error>++`
 
-親は `<sxmml-error>` です。構文および使用規則違反の共通基底です。スロットはありません。
+* 種別: コンディション型（親: `++<sxmml-error>++`）
+* 述語: [[ref-classes-sxmml-syntax-error-p]]`++(sxmml-syntax-error? obj)++`
 
-* [[ref-classes-sxmml-syntax-error-p]]`(sxmml-syntax-error? obj)`: `<sxmml-syntax-error>` の述語です。
+構文および使用規則違反の共通基底コンディション型。
 
 [[ref-classes-class-sxmml-mml-syntax-error]]
-=== `<sxmml-mml-syntax-error>`
+=== `++<sxmml-mml-syntax-error>++`
 
-親は `<sxmml-syntax-error>` です。MML 文字列の構文・使用規則違反を表します。スロットはありません。
+* 種別: コンディション型（親: `++<sxmml-syntax-error>++`）
+* 述語: [[ref-classes-sxmml-mml-syntax-error-p]]`++(sxmml-mml-syntax-error? obj)++`
 
-* [[ref-classes-sxmml-mml-syntax-error-p]]`(sxmml-mml-syntax-error? obj)`: `<sxmml-mml-syntax-error>` の述語です。
+MML 文字列の構文・使用規則違反を表すコンディション型。
 
 [[ref-classes-class-sxmml-form-syntax-error]]
-=== `<sxmml-form-syntax-error>`
+=== `++<sxmml-form-syntax-error>++`
 
-親は `<sxmml-syntax-error>` です。独自マクロのフォーム形式違反を表します。スロットはありません。
+* 種別: コンディション型（親: `++<sxmml-syntax-error>++`）
+* 述語: [[ref-classes-sxmml-form-syntax-error-p]]`++(sxmml-form-syntax-error? obj)++`
 
-* [[ref-classes-sxmml-form-syntax-error-p]]`(sxmml-form-syntax-error? obj)`: `<sxmml-form-syntax-error>` の述語です。
+独自マクロのフォーム形式違反を表すコンディション型。
 
 [[ref-classes-class-sxmml-value-error]]
-=== `<sxmml-value-error>`
+=== `++<sxmml-value-error>++`
 
-親は `<sxmml-error>` です。引数・設定値・出力値の不正を表します。スロットはありません。
+* 種別: コンディション型（親: `++<sxmml-error>++`）
+* 述語: [[ref-classes-sxmml-value-error-p]]`++(sxmml-value-error? obj)++`
 
-* [[ref-classes-sxmml-value-error-p]]`(sxmml-value-error? obj)`: `<sxmml-value-error>` の述語です。
+引数・設定値・出力値の不正を表すコンディション型。
 
 [[ref-classes-class-sxmml-reference-error]]
-=== `<sxmml-reference-error>`
+=== `++<sxmml-reference-error>++`
 
-親は `<sxmml-error>` です。未定義のモード・トラック・音色・LFO・エンベロープへの参照を表します。スロットはありません。
+* 種別: コンディション型（親: `++<sxmml-error>++`）
+* 述語: [[ref-classes-sxmml-reference-error-p]]`++(sxmml-reference-error? obj)++`
 
-* [[ref-classes-sxmml-reference-error-p]]`(sxmml-reference-error? obj)`: `<sxmml-reference-error>` の述語です。
+未定義のモード・トラック・音色・LFO・エンベロープへの参照を表すコンディション型。
 
 [[ref-classes-class-sxmml-source-context]]
-=== `<sxmml-source-context>`
+=== `++<sxmml-source-context>++`
 
-親は `<mixin-condition>` です。既知のエラーに添えるフォーム位置の文脈です。
+* 種別: コンディション型（親: `++<mixin-condition>++`）
+* 述語: [[ref-classes-sxmml-source-context-p]]`++(sxmml-source-context? obj)++`
+* アクセサ: [[ref-classes-sxmml-source-context-location]]`++(sxmml-source-context-location condition)++`（フィールド: `++source-location++`）
 
-* スロット: `source-location`（`:source-location`）
-* [[ref-classes-sxmml-source-context-p]]`(sxmml-source-context? obj)`: `<sxmml-source-context>` の述語です。
-* [[ref-classes-sxmml-source-context-location]]`(sxmml-source-context-location obj)`: `source-location` を取り出すアクセサです。
+既知のエラーに添えるフォーム位置（`ファイル:行`）のミキシンコンディション型。
 
 [[ref-classes-class-sxmml-track-context]]
-=== `<sxmml-track-context>`
+=== `++<sxmml-track-context>++`
 
-親は `<mixin-condition>` です。既知のエラーに添えるトラック名の文脈です。
+* 種別: コンディション型（親: `++<mixin-condition>++`）
+* 述語: [[ref-classes-sxmml-track-context-p]]`++(sxmml-track-context? obj)++`
+* アクセサ: [[ref-classes-sxmml-track-context-track]]`++(sxmml-track-context-track condition)++`（フィールド: `++track-name++`）
 
-* スロット: `track-name`（`:track-name`）
-* [[ref-classes-sxmml-track-context-p]]`(sxmml-track-context? obj)`: `<sxmml-track-context>` の述語です。
-* [[ref-classes-sxmml-track-context-track]]`(sxmml-track-context-track obj)`: `track-name` を取り出すアクセサです。
+既知のエラーに添えるトラック名のミキシンコンディション型。
+
+[[ref-classes-class-sxmml-mml-context]]
+=== `++<sxmml-mml-context>++`
+
+* 種別: クラス（親クラス: なし）
+* スロット:
+** `++track++`（`:init-keyword` `++:track++`、初期値 `++#f++`）
+** `++part++`（`:init-keyword` `++:part++`、初期値 `++#f++`）
+** `++sound-source++`（`:init-keyword` `++:sound-source++`、初期値 `++#f++`）
+** `++default-length++`（`:init-keyword` `++:default-length++`、初期値 `++4++`）
+** `++volume-delta++`（`:init-keyword` `++:volume-delta++`、初期値 `++1++`）
+** `++current-octave++`（`:init-keyword` `++:current-octave++`、初期値 `++4++`）
+** `++current-transpose++`（`:init-keyword` `++:current-transpose++`、初期値 `++0++`）
+** `++current-ticks++`（初期式 `++(acons 0 0 ())++`）
+** `++loop-exists++`（`:init-keyword` `++:loop-exists++`、初期値 `++#f++`）
+** `++compiled-data++`（初期値 `++()++`）
+** `++repeat-stack++`（初期値 `++()++`）
+** `++ticks-statistics++`（初期式 `++(make-hash-table eqv-comparator)++`）
+
+トラック単位の解析状態と蓄積済み IR を保持するクラス。
+`default-length` は既定音長の分母、`volume-delta` は相対音量 `)` / `(` の変化幅、`current-octave` は現在オクターブ、
+`current-transpose` は `K$` によるノート移調量、`current-ticks` は `(累計 tick . ループ／脱出位置 tick)` のスタック、
+`compiled-data` は登録済み IR の cons 木、`repeat-stack` は反復ネストごとの復元状態スタック。
+
+[[ref-classes-class-sxmml-mml]]
+=== `++<sxmml-mml>++`
+
+* 種別: クラス（親クラス: なし）
+* スロット:
+** `++value++`（`:init-keyword` `++:value++`）
+
+すべての MML・リズム IR オブジェクトの基底クラス。インスタンス生成だけではトラックへ自動登録されない。
+
+[[ref-classes-class-sxmml-mml-timed]]
+=== `++<sxmml-mml-timed>++`
+
+* 種別: クラス（親クラス: `++<sxmml-mml>++`）
+* スロット:
+** `++ticks++`（`:init-keyword` `++:ticks++`、初期値 `++#f++`）
+
+時間を消費するイベントの抽象基底クラス。`ticks` に消費 tick 数を保持する。
+
+[[ref-classes-class-sxmml-mml-control]]
+=== `++<sxmml-mml-control>++`
+
+* 種別: クラス（親クラス: `++<sxmml-mml>++`）
+* スロット: なし（親クラスから継承のみ）
+
+時間を消費しない発音・構造制御命令の抽象基底クラス。
+
+[[ref-classes-class-sxmml-mml-setting]]
+=== `++<sxmml-mml-setting>++`
+
+* 種別: クラス（親クラス: `++<sxmml-mml>++`）
+* スロット: なし（親クラスから継承のみ）
+
+状態を変更する設定命令の抽象基底クラス。
+
+[[ref-classes-class-sxmml-mml-track-setting]]
+=== `++<sxmml-mml-track-setting>++`
+
+* 種別: クラス（親クラス: `++<sxmml-mml-setting>++`）
+* スロット: なし（親クラスから継承のみ）
+
+トラック（パート）局所の状態を変更する設定命令の抽象基底クラス。
+
+[[ref-classes-class-sxmml-mml-shared-setting]]
+=== `++<sxmml-mml-shared-setting>++`
+
+* 種別: クラス（親クラス: `++<sxmml-mml-setting>++`）
+* スロット: なし（親クラスから継承のみ）
+
+音源全体または曲全体で共有される状態を変更する設定命令の抽象基底クラス。
+最適化器では第 1 パス（局所整理）のみ対象になり、第 2 パス（単一トラック状態追跡）では構造上対象外となる。
+
+[[ref-classes-class-sxmml-mml-note]]
+=== `++<sxmml-mml-note>++`
+
+* 種別: クラス（親クラス: `++<sxmml-mml-timed>++`）
+* スロット: なし（親クラスから継承のみ）
+
+単音の音符を表す IR クラス。
+
+[[ref-classes-class-sxmml-mml-rest]]
+=== `++<sxmml-mml-rest>++`
+
+* 種別: クラス（親クラス: `++<sxmml-mml-timed>++`）
+* スロット: なし（親クラスから継承のみ）
+
+休符を表す IR クラス。
+
+[[ref-classes-class-sxmml-mml-portamento]]
+=== `++<sxmml-mml-portamento>++`
+
+* 種別: クラス（親クラス: `++<sxmml-mml-timed>++`）
+* スロット: なし（親クラスから継承のみ）
+
+開始音・終了音と長さを持つポルタメントを表す IR クラス。
+
+[[ref-classes-class-sxmml-mml-tie]]
+=== `++<sxmml-mml-tie>++`
+
+* 種別: クラス（親クラス: `++<sxmml-mml-control>++`）
+* スロット: なし（親クラスから継承のみ）
+
+タイを表す IR クラス。
+
+[[ref-classes-class-sxmml-mml-loop]]
+=== `++<sxmml-mml-loop>++`
+
+* 種別: クラス（親クラス: `++<sxmml-mml-control>++`）
+* スロット: なし（親クラスから継承のみ）
+
+ループ位置（`L`）を表す IR クラス。
+
+[[ref-classes-class-sxmml-mml-repeat-start]]
+=== `++<sxmml-mml-repeat-start>++`
+
+* 種別: クラス（親クラス: `++<sxmml-mml-control>++`）
+* スロット: なし（親クラスから継承のみ）
+
+反復開始（`[`）を表す IR クラス。
+
+[[ref-classes-class-sxmml-mml-repeat-break]]
+=== `++<sxmml-mml-repeat-break>++`
+
+* 種別: クラス（親クラス: `++<sxmml-mml-control>++`）
+* スロット: なし（親クラスから継承のみ）
+
+反復脱出位置（`:`）を表す IR クラス。
+
+[[ref-classes-class-sxmml-mml-repeat-end]]
+=== `++<sxmml-mml-repeat-end>++`
+
+* 種別: クラス（親クラス: `++<sxmml-mml-control>++`）
+* スロット: なし（親クラスから継承のみ）
+
+反復終了と回数（`]`）を表す IR クラス。
+
+[[ref-classes-class-sxmml-mml-volume]]
+=== `++<sxmml-mml-volume>++`
+
+* 種別: クラス（親クラス: `++<sxmml-mml-track-setting>++`）
+* スロット: なし（親クラスから継承のみ）
+
+音量指定を表す IR クラス。
+
+[[ref-classes-class-sxmml-mml-volume-change]]
+=== `++<sxmml-mml-volume-change>++`
+
+* 種別: クラス（親クラス: `++<sxmml-mml-track-setting>++`）
+* スロット: なし（親クラスから継承のみ）
+
+音量の相対変更を表す IR クラス。
+
+[[ref-classes-class-sxmml-mml-gate-time]]
+=== `++<sxmml-mml-gate-time>++`
+
+* 種別: クラス（親クラス: `++<sxmml-mml-track-setting>++`）
+* スロット: なし（親クラスから継承のみ）
+
+ゲート時間指定を表す IR クラス。
+
+[[ref-classes-class-sxmml-mml-transpose]]
+=== `++<sxmml-mml-transpose>++`
+
+* 種別: クラス（親クラス: `++<sxmml-mml-track-setting>++`）
+* スロット: なし（親クラスから継承のみ）
+
+移調値指定を表す IR クラス。
+
+[[ref-classes-class-sxmml-mml-transpose-change]]
+=== `++<sxmml-mml-transpose-change>++`
+
+* 種別: クラス（親クラス: `++<sxmml-mml-track-setting>++`）
+* スロット: なし（親クラスから継承のみ）
+
+移調値の相対変更を表す IR クラス。
+
+[[ref-classes-class-sxmml-mml-detune]]
+=== `++<sxmml-mml-detune>++`
+
+* 種別: クラス（親クラス: `++<sxmml-mml-track-setting>++`）
+* スロット: なし（親クラスから継承のみ）
+
+デチューン指定を表す IR クラス。
+
+[[ref-classes-class-sxmml-mml-voice]]
+=== `++<sxmml-mml-voice>++`
+
+* 種別: クラス（親クラス: `++<sxmml-mml-track-setting>++`）
+* スロット: なし（親クラスから継承のみ）
+
+音色指定を表す IR クラス。
+
+[[ref-classes-class-sxmml-mml-pan]]
+=== `++<sxmml-mml-pan>++`
+
+* 種別: クラス（親クラス: `++<sxmml-mml-track-setting>++`）
+* スロット: なし（親クラスから継承のみ）
+
+パン指定を表す IR クラス。
+
+[[ref-classes-class-sxmml-mml-lfo-command]]
+=== `++<sxmml-mml-lfo-command>++`
+
+* 種別: クラス（親クラス: `++<sxmml-mml-track-setting>++`）
+* スロット:
+** `++channel++`（`:init-keyword` `++:channel++`、初期値 `++#f++`）
+
+LFO の選択・切替に共通する抽象基底クラス。`channel` に対象 LFO チャンネル（または `++#f++`）を保持する。
+
+[[ref-classes-class-sxmml-mml-lfo]]
+=== `++<sxmml-mml-lfo>++`
+
+* 種別: クラス（親クラス: `++<sxmml-mml-lfo-command>++`）
+* スロット: なし（親クラスから継承のみ）
+
+LFO 指定を表す IR クラス。
+
+[[ref-classes-class-sxmml-mml-lfo-switch]]
+=== `++<sxmml-mml-lfo-switch>++`
+
+* 種別: クラス（親クラス: `++<sxmml-mml-lfo-command>++`）
+* スロット: なし（親クラスから継承のみ）
+
+LFO の有効化・無効化を表す IR クラス。
+
+[[ref-classes-class-sxmml-mml-envelope]]
+=== `++<sxmml-mml-envelope>++`
+
+* 種別: クラス（親クラス: `++<sxmml-mml-track-setting>++`）
+* スロット: なし（親クラスから継承のみ）
+
+エンベロープ指定を表す IR クラス。
+
+[[ref-classes-class-sxmml-mml-output-switch]]
+=== `++<sxmml-mml-output-switch>++`
+
+* 種別: クラス（親クラス: `++<sxmml-mml-track-setting>++`）
+* スロット: なし（親クラスから継承のみ）
+
+出力切り替え指定を表す IR クラス。
+
+[[ref-classes-class-sxmml-mml-tempo]]
+=== `++<sxmml-mml-tempo>++`
+
+* 種別: クラス（親クラス: `++<sxmml-mml-shared-setting>++`）
+* スロット: なし（親クラスから継承のみ）
+
+BPM によるテンポ指定を表す IR クラス。
+
+[[ref-classes-class-sxmml-mml-tempo-absolute]]
+=== `++<sxmml-mml-tempo-absolute>++`
+
+* 種別: クラス（親クラス: `++<sxmml-mml-shared-setting>++`）
+* スロット: なし（親クラスから継承のみ）
+
+絶対テンポ（Timer-B 値等）指定を表す IR クラス。
+
+[[ref-classes-class-sxmml-mml-noise-frequency]]
+=== `++<sxmml-mml-noise-frequency>++`
+
+* 種別: クラス（親クラス: `++<sxmml-mml-shared-setting>++`）
+* スロット: なし（親クラスから継承のみ）
+
+ノイズ周波数指定を表す IR クラス。
+
+[[ref-classes-class-sxmml-mml-hardware-lfo]]
+=== `++<sxmml-mml-hardware-lfo>++`
+
+* 種別: クラス（親クラス: `++<sxmml-mml-shared-setting>++`）
+* スロット: なし（親クラスから継承のみ）
+
+ハードウェア LFO の音源共有発振器設定（`H数値` / `++H{名前}++`）を表す IR クラス。`value` に定義 ID シンボルを保持する。
+
+[[ref-classes-class-sxmml-rhythm]]
+=== `++<sxmml-rhythm>++`
+
+* 種別: クラス（親クラス: `++<sxmml-mml>++`）
+* スロット:
+** `++value++`（`:init-keyword` `++:value++`、初期値 `++#f++`）
+** `++bass++`（`:init-keyword` `++:bass++`、初期値 `++#f++`）
+** `++snare++`（`:init-keyword` `++:snare++`、初期値 `++#f++`）
+** `++tom++`（`:init-keyword` `++:tom++`、初期値 `++#f++`）
+** `++cymbal++`（`:init-keyword` `++:cymbal++`、初期値 `++#f++`）
+** `++hihat++`（`:init-keyword` `++:hihat++`、初期値 `++#f++`）
+** `++rimshot++`（`:init-keyword` `++:rimshot++`、初期値 `++#f++`）
+
+楽器別リズム値の基底クラス。6 楽器（`bass`・`snare`・`tom`・`cymbal`・`hihat`・`rimshot`）のスロットを持つ。
+
+[[ref-classes-class-sxmml-rhythm-emit]]
+=== `++<sxmml-rhythm-emit>++`
+
+* 種別: クラス（親クラス: `++<sxmml-rhythm>++`、`++<sxmml-mml-timed>++`）
+* スロット: なし（親クラスから継承のみ）
+
+時間を消費するリズム発音イベントを表す IR クラス。
+
+[[ref-classes-class-sxmml-rhythm-dump]]
+=== `++<sxmml-rhythm-dump>++`
+
+* 種別: クラス（親クラス: `++<sxmml-rhythm>++`、`++<sxmml-mml-control>++`）
+* スロット: なし（親クラスから継承のみ）
+
+時間を消費しないリズム発音停止（ダンプ、`!`）を表す IR クラス。
+
+[[ref-classes-class-sxmml-rhythm-volume]]
+=== `++<sxmml-rhythm-volume>++`
+
+* 種別: クラス（親クラス: `++<sxmml-rhythm>++`、`++<sxmml-mml-track-setting>++`）
+* スロット: なし（親クラスから継承のみ）
+
+リズム音量指定を表す IR クラス。
+
+[[ref-classes-class-sxmml-rhythm-volume-change]]
+=== `++<sxmml-rhythm-volume-change>++`
+
+* 種別: クラス（親クラス: `++<sxmml-rhythm>++`、`++<sxmml-mml-track-setting>++`）
+* スロット: なし（親クラスから継承のみ）
+
+楽器ごとのリズム音量相対変更を表す IR クラス。
+
+[[ref-classes-class-sxmml-rhythm-pan]]
+=== `++<sxmml-rhythm-pan>++`
+
+* 種別: クラス（親クラス: `++<sxmml-rhythm>++`、`++<sxmml-mml-track-setting>++`）
+* スロット: なし（親クラスから継承のみ）
+
+楽器ごとのリズムパン指定を表す IR クラス。
+
+[[ref-classes-class-sxmml-lfo]]
+=== `++<sxmml-lfo>++`
+
+* 種別: クラス（親クラス: なし）
+* スロット:
+** `++id++`（`:init-keyword` `++:id++`）
+** `++type++`（`:init-keyword` `++:type++`）
+** `++value++`（`:init-keyword` `++:value++`）
+
+LFO 定義を表すクラス。
+
+[[ref-classes-class-sxmml-envelope]]
+=== `++<sxmml-envelope>++`
+
+* 種別: クラス（親クラス: なし）
+* スロット:
+** `++id++`（`:init-keyword` `++:id++`）
+** `++type++`（`:init-keyword` `++:type++`）
+** `++value++`（`:init-keyword` `++:value++`）
+
+エンベロープ定義を表すクラス。
+
+[[ref-classes-class-sxmml-voice]]
+=== `++<sxmml-voice>++`
+
+* 種別: クラス（親クラス: なし）
+* スロット:
+** `++id++`（`:init-keyword` `++:id++`）
+** `++value++`（`:init-keyword` `++:value++`）
+
+音色定義の基底クラス。音色番号はバックエンドが決定するため保持しない。
+
+[[ref-classes-class-sxmml-opmn-voice]]
+=== `++<sxmml-opmn-voice>++`
+
+* 種別: クラス（親クラス: `++<sxmml-voice>++`）
+* スロット: なし（親クラスから継承のみ）
+
+OPM・OPN に共通する 4 演算子音色のクラス。バックエンドによって使用するパラメータが異なる。
+
+[[ref-classes-class-sxmml-opm-voice]]
+=== `++<sxmml-opm-voice>++`
+
+* 種別: クラス（親クラス: `++<sxmml-opmn-voice>++`）
+* スロット: なし（親クラスから継承のみ）
+
+OPM 音色を表すクラス。
+
+[[ref-classes-class-sxmml-opn-voice]]
+=== `++<sxmml-opn-voice>++`
+
+* 種別: クラス（親クラス: `++<sxmml-opmn-voice>++`）
+* スロット: なし（親クラスから継承のみ）
+
+OPN 音色を表すクラス。
+// END AUTO-GENERATED API
 
 == クラスの作成例
 

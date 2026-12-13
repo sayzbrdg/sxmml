@@ -38,6 +38,9 @@
   '((pulse 1 2) (triangle 3) (noise 4) (dpcm 5)
     (fds 6) (vrc6-pulse 6 7) (vrc6-saw 8)))
 
+;; 出力環境 `env` から空でないトラックを集め、使用する拡張ドライバー名（`"nsd_fds.bin"`・`"nsd_vrc6.bin"`・`#f`）と
+;; TR 番号順の `(TR番号 音源種別 出力トラック)` リストを 2 値で返す。
+;; 非空トラックでの音源未指定・FDS/VRC6 併用・音源本数上限超過は `<sxmml-value-error>`、未対応音源は警告して除外する。
 (define (sxmml-nsdlib-tracks-prepare env)
   (define (collect name track groups)
     (let1 kind (slot-ref track 'sound-source)
@@ -63,6 +66,8 @@
            (map (^[track tr] (list tr kind track)) tracks slots))])
       %channels))))
 
+;; 明示オクターブ付き音名文字列 `key`（`^o(\d+)([a-g])([-+]*)$`）を、`o1c` を `0` とする 0～95 のノート番号へ変換する。
+;; 書式違反や範囲外は `<sxmml-value-error>`。
 (define (sxmml-nsdlib-dpcm-key key)
   (let1 m (and (string? key) (#/^o(\d+)([a-g])([-+]*)$/ key))
     (unless m (errorf <sxmml-value-error> "invalid DPCM note key: ~s" key))
@@ -157,6 +162,9 @@
                 (loop (if paired (cdr tail) tail) (cons (lfo-region obj paired) rev)))]
              [else (loop tail (cons (cons identity (^_ obj)) rev))])])))
 
+;; IR 列 `ir` の反復と `L` 位置を構造化・検査し、`<sxmml-mml-lfo-command>` を含む場合は到達状態を解析して
+;; 各 LFO 操作へ出力動作（定義 ID・停止 `#f`・省略 `#t`）を注釈したノード列を返す。
+;; 反復構造・チャンネル・LFO 到達状態の曖昧さ違反は `<sxmml-value-error>`。
 (define (sxmml-nsdlib-sequence-prepare ir)
   (let1 nodes (%sequence-tree ir)
     (if (not (any (cut is-a? <> <sxmml-mml-lfo-command>) ir)) nodes

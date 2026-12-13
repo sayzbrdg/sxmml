@@ -133,10 +133,14 @@
    (return (SCM_MAKE_BOOL (SxmmlNativeIrSame (cast SxmmlIrContext* data)
                                            (aref args 0) (aref args 1)))))
 
+ ;; optimizer が組み立てた要素・重みベクタと反復設定を受け取り、固定 IR 比較を用いて
+ ;; 最小費用と反復木を 2 値で返す。数値の範囲は C コア呼び出し前に検査する。
  (define-cproc sxmml-native-ir-compress (items::<vector> weights::<vector> settings)
    (let* ([ctx::SxmmlIrContext* (make_ir_context)])
      (set! (-> ctx items) (SCM_OBJ items))
      (return (SxmmlNativeCompress (SCM_OBJ items) (SCM_OBJ weights) settings ir_same_indices ctx))))
 
+ ;; 固定 IR 比較を Scheme から呼び出す 2 引数手続きを返す。
+ ;; 返却する手続きは GC 管理下の比較用文脈（アクセサキャッシュを含む）を保持する。
  (define-cproc make-sxmml-native-ir-comparison ()
    (return (Scm_MakeSubr ir_same_procedure (make_ir_context) 2 0 SCM_FALSE))))

@@ -3,131 +3,118 @@
 
 OPN・OPM の FM 音色、PCM 音色、波形メモリの登録手続き・マクロと、種類別音色表の操作手続きを提供します。
 
-実装は link:../../sxmml/voice.scm[voice.scm] にあります。このモジュールは 15 定義（手続き 11 件・マクロ 4 件）と非公開の範囲規則表 2 件（`%voice-alfb-ranges`・`%voice-operator-ranges`）を持ち、そのうち 11 定義（手続き 7 件・マクロ 4 件）を公開します。呼び出せない範囲規則表は索引の掲載対象外です。
+実装は link:../../sxmml/voice.scm[voice.scm] にあります。音色の基底クラスは xref:classes.adoc#ref-classes-class-sxmml-voice[`<sxmml-voice>`] を参照してください。`util.match`、マクロ展開、ハッシュ表の動作は Gauche 0.9.15 に従います。
 
-音色の基底クラスは xref:classes.adoc#ref-classes-class-sxmml-voice[`<sxmml-voice>`] を参照してください。`util.match`、マクロ展開、ハッシュ表の動作は Gauche 0.9.15 に従います。
+== 検査規則と正規化
 
-== 検査規則とエラー分類
+直接登録手続きでの形式・値違反は `<sxmml-value-error>`、定義マクロでの構文・枠の誤りは `<sxmml-form-syntax-error>` として送出します。マクロ経由では既知の `<sxmml-error>` にだけフォーム位置を添え、名前引数は `sxmml-form-name\->symbol` で正規化します。
 
-直接登録手続きでの形式・値違反は `<sxmml-value-error>`、定義マクロでの構文・枠の誤りは `<sxmml-form-syntax-error>` として送出します。マクロ経由の呼び出しでは、取得済みのフォーム位置を既知の `<sxmml-error>` にだけ添え、未定義の Scheme 変数など Gauche 由来の例外はそのまま送出します。
-
-音色定義マクロ（`define-opn-voice`・`define-opm-voice`・`define-pcm-voice`・`define-waveform`）の名前引数は `sxmml-form-name\->symbol` でシンボル・識別子または数値から正規化し、空文字列・空白・波括弧を含む名前を `<sxmml-form-syntax-error>` として拒否します。直接登録手続きはシンボル名を受け付けます。
-
-OPN・OPM 音色では、未使用の定義も含めて登録時に全パラメータを検査し、すべて通過してから音色表を更新します。範囲規則表 `%voice-alfb-ranges`・`%voice-operator-ranges` の許容範囲は次のとおりです（いずれも正確な整数）。
+OPN・OPM 音色では未使用の定義も含めて登録時に全パラメータを検査し、すべて通過してから音色表を更新します。範囲規則表（`%voice-alfb-ranges`・`%voice-operator-ranges`）の許容範囲は次のとおりです（いずれも正確な整数）。
 
 * `AL`・`FB`: 0～7
 * `AR`・`DR`・`SR`: 0～31
 * `RR`・`SL`・`ML`: 0～15
 * `TL`: 0～127
 * `KS`: 0～3
-* `DT`: −3～7（負数 −1・−2・−3 は登録時に 5・6・7 へ正規化し、0～7 はそのまま保持します）
+* `DT`: −3～7（負数 −1・−2・−3 は登録時に `4 + abs(DT)` すなわち 5・6・7 へ正規化し、0～7 はそのまま保持）
 * `DT2`: 0～3
 * `SEG`: 0～15
 * `AM`: 0～1
 
-== 共通の音色表操作
+OPN の演算子パラメータは 9～12 要素のいずれかで指定でき、非公開補助 `%4op-voice-shape` が省略項目を `0` で補って 12 要素 `(ar dr sr rr sl tl ks ml dt dt2 seg am)` へ揃えます（9 要素: `dt2=0, seg=0, am=0`、10 要素: `dt2=0, seg=0`、11 要素: `dt2=0`）。`<sxmml-opmn-voice>` は OPN・OPM 共通の内部表現を持ち、PMD 向け音色行では `DT2`・`SEG` を出力しません（詳細は xref:pmd-source.adoc[PMD ソース内部リファレンス] 参照）。
 
-[[ref-voice-sxmml-voice-table-find]]
-=== `(sxmml-voice-table-find env kind)`
+// BEGIN AUTO-GENERATED API
+== 公開 API
 
-環境オブジェクト `env` の `voice` スロットから、種類シンボル `kind`（`opn`・`opm`・`pcm`・`waveform` など）に対応するハッシュ表を返します。該当する種類の表が未登録の場合は表を作成せず `#f` を返します。
+[[ref-voice-sxmml-opmn-operator-zip]]
+=== `++(sxmml-opmn-operator-zip op1 op2 op3 op4 afb)++`
 
-[[ref-voice-sxmml-voice-set-bang]]
-=== `(sxmml-voice-set! kind voice)`
-
-現在の登録環境の `voice` 表に、種類 `kind`・名前 `id` 別で音色オブジェクト `voice` を格納・上書きします。`kind` 用のハッシュ表が存在しない場合は `eq-comparator` で新しく作成して登録します。
-
-次の型検査を行い、違反時は `<sxmml-value-error>` を送出します。
-
-* `kind` がシンボルでない: `invalid voice kind: <値> (expected a symbol)`
-* `voice` が `<sxmml-voice>` のインスタンスでない: `invalid voice definition: <値>`
-* `voice` の `id` スロットがシンボルでない: `invalid voice id: <値> (expected a symbol)`
-
-== OPN 音色と演算子変換
-
-OPN の演算子パラメータは 9～12 要素のいずれかで指定できます。省略された項目は `0` で補い、12 要素 `(ar dr sr rr sl tl ks ml dt dt2 seg am)` へ揃えます。
-
-* 9 要素: `ar dr sr rr sl tl ks ml dt`（`dt2 = 0`, `seg = 0`, `am = 0`）
-* 10 要素: `ar dr sr rr sl tl ks ml dt am`（`dt2 = 0`, `seg = 0`）
-* 11 要素: `ar dr sr rr sl tl ks ml dt seg am`（`dt2 = 0`）
-* 12 要素: `ar dr sr rr sl tl ks ml dt dt2 seg am`
-
-`<sxmml-opmn-voice>` は OPN・OPM に共通する内部表現を持ちます。PMD 向け音色行では OPN のパラメータではない `DT2` と PMD 音色パラメータにない `SEG` を出力しません。詳細は xref:pmd-source.adoc#ref-pmd-source-internal-pmd-source-voice-output[PMD 音色出力]を参照してください。
+4 つの演算子値列 `op1`・`op2`・`op3`・`op4` から、スロット 1・3・2・4 の順で同位置の要素を交互に並べ、
+末尾に `afb` を加えた新しいリストを返す。4 列の長さが揃っていることを前提とする。
 
 [[ref-voice-sxmml-opn-voice-set-bang]]
-=== `(sxmml-opn-voice-set! id alfb op1 op2 op3 op4)`
+=== `++(sxmml-opn-voice-set! id alfb op1 op2 op3 op4)++`
 
-OPN 音色を検査・正規化し、新しい `<sxmml-opn-voice>` を現在の環境の `opn` 表へ登録・置換します。音色番号はバックエンドが決定するため、このオブジェクトは番号を持ちません。
-
-次の順で検査を行い、違反時は `<sxmml-value-error>` を送出します。
-
-* `id` がシンボルでない: `invalid voice id: <値> (expected a symbol)`
-* `alfb` が 2 要素のプロパーリストでない: `invalid voice @<id> al/fb: <値> (expected a list of 2 values)`
-* 各演算子 `op1`～`op4` が 9～12 要素のプロパーリストでない: `invalid voice @<id> operator(<n>): <値> (expected a list of 9 to 12 values)`
-* `%4op-voice-shape` で 12 要素へ補完した後、`%voice-values-check` で各項目の型と範囲を検査し、負の `DT` を 5～7 へ正規化します。
+OPN 音色を検査・正規化し、新しい `<sxmml-opn-voice>` を現在の環境の `opn` 表へ登録・置換する。
+`alfb` は 2 要素、各演算子 `op1`～`op4` は 9～12 要素（省略項目は `0` で 12 要素へ補完）を要求し、
+範囲検査後に負の `DT`（−1～−3）を 5～7 へ正規化する。違反時は `<sxmml-value-error>`。
 
 [[ref-voice-define-opn-voice]]
-=== `(define-opn-voice id (al fb) op1 op2 op3 op4)`
+=== `++define-opn-voice++`
 
-OPN 音色を登録する公開マクロです。展開時に引数の枠の数（`alfb` と 4 演算子）および各枠がプロパーリストであることを検査し、違反時は `invalid define-opn-voice form: expected (define-opn-voice id (al fb) op1 op2 op3 op4)` の `<sxmml-form-syntax-error>` を送出します。各枠の要素数（`alfb` は 2、各演算子は 9～12）も展開時に検査し、違反時は `<sxmml-form-syntax-error>` です。
+* 種別: マクロ
 
-`id` を `sxmml-form-name\->symbol` で正規化し、各枠の要素を式として評価する `(list ...)` へ展開して `sxmml-form-wrap` で `sxmml-opn-voice-set!` 呼び出しを包みます。実行時の値エラーにもフォーム位置が付きます。
+`(define-opn-voice id (al fb) op1 op2 op3 op4)` — OPN 音色を登録する公開マクロ。
+展開時に枠の個数・要素数と `id` を検査し、各枠の要素を式として評価する `++(list ...)++` へ展開して `sxmml-opn-voice-set!` を呼ぶ。
+構文・枠・名前違反は `<sxmml-form-syntax-error>`、実行時の値違反はフォーム位置付き `<sxmml-value-error>`。
+
+[[ref-voice-sxmml-voice-table-find]]
+=== `++(sxmml-voice-table-find env kind)++`
+
+環境オブジェクト `env` の `voice` スロットから、種類シンボル `kind` に対応するハッシュ表を返す。
+該当する種類の表が未登録の場合は表を作成せず `++#f++` を返す。
+
+[[ref-voice-sxmml-voice-set-bang]]
+=== `++(sxmml-voice-set! kind voice)++`
+
+現在の登録環境の `voice` 表に、種類シンボル `kind`・名前 `id` 別で `<sxmml-voice>` オブジェクト `voice` を登録・上書きする。
+`kind` や `voice` の型違反、`id` スロットがシンボルでない場合は `<sxmml-value-error>` を送出する。
+
+[[ref-voice-sxmml-pcm-voice-set-bang]]
+=== `++(sxmml-pcm-voice-set! id value)++`
+
+PCM 音色の参照値 `value` を持つ `<sxmml-voice>` を現在の環境の `pcm` 表へ登録・置換する。
+`value` の型は登録時には制限せず、各バックエンドが参照時に検査する。
+
+[[ref-voice-sxmml-opm-voice-set-bang]]
+=== `++(sxmml-opm-voice-set! id alfb op1 op2 op3 op4)++`
+
+OPM 音色を検査・正規化し、新しい `<sxmml-opm-voice>` を現在の環境の `opm` 表へ登録・置換する。
+`alfb` は 2 要素、各演算子 `op1`～`op4` は 11 要素 `(ar dr sr rr sl tl ks ml dt dt2 am)` を要求し、`seg = 0` を補って範囲検査と `DT` 正規化を行う。
+違反時は `<sxmml-value-error>`。
+
+[[ref-voice-define-opm-voice]]
+=== `++define-opm-voice++`
+
+* 種別: マクロ
+
+`(define-opm-voice id alfb op1 op2 op3 op4)` — OPM 音色を登録する公開マクロ。
+`id` を正規化し、`alfb`・`op1`～`op4` をリストを返す Scheme 式としてそのまま `sxmml-opm-voice-set!` へ渡す。
+引数個数・名前違反は `<sxmml-form-syntax-error>`。
+
+[[ref-voice-define-pcm-voice]]
+=== `++define-pcm-voice++`
+
+* 種別: マクロ
+
+`(define-pcm-voice id value)` — PCM 音色を登録する公開マクロ。
+`id` を正規化し、`value` 式を評価して `sxmml-pcm-voice-set!` へ渡す。引数個数・名前違反は `<sxmml-form-syntax-error>`。
+
+[[ref-voice-sxmml-waveform-set-bang]]
+=== `++(sxmml-waveform-set! id samples)++`
+
+シンボル `id` の波形メモリ定義（`<sxmml-voice>`）をプロパーリスト `samples` で現在の環境の `waveform` 表へ登録・置換する。
+`samples` がプロパーリストでない場合は `<sxmml-value-error>`。サンプル数や振幅範囲はバックエンド出力時に検査する。
+
+[[ref-voice-define-waveform]]
+=== `++define-waveform++`
+
+* 種別: マクロ
+
+`(define-waveform id value)` — 波形メモリを登録する公開マクロ。
+`id` を正規化し、`value` 式を評価して `sxmml-waveform-set!` へ渡す。引数個数・名前違反は `<sxmml-form-syntax-error>`。
+// END AUTO-GENERATED API
+
+== 内部補助手続きの群
+
+* `%4op-voice-shape`: 9～12 要素の演算子リストを 12 要素へ補完します。
+* `%voice-values-check`: 規則表に沿って型・範囲を検査し、負の `DT` を 5～7 へ正規化した新しいリストを返します。
+* `%voice-alfb-form?`・`%voice-operator-form?`: マクロ展開時と登録手続きの双方で枠の要素数を検査します。
+
+== 登録例
 
 [source,console]
 ----
 $ gosh -I. -e '(use sxmml)' -e '(define-opn-voice 0 (0 0) (0 0 0 0 0 0 0 0 0) (0 0 0 0 0 0 0 0 0) (0 0 0 0 0 0 0 0 0) (0 0 0 0 0 0 0 0 0))' -e '(print (hash-table-size (slot-ref (sxmml-environment) (quote voice))))' -E exit
 1
 ----
-
-[[ref-voice-sxmml-opmn-operator-zip]]
-=== `(sxmml-opmn-operator-zip op1 op2 op3 op4 afb)`
-
-4 つの演算子値列 `op1`・`op2`・`op3`・`op4` から、`op1`・`op3`・`op2`・`op4` の順（スロット 1・3・2・4 の順）で同じ位置の要素を交互に並べ、末尾に `afb` を加えた新しいリストを返します。4 列の長さが揃っていることを前提とします。
-
-== OPM・PCM・波形メモリの音色定義
-
-[[ref-voice-sxmml-opm-voice-set-bang]]
-=== `(sxmml-opm-voice-set! id alfb op1 op2 op3 op4)`
-
-OPM 音色を検査・正規化し、新しい `<sxmml-opm-voice>` を現在の環境の `opm` 表へ登録・置換します。`alfb` は 2 要素のプロパーリスト、各演算子 `op1`～`op4` は 11 要素 `(ar dr sr rr sl tl ks ml dt dt2 am)` である必要があります。
-
-演算子の 11 要素には `seg = 0` を補って `%voice-values-check` で検査・`DT` 正規化します。形式違反は `<sxmml-value-error>`（`invalid voice @<id> al/fb: ...` または `invalid voice @<id> operator(<n>): ... (expected a list of 11 values)`）です。`id` のシンボル検査は `sxmml-voice-set!` で行います。
-
-[[ref-voice-define-opm-voice]]
-=== `(define-opm-voice id alfb op1 op2 op3 op4)`
-
-OPM 音色を登録する公開マクロです。`id` を `sxmml-form-name\->symbol` で正規化し、`alfb` と `op1`～`op4` を通常の Scheme 式（リストを返す式）としてそのまま `sxmml-opm-voice-set!` へ渡す呼び出しを `sxmml-form-wrap` で包みます。`define-opn-voice` と異なり、括弧の枠を `(list ...)` へ展開しません。引数個数が一致しない場合は `invalid define-opm-voice form: expected id al/fb and four operators` の `<sxmml-form-syntax-error>` です。
-
-[[ref-voice-sxmml-pcm-voice-set-bang]]
-=== `(sxmml-pcm-voice-set! id value)`
-
-PCM 音色の参照値 `value` を持つ `<sxmml-voice>` を生成し、現在の環境の `pcm` 表へ `sxmml-voice-set!` で登録・置換します。`value` の型は登録時には制限せず、各バックエンドが参照時に検査します。
-
-[[ref-voice-define-pcm-voice]]
-=== `(define-pcm-voice id value)`
-
-PCM 音色を登録する公開マクロです。`id` を `sxmml-form-name\->symbol` で正規化し、`value` 式を評価して `sxmml-pcm-voice-set!` へ渡す呼び出しを `sxmml-form-wrap` で包みます。引数個数が一致しない場合は `invalid define-pcm-voice form: expected id and value` の `<sxmml-form-syntax-error>` です。
-
-[[ref-voice-sxmml-waveform-set-bang]]
-=== `(sxmml-waveform-set! id samples)`
-
-シンボル `id` の波形メモリ定義（`<sxmml-voice>`）をプロパーリスト `samples` で現在の環境の `waveform` 表へ登録・置換します。`samples` がプロパーリストでない場合は `<sxmml-value-error>`（`invalid waveform <id>: expected a proper list`）を送出します。音源に固有のサンプル数や振幅範囲はバックエンドの出力時に検査します。
-
-[[ref-voice-define-waveform]]
-=== `(define-waveform id value)`
-
-波形メモリを登録する公開マクロです。`id` を `sxmml-form-name\->symbol` で正規化し、`value` 式を一度評価して `sxmml-waveform-set!` へ渡す呼び出しを `sxmml-form-wrap` で包みます。引数個数が一致しない場合は `invalid define-waveform form: expected id and value` の `<sxmml-form-syntax-error>` です。
-
-== 非公開手続き
-
-[[ref-voice-internal-4op-voice-shape]]`(%4op-voice-shape form id openum)`::
-演算子 `openum` の値列 `form`（9～12 要素）で省略された `dt2`・`seg`・`am` を `0` で補い、12 要素リストを返します。9～12 要素以外は `<sxmml-value-error>`（`invalid voice @<id> operator(<openum>): <form> (expected a list of 9 to 12 values)`）を送出します。
-
-[[ref-voice-internal-voice-values-check]]`(%voice-values-check values ranges id place)`::
-`(項目名 下限 上限)` の規則列 `ranges` に沿って `values` の各要素が正確な整数かつ範囲内であるかを検査し、正規化した新しいリストを返します。非整数または範囲外の場合は `<sxmml-value-error>`（`invalid voice @<id>[ <place>] <項目名>: <値> (expected an integer from <下限> to <上限>)`）を送出します。`DT` の負数のみ `4 + abs(DT)` に変換し、他の値と入力リストは変更しません。`place` は `AL`/`FB` では `#f`、演算子では `"operator(n)"` を渡します。
-
-[[ref-voice-internal-voice-alfb-form-p]]`(%voice-alfb-form? x)`::
-`x` が 2 要素のプロパーリストであれば真を返します。
-
-[[ref-voice-internal-voice-operator-form-p]]`(%voice-operator-form? x)`::
-`x` が 9～12 要素のプロパーリストであれば真を返します。

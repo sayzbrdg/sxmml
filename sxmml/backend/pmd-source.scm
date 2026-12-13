@@ -60,12 +60,17 @@
 ;;; 変換手続き
 ;;;
 
+;; 出力環境 `env` から PMD3 向け MML（`PMDver3.3`、メタデータ等をコメント出力、既定音長は分母形式 `lN`、末尾 `0x1a`）を
+;; CP932（CRLF）で一時ファイル経由にて生成し、`<sxmml-output-result>` を返す。出力先が `#f` は `<sxmml-value-error>`。
 (define (sxmml-pmd3-source-output env)
   (%pmd-source-output env #t))
 
+;; `sxmml-pmd-source-output` と同じ PMD4 向けの公開出力手続き。
 (define (sxmml-pmd4-source-output env)
   (%pmd-source-output env #f))
 
+;; 出力環境 `env` から PMD4 向け MML（`PMDver4.8`）を CP932（CRLF）で一時ファイル経由にて生成し、`<sxmml-output-result>` を返す。
+;; 出力先が `#f` は `<sxmml-value-error>`。
 (define (sxmml-pmd-source-output env)
   (%pmd-source-output env #f))
 

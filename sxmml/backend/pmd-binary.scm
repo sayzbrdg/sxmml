@@ -47,6 +47,9 @@
 ;;; クラス
 ;;;
 
+;; バイナリ生成中の作業バッファとメタ情報を保持するクラス。
+;; `initialize` メソッドが `track` ベクタの各要素へ 65600 バイトの `u8vector` を確保する。
+;; `mode` は PMD3 向けが `'fc88`、PMD4 向けが `#f`。
 (define-class <sxmml-pmd-binary-environment> ()
   ([offset :init-keyword :offset] [mode :init-keyword :mode :init-value #f]
    [head :init-form (make-u8vector 26 0)] [head-length :init-keyword :head-length :init-value 26]
@@ -76,12 +79,18 @@
 ;;; 変換手続き
 ;;;
 
+;; 出力環境 `env` から PMD3 向け（`mode` を `'fc88`）のバイナリ（`.m`）を生成し、`<sxmml-output-result>` を返す。
+;; 出力先が `#f` の場合、または PMD3 非対応機能（拡張設定・FM3EX・PPZ8・スロット選択・LFO チャンネル `B`・
+;; 3 値 `evolution` LFO・3 値 `hardware` LFO・5 値/6 値エンベロープ）の使用時は `<sxmml-value-error>` になる。
 (define (sxmml-pmd3-binary-output env)
   (%sxmml-pmdx-binary-output env 'fc88))
 
+;; `sxmml-pmd-binary-output` と同じ PMD4 向けの公開出力手続き。
 (define (sxmml-pmd4-binary-output env)
   (%sxmml-pmdx-binary-output env #f))
 
+;; 出力環境 `env` から PMD4 向けのバイナリ（`.m`）を生成し、`<sxmml-output-result>` を返す。
+;; `env` の `output` が `#f` の場合は `<sxmml-value-error>`（`output file is not specified`）になる。
 (define (sxmml-pmd-binary-output env)
   (%sxmml-pmdx-binary-output env #f))
 

@@ -3,29 +3,29 @@
 
 必須の共有ライブラリ `sxmml_native` を読み込み、反復圧縮の接続手続きを公開します。楽曲記述用の `sxmml` からは公開しません。型や構築子は呼び出し時に解決します。汎用の反復圧縮は `sxmml.optimizer` を読み込まずに使えます。固定 IR 比較は、`sxmml.optimizer` が定義する反復ブロックの型とアクセサを使います。
 
-モジュールの定義は link:../../sxmml/native.scm[native.scm] にあります。このモジュールは 3 手続きを定義し、すべて公開します。
+モジュールの定義は link:../../sxmml/native.scm[native.scm]、C 接続スタブは link:../../src/lib/sxmml_nativelib.scm[sxmml_nativelib.scm] と link:../../src/lib/sxmml_optimizerlib.scm[sxmml_optimizerlib.scm] にあります。
 
-== 接続手続き
+// BEGIN AUTO-GENERATED API
+== 公開 API
 
 [[ref-native-sxmml-native-repeat-tree-compress]]
-=== `(sxmml-native-repeat-tree-compress items weights same? settings)`
+=== `++(sxmml-native-repeat-tree-compress items weights same? settings)++`
 
-xref:repeat-tree.adoc[`repeat-tree-compress`] で型や要素数などの検査を済ませた入力を受け、費用と木を 2 値で返します。
-二要素を比較するたびに、利用者が指定した Scheme 手続き `same?` を呼びます。比較結果は真偽値でなければなりません。
-
-実装は link:../../src/lib/sxmml_nativelib.scm[sxmml_nativelib.scm] にあります。
+`repeat-tree-compress` で検査済みの要素・重みベクタ・比較手続き `same?`・設定を受け、
+最小費用と反復木を 2 値で返す。二要素を比較するたびに `same?` を呼ぶ（真偽値必須）。
 
 [[ref-native-sxmml-native-ir-compress]]
-=== `(sxmml-native-ir-compress elements weights settings)`
+=== `++(sxmml-native-ir-compress items weights settings)++`
 
-optimizer が組み立てた要素・重みのベクタと反復設定を受け取り、費用と木を 2 値で返します。
-比較には下記の固定 IR 比較を使います。数値の範囲は C コアを呼び出す際に検査します。
+optimizer が組み立てた要素・重みベクタと反復設定を受け取り、固定 IR 比較を用いて
+最小費用と反復木を 2 値で返す。数値の範囲は C コア呼び出し前に検査する。
 
 [[ref-native-make-sxmml-native-ir-comparison]]
-=== `(make-sxmml-native-ir-comparison)`
+=== `++(make-sxmml-native-ir-comparison)++`
 
-同じ固定 IR 比較を Scheme から呼び出す二引数の手続きを返します。テスト支援が復元した IR を調べる際に使います。
-比較手続きは GC 管理下の比較用データを保持します。固定 IR 圧縮とこの比較手続きの実装は link:../../src/lib/sxmml_optimizerlib.scm[sxmml_optimizerlib.scm] にあります。
+固定 IR 比較を Scheme から呼び出す 2 引数手続きを返す。
+返却する手続きは GC 管理下の比較用文脈（アクセサキャッシュを含む）を保持する。
+// END AUTO-GENERATED API
 
 == 固定 IR 比較
 

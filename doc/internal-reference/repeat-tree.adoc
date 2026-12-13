@@ -1,117 +1,99 @@
 = `sxmml.repeat-tree` の反復木による列の圧縮
 :toc: left
 
-`repeat-tree-compress` は、要素の列を、展開すれば入力と同値な列になる木に変換します。保存に必要な費用の小さい木を、指定された反復回数と窓幅の範囲で探します。
-要素をどう比較するかは呼び出し側が指定します。楽曲の IR を組み立て直す側の規則は xref:optimizer.adoc[IR 列最適化]を参照してください。
+`repeat-tree-compress` は、要素の列を展開すれば入力と同値な列になる木へ変換し、保存に必要な費用の小さい木を指定された反復回数と窓幅の範囲で探します。要素の比較方法は呼び出し側が指定します。楽曲 IR の組み立て規則は xref:optimizer.adoc[IR 列最適化]を参照してください。
 
-圧縮本体は C 拡張で実行します。実装は link:../../sxmml/repeat-tree.scm[repeat-tree.scm] にあります。
-このモジュールは26手続きと5 record 型を定義し、23手続きを公開します。楽曲記述用の `sxmml` からは公開しません。
+圧縮本体は C 拡張で実行します。実装は link:../../sxmml/repeat-tree.scm[repeat-tree.scm] にあります。楽曲記述用の `sxmml` からは公開しません。
 
-== 木と費用
+== 木と費用・探索範囲
 
-葉は入力位置を指します。連結、回数付きの反復、最終回に後半を省く反復を組み合わせて木を作ります。反復の本文もこの木で表すので、入れ子にできます。
+葉は入力位置を指し、連結・回数付き反復・最終回に後半を省く反復を組み合わせて入れ子可能な木を作ります。葉の費用は正の整数重み、連結は左右の和、反復は本文と回数ごとの制御費用の和、最終回省略反復は前半・後半と制御費用の和です。
 
-葉の費用は、その位置に指定された正の整数の重みです。連結の費用は左右の和です。反復の費用は本文の費用と回数ごとの制御費用の和です。最終回に後半を省く反復では、前半と後半の費用に、その回数に対応する制御費用を加えます。
+入力長を `n`、窓幅を `W` とし、実窓幅 `w = min(n, W)` に対して動的計画法で長さ `w` 以下の区間を解き連結します（計算量 O(nw²)、作業領域 O(nw)、比較呼び出し O(nw) 回）。同費用の場合は葉の並び・分割点昇順・周期昇順・区間始点昇順で先に見つかった候補を採用します。
 
-== 探索範囲
+重み・制御費用・重み総和は `uint64_t`、入力長・回数・窓幅・領域サイズは `size_t` の範囲に限ります。加算前の枝刈りにより、最良値以上となる候補は範囲外エラーを起こさず除外します。C のノード配列は xref:native.adoc[C 接続] で Gauche の木へ変換します。独立検査は link:../../test/repeat-tree-check.scm[テスト支援] を参照してください。
 
-入力長を `n`、窓幅を `W` とします。動的計画法で長さ `W` 以下の区間を解き、これらの区間を連結して入力全体を覆う費用を最小にします。`W` が `n` 以上なら、設定した反復の型と回数で入力全体を表す最小費用の木を返します。`W` が `n` 未満なら、窓幅で限定した探索範囲での最小費用です。呼び出し側が出力形式に合わせて結果の深さを判断します。
+同じ開発者の Gauche 実装をもとに重み付きの葉と窓幅を加えたもので、ライセンスは sxmml と同じ 3-clause BSD です。
 
-各区間では、反復を使わず葉を並べた候補、分割点の昇順、周期の昇順で比較します。全体の連結では区間の始点を昇順に比較します。費用が同じ場合は先に見つかった候補を採用します。
+// BEGIN AUTO-GENERATED API
+== 公開 API
 
-実際の窓幅は `n` と `W` の小さい方です。この幅を `w` とすると、探索の時間は O(nw²)、作業領域は O(nw) です。要素を比較する費用を除いた時間で、比較手続きの呼び出しは O(nw) 回です。C のノード配列は xref:native.adoc[C 接続]で Gauche の木に変換します。
-費用と展開結果の独立検査は link:../../test/repeat-tree-check.scm[テスト支援]を参照してください。
+=== `++<literal>++`（レコード型）
 
-同じ開発者の Gauche 実装をもとに、重み付きの葉と窓幅を使えるようにしました。ライセンスは sxmml と同じ 3-clause BSD です。
+* 種別: レコード型
+* コンストラクタ: [[ref-repeat-tree-make-literal]]`++(make-literal index)++`
+* 述語: [[ref-repeat-tree-literal-p]]`++(literal? obj)++`
+* アクセサ: [[ref-repeat-tree-literal-index]]`++(literal-index record)++`（フィールド: `++index++`）
 
-== 公開手続き
+添字 `index` にある入力要素を表す不変レコード型。
 
-[[ref-repeat-tree-repeat-tree-compress]]
-=== `(repeat-tree-compress items weights same? settings)`
+=== `++<concat>++`（レコード型）
 
-`items` と `weights` には、同じ長さの空でないベクタを渡します。各重みは正の正確な整数に限ります。`settings` は `make-repeat-tree-settings` で作ります。
-`same?` は要素二つを受け、真偽値を返す停止する同値関係です。同値な出現には同じ重みが必要です。この条件は呼び出し側で満たしてください。
+* 種別: レコード型
+* コンストラクタ: [[ref-repeat-tree-make-concat]]`++(make-concat left right)++`
+* 述語: [[ref-repeat-tree-concat-p]]`++(concat? obj)++`
+* アクセサ: [[ref-repeat-tree-concat-left]]`++(concat-left record)++`（フィールド: `++left++`）
+* アクセサ: [[ref-repeat-tree-concat-right]]`++(concat-right record)++`（フィールド: `++right++`）
 
-圧縮後の費用と木を 2 値で返します。引数や設定の誤り、数値範囲外、比較結果が真偽値以外の場合はエラーになります。比較中に発生した例外は呼び出し元へ伝わります。
+`left` を展開した後に `right` を続けて展開する連結ノードの不変レコード型。
 
-重み、制御費用、重み総和は `uint64_t`（最大18446744073709551615）、入力長、回数、窓幅、領域サイズは `size_t` の範囲です。採用できる費用かどうかを加算前に判定するので、費用が現在の最良値以上になる反復候補は、加算の範囲外エラーを起こさず除外します。
+=== `++<repeat>++`（レコード型）
+
+* 種別: レコード型
+* コンストラクタ: [[ref-repeat-tree-make-repeat]]`++(make-repeat count body)++`
+* 述語: [[ref-repeat-tree-repeat-p]]`++(repeat? obj)++`
+* アクセサ: [[ref-repeat-tree-repeat-count]]`++(repeat-count record)++`（フィールド: `++count++`）
+* アクセサ: [[ref-repeat-tree-repeat-body]]`++(repeat-body record)++`（フィールド: `++body++`）
+
+`body` を `count` 回展開する反復ノードの不変レコード型。
+
+=== `++<final>++`（レコード型）
+
+* 種別: レコード型
+* コンストラクタ: [[ref-repeat-tree-make-final]]`++(make-final count prefix suffix)++`
+* 述語: [[ref-repeat-tree-final-p]]`++(final? obj)++`
+* アクセサ: [[ref-repeat-tree-final-count]]`++(final-count record)++`（フィールド: `++count++`）
+* アクセサ: [[ref-repeat-tree-final-prefix]]`++(final-prefix record)++`（フィールド: `++prefix++`）
+* アクセサ: [[ref-repeat-tree-final-suffix]]`++(final-suffix record)++`（フィールド: `++suffix++`）
+
+`++(prefix suffix)^(count-1) prefix++`（最終回に後半 `suffix` を省く反復）を表す不変レコード型。
+
+=== `++<repeat-tree-settings>++`（レコード型）
+
+* 種別: レコード型
+* 述語: [[ref-repeat-tree-repeat-tree-settings-p]]`++(repeat-tree-settings? obj)++`
+* アクセサ: [[ref-repeat-tree-repeat-tree-settings-repeat-costs]]`++(repeat-tree-settings-repeat-costs record)++`（フィールド: `++repeat-costs++`）
+* アクセサ: [[ref-repeat-tree-repeat-tree-settings-final-costs]]`++(repeat-tree-settings-final-costs record)++`（フィールド: `++final-costs++`）
+* アクセサ: [[ref-repeat-tree-repeat-tree-settings-allow-final-p]]`++(repeat-tree-settings-allow-final? record)++`（フィールド: `++allow-final++`）
+* アクセサ: [[ref-repeat-tree-repeat-tree-settings-window]]`++(repeat-tree-settings-window record)++`（フィールド: `++window++`）
+
+通常反復・最終回省略反復の費用表、最終回省略反復の使用可否、窓幅を保持する設定レコード型。
+インスタンス生成には `make-repeat-tree-settings` を使用する。
 
 [[ref-repeat-tree-make-repeat-tree-settings]]
-=== `(make-repeat-tree-settings repeat-costs final-costs allow-final? window)`
+=== `++(make-repeat-tree-settings repeat-costs final-costs allow-final? window)++`
 
-通常反復用の `repeat-costs` と、最終回に後半を省く反復用の `final-costs` を指定します。各表は `((回数 . 制御費用) ...)` のリストです。回数は2以上の正確な整数を重複なしの昇順で並べます。制御費用には0以上の正確な整数を指定します。
+通常反復用の `repeat-costs` と最終回省略反復用の `final-costs`（各 `++((回数 . 制御費用) ...)++` で回数 2 以上昇順重複なし・費用 0 以上）、
+`allow-final?`（真偽値）、`window`（1 以上の正確な整数）をすべて検査・コピーして `<repeat-tree-settings>` を返す。
+値違反時は `repeat-tree:` で始まるエラーを送出する。
 
-`allow-final?` は `#t` または `#f` で指定します。`#t` なら `final-costs` の反復を候補に加えます。`window` は1以上の正確な整数です。両方の費用表を検査してコピーし、設定を返します。値に誤りがあると `repeat-tree:` で始まるエラーになります。
+[[ref-repeat-tree-repeat-tree-compress]]
+=== `++(repeat-tree-compress items weights same? settings)++`
 
-== ノードと設定の型
+同じ長さの空でないベクタ `items`・`weights`（各要素は正の正確な整数）、同値比較手続き `same?`（真偽値を返す停止する同値関係）、
+および `make-repeat-tree-settings` で作った `settings` を受け取り、最小費用と反復木を 2 値で返す。
+引数・設定・数値範囲・比較戻り値の違反時はエラーを送出する。
+// END AUTO-GENERATED API
 
-各型は変更できないフィールドを持つ record 型です。ノードは圧縮結果の形を表します。ここに挙げるノードの構築子を直接使う場合は、引数の関係や添字の妥当性を呼び出し側で満たしてください。
+== 内部補助手続きの群
 
-[[ref-repeat-tree-class-literal]]
-=== `<literal>`
-
-添字 `index` にある入力要素を表します。
-
-* [[ref-repeat-tree-make-literal]]`(make-literal index)`
-* [[ref-repeat-tree-literal-p]]`(literal? obj)`
-* [[ref-repeat-tree-literal-index]]`(literal-index lit)`
-
-[[ref-repeat-tree-class-concat]]
-=== `<concat>`
-
-`left` を展開した後に `right` の展開を続けます。
-
-* [[ref-repeat-tree-make-concat]]`(make-concat left right)`
-* [[ref-repeat-tree-concat-p]]`(concat? obj)`
-* [[ref-repeat-tree-concat-left]]`(concat-left c)`
-* [[ref-repeat-tree-concat-right]]`(concat-right c)`
-
-[[ref-repeat-tree-class-repeat]]
-=== `<repeat>`
-
-`body` を `count` 回展開します。
-
-* [[ref-repeat-tree-make-repeat]]`(make-repeat count body)`
-* [[ref-repeat-tree-repeat-p]]`(repeat? obj)`
-* [[ref-repeat-tree-repeat-count]]`(repeat-count r)`
-* [[ref-repeat-tree-repeat-body]]`(repeat-body r)`
-
-[[ref-repeat-tree-class-final]]
-=== `<final>`
-
-`prefix` と `suffix` の組を `count - 1` 回展開し、最後に `prefix` を展開します。
-
-* [[ref-repeat-tree-make-final]]`(make-final count prefix suffix)`
-* [[ref-repeat-tree-final-p]]`(final? obj)`
-* [[ref-repeat-tree-final-count]]`(final-count f)`
-* [[ref-repeat-tree-final-prefix]]`(final-prefix f)`
-* [[ref-repeat-tree-final-suffix]]`(final-suffix f)`
-
-[[ref-repeat-tree-class-repeat-tree-settings]]
-=== `<repeat-tree-settings>`
-
-二つの費用表、最終回に後半を省く反復の使用可否、窓幅を保持します。設定には `make-repeat-tree-settings` を使います。
-
-* [[ref-repeat-tree-repeat-tree-settings-p]]`(repeat-tree-settings? obj)`
-* [[ref-repeat-tree-repeat-tree-settings-repeat-costs]]`(repeat-tree-settings-repeat-costs s)`
-* [[ref-repeat-tree-repeat-tree-settings-final-costs]]`(repeat-tree-settings-final-costs s)`
-* [[ref-repeat-tree-repeat-tree-settings-allow-final-p]]`(repeat-tree-settings-allow-final? s)`
-* [[ref-repeat-tree-repeat-tree-settings-window]]`(repeat-tree-settings-window s)`
-
-== 非公開手続き
-
-[[ref-repeat-tree-internal-make-repeat-tree-settings]]`(%make-repeat-tree-settings repeat-costs final-costs allow-final window)`::
-型と値の検査を済ませた引数から設定を作る record 構築子です。
-
-[[ref-repeat-tree-internal-copy-costs]]`(%copy-costs pairs)`::
-費用表を検査し、新しいリストにコピーします。
-
-[[ref-repeat-tree-internal-check-input]]`(%check-input items weights settings)`::
-要素と重みのベクタ、設定の型を検査します。誤りがあれば `repeat-tree:` で始まるエラーになります。
+* `%make-repeat-tree-settings`: 検査済みの引数から `<repeat-tree-settings>` を生成する非公開レコード構築子です。
+* `%copy-costs`: 費用表（回数 2 以上昇順重複なし・費用 0 以上）を検査して新しいリストへコピーします。
+* `%check-input`: 要素ベクタ・重みベクタ・設定の型と値域を検査し、違反時は `repeat-tree:` で始まるエラーを送出します。
 
 == 使用例
 
-ABABA を、Final の回数 3（制御費用 0）で圧縮します。sxmml のリポジトリルートでビルド後に実行します。
+ABABA を、Final の回数 3（制御費用 0）で圧縮します。リポジトリルートでビルド後に実行します。
 
 [source,console]
 ----

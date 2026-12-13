@@ -69,7 +69,8 @@
              (loop (cdr slots)
                    (if value (proc (cons key (car slots)) relative? value obj position state) state)))])))
 
-;; Pass 1（局所整理）のキー。対象外は #f。
+;; 第 1 パス（局所整理）で扱う設定命令の識別キーを返すジェネリック関数。対象外は `#f`。
+;; LFO・LFO 切替はチャンネルを含めたペアを返し、リズム全体相対音量は対象外（`#f`）とする。
 (define-method sxmml-ir-setting-key ((obj <object>)) #f)
 (define-method sxmml-ir-setting-key ((obj <sxmml-rhythm-pan>)) 'rhythm-pan)
 (define-method sxmml-ir-setting-key ((obj <sxmml-rhythm-volume>)) 'rhythm-volume)
@@ -94,13 +95,14 @@
 (define-method sxmml-ir-setting-key ((obj <sxmml-mml-hardware-lfo>)) 'hardware-lfo)
 (define-method sxmml-ir-setting-key ((obj <sxmml-mml-output-switch>)) 'output-switch)
 
-;; 相対変更コマンドかどうか。
+;; 対象 IR が相対変更コマンドかどうかを返すジェネリック関数。
 (define-method sxmml-ir-relative-setting? ((obj <object>)) #f)
 (define-method sxmml-ir-relative-setting? ((obj <sxmml-mml-volume-change>)) #t)
 (define-method sxmml-ir-relative-setting? ((obj <sxmml-mml-transpose-change>)) #t)
 (define-method sxmml-ir-relative-setting? ((obj <sxmml-rhythm-volume-change>)) #t)
 
-;; Pass 2（単一トラック状態追跡）のキー。共有設定は構造上対象外とする。
+;; 第 2 パス（単一トラック状態追跡）で扱う設定命令の識別キーを返すジェネリック関数。
+;; `<sxmml-mml-shared-setting>`（音源・曲全体共有設定）と対象外命令は `#f` を返す。
 (define-method sxmml-ir-state-key ((obj <object>)) #f)
 (define-method sxmml-ir-state-key ((obj <sxmml-mml-shared-setting>)) #f)
 (define-method sxmml-ir-state-key ((obj <sxmml-rhythm-pan>)) 'rhythm-pan)
@@ -185,6 +187,9 @@
              (loop remaining (cons obj result)))]
           [else (loop (cdr effects) (cons (%single-setting-effect->ir (car effects)) result))])))
 
+;; 連続する設定命令を適用順の効果を保ったまま局所整理し、新しい IR 列を返す。
+;; 後の命令で上書きされる設定を除き、合成できる相対変更を 1 つにまとめる。
+;; `target?` を指定すると真を返す命令だけを整理対象とし、`#f`・手続き以外は `<sxmml-value-error>`。
 (define (sxmml-ir-optimize-local ir :key (target? #f))
   (define pred (%target-predicate-check "target?" target?))
   (define (compose! key relative? value origin position table)
@@ -390,6 +395,8 @@
                             [else
                              (loop (cdr rest) (%state-set state key (slot-ref obj 'value)) (cons obj result))]))]))])))
 
+;; 隣り合う休符を音長の合計が等しい 1 つの休符へ結合した新しい IR 列を返す。
+;; 新しい休符は後の休符を原型とし、`ticks` 以外のスロット状態を引き継ぐ。
 (define (sxmml-ir-merge-rests ir)
   (reverse!
    (fold (^[obj result]
@@ -402,6 +409,8 @@
              (cons obj result)))
          () ir)))
 
+;; 反復構造を考慮して各設定の状態を追跡し、既に有効な値を再指定する冗長な設定命令を取り除いた新しい IR 列を返す。
+;; 開始時の値が不明な設定には初期値を仮定しない。`target?` で除去対象を絞り込める（`#f`・手続き以外は `<sxmml-value-error>`）。
 (define (sxmml-ir-remove-redundant-settings ir :key (target? #f))
   (let1 pred (%target-predicate-check "target?" target?)
     (receive (items outgoing)
@@ -413,9 +422,14 @@
     (errorf <sxmml-value-error> "invalid max-depth: ~s (expected a non-negative integer)" max-depth))
   max-depth)
 
+;; 整列済みの IR 列 `ir` に現れる反復を `[`・`:`・`]` で圧縮した新しい IR 列を返す。
+;; `expand-small` が真のときは展開長 256 以下の既存反復を展開して窓幅 1024 で探索する（偽は窓幅 256）。
+;; `max-depth`（既定 32、非負整数）を超えるネストは圧縮前の深さに留める。
 (define (sxmml-ir-compress-repeats ir :key (expand-small #f) (max-depth %repeat-depth-max))
   (%sxmml-optimize-repeat ir expand-small (%max-depth-check max-depth)))
 
+;; `ir-lists` の各 IR 列へ `sxmml-ir-compress-repeats` を適用し、同じ順序のリストで返す。
+;; `jobs`（正の正確な整数）で並列ワーカー数を指定できる。空列はそのまま残る。
 (define (sxmml-ir-compress-repeats-batch ir-lists :key (jobs 1) (expand-small #f) (max-depth %repeat-depth-max))
   (let1 limit (%max-depth-check max-depth)
     (sxmml-run-compression-jobs
@@ -423,7 +437,8 @@
           ir-lists)
      jobs)))
 
-;; 空トラックは #f、それ以外は引数なしの圧縮手続き。結果は受付順。
+;; 0 引数手続きまたは空トラックを表す `#f` のリスト `tasks` を、最大 `jobs`（正の正確な整数）並列で実行し、受付順の結果リストを返す。
+;; `#f` の位置は空リストになる。ワーカー内の例外は結果回収時に再送出する。
 (define (sxmml-run-compression-jobs tasks jobs)
   (define (result job)
     (cond [(not job) '()]
@@ -441,17 +456,20 @@
                  (map (^[task] (and task (add-job! pool task))) tasks)
                (terminate-all! pool)))))))
 
+;; 局所整理・状態追跡・休符結合を順に適用した新しい IR 列を返す（`-O 2` 相当）。
 (define (sxmml-ir-optimize ir :key (local-target? #f) (state-target? #f))
   (sxmml-ir-merge-rests
    (sxmml-ir-remove-redundant-settings
     (sxmml-ir-optimize-local ir :target? local-target?)
     :target? state-target?)))
 
+;; 基本最適化（`sxmml-ir-optimize`）の後に `expand-small #f` で反復圧縮を適用する（`-O 3` 相当）。
 (define (sxmml-ir-optimize-with-repeats ir :key (max-depth %repeat-depth-max) (local-target? #f) (state-target? #f))
   (sxmml-ir-compress-repeats
    (sxmml-ir-optimize ir :local-target? local-target? :state-target? state-target?)
    :max-depth max-depth))
 
+;; 基本最適化（`sxmml-ir-optimize`）の後に `expand-small #t` で小反復展開付き反復圧縮を適用する（`-O 4` 相当）。
 (define (sxmml-ir-optimize-with-repeat-expansion ir :key (max-depth %repeat-depth-max) (local-target? #f) (state-target? #f))
   (sxmml-ir-compress-repeats
    (sxmml-ir-optimize ir :local-target? local-target? :state-target? state-target?)
@@ -569,6 +587,9 @@
       (notify count)
       (set! notify #f))))
 
+;; 基本最適化と展開可能な有限反復の全展開を行ったうえで各区間の全幅で反復圧縮する（`-O 9` 相当）。
+;; 入力に展開可能な有限反復がある場合は、先に展開してから基本最適化＋圧縮した結果と比較して短い方を返す（同数は基本最適化先行）。
+;; `notify` が手続きのときは探索要素数が 3,072 を超えた最初の区間について 1 度だけ要素数を渡して呼ぶ。
 (define (sxmml-ir-optimize-full-repeat ir :optional (notify #f) (max-depth %repeat-depth-max)
                                        (local-target? #f) (state-target? #f))
   ;; C側の実際の探索幅は区間長と設定値の小さい方。

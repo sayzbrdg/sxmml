@@ -1,36 +1,11 @@
 = `sxmml.optimizer` の IR 列最適化
 :toc: left
 
-整列済みの有効な IR 列を受け取り、平坦な IR 列を返します。
-登録された IR を整列するのは xref:output.adoc[出力準備]の役割です。
-最適化レベルから処理を選ぶのはバックエンドです。PMD の選択規則は xref:pmd.adoc[PMD 共通処理]、FMP7 の選択規則は xref:fmp7.adoc[FMP7 共通処理]、MUCOM88 の選択規則は xref:mucom88.adoc[MUCOM88 共通処理]を参照してください。NSD.Lib は整列後の列を順に変換します。
+整列済みの有効な IR 列を受け取り、平坦な IR 列を返します。登録された IR を整列するのは xref:output.adoc[出力準備]の役割です。最適化レベルから処理を選ぶのはバックエンドです（xref:pmd.adoc[PMD 共通処理]・xref:fmp7.adoc[FMP7 共通処理]・xref:mucom88.adoc[MUCOM88 共通処理] 参照。NSD.Lib は整列後の列を順に変換します）。
 
-局所整理・状態追跡・休符結合は単独で呼び出せます。各処理の削減対象と組み合わせたときの効果は、下記の手続きごとに説明します。
+入力リストとその IR は変更しません。書き換える命令は原型のクラスで再生成し、変更対象以外のインスタンススロットは値と未束縛状態を浅く引き継ぎます。既知の IR の派生クラスには 1 引数ジェネリック関数（`sxmml-ir-setting-key`・`sxmml-ir-relative-setting?`・`sxmml-ir-state-key`）を通じて親クラスの最適化規則が適用されます。親の規則を適用できない独自の意味を持つ IR は、抽象基底クラス（`<sxmml-mml-track-setting>` や `<sxmml-mml-shared-setting>` 等）から定義してください。
 
-入力リストとその IR は変更しません。書き換える命令は再生成し、変更のない命令は元のオブジェクトを共有できます。再生成時は原型のクラスを使い、変更対象以外のインスタンススロットは値と未束縛状態を引き継ぎます。スロットの値は浅く共有します。
-
-出力の末尾を引数 `tail` で指定する内部手続きは、その前に結果を構築し、`tail` 自体は変更しません。
-
-既知の IR の派生クラスには 1 引数ジェネリック関数（`sxmml-ir-setting-key`・`sxmml-ir-relative-setting?`・`sxmml-ir-state-key`）を通じて親クラスの最適化規則が適用されます。親の規則を適用できない独自の意味を持つ IR は、抽象基底クラス（`<sxmml-mml-track-setting>` や `<sxmml-mml-shared-setting>` 等）から定義してください。
-
-実装は link:../../sxmml/optimizer.scm[optimizer.scm] にあります。このモジュールは70手続きと3 record 型を定義し、13手続きを公開します。呼び出せない定数リスト（`%rhythm-slots`）は索引の掲載対象外です。
-
-== 最適化属性のジェネリック関数
-
-[[ref-optimizer-sxmml-ir-setting-key]]
-=== `(sxmml-ir-setting-key obj)`
-
-局所整理（第 1 パス）における設定キーを返す 1 引数ジェネリック関数です。対象外の IR（音符・制御命令・未知のクラス、および全体相対音量を持つ `<sxmml-rhythm-volume-change>`）には `#f` を返します。LFO の選択・切替は `(lfo . channel)`・`(lfo-switch . channel)`、`<sxmml-mml-hardware-lfo>` は `hardware-lfo` を返します。
-
-[[ref-optimizer-sxmml-ir-relative-setting-p]]
-=== `(sxmml-ir-relative-setting? obj)`
-
-IR オブジェクト `obj` が相対変更コマンド（`<sxmml-mml-volume-change>`・`<sxmml-mml-transpose-change>`・`<sxmml-rhythm-volume-change>` およびその派生クラス）であれば `#t`、それ以外は `#f` を返す 1 引数ジェネリック関数です。
-
-[[ref-optimizer-sxmml-ir-state-key]]
-=== `(sxmml-ir-state-key obj)`
-
-状態追跡（第 2 パス）における設定キーを返す 1 引数ジェネリック関数です。`<sxmml-mml-shared-setting>`（テンポ・ノイズ周波数など音源・全体共有設定）は既定で `#f` を返し、さらに `%state-object-key` 側で `<sxmml-mml-shared-setting>` 自体を明示的に除外するため、派生クラスであっても構造上第 2 パスの除去対象外となります。リズム系では `<sxmml-rhythm-pan>` に `'rhythm-pan`、`<sxmml-rhythm-volume>` および全体相対値 `value` スロットが `#f` の `<sxmml-rhythm-volume-change>` に `'rhythm-volume` を返します（`value` スロットが非 `#f` の `<sxmml-rhythm-volume-change>` には `#f` を返します）。
+実装は link:../../sxmml/optimizer.scm[optimizer.scm] にあります。
 
 [[最適化対象と保護の実装対応]]
 == 最適化対象と保護の実装対応
@@ -101,280 +76,154 @@ IR オブジェクト `obj` が相対変更コマンド（`<sxmml-mml-volume-cha
 |全トラックで `%mucom88-optimize-target?`（`<sxmml-mml-hardware-lfo>` と `<sxmml-mml-lfo-command>` 全体を除外）
 |16
 |`sxmml-mucom88-track-prepare`: FM `yTL`・移調・リズム 7 値音量・HW LFO 解決と非収束有限反復の展開（未準備のソフトウェア `<sxmml-mml-lfo>` が直接渡された場合は `%state-resolve` 直前でフォールバック解決）
-|NSD.Lib（xref:nsdlib-source.adoc[`sxmml.backend.nsdlib` / `sxmml.backend.nsdlib-source`]）
+|NSD.Lib（xref:nsdlib.adoc[`sxmml.backend.nsdlib`] / xref:nsdlib-source.adoc[`sxmml.backend.nsdlib-source`]）
 |最適化器を呼び出さない
 |なし
 |—
 |`sxmml-nsdlib-sequence-prepare`: 反復構造化・LFO 到達状態解析（`nsdlib-source` 出力時に 1 回反復を展開）
 |===
 
-== 基本の最適化手続き
+// BEGIN AUTO-GENERATED API
+== 公開 API
+
+[[ref-optimizer-sxmml-ir-setting-key]]
+=== `++sxmml-ir-setting-key++`
+
+* 種別: ジェネリック関数
+* 定義済みメソッド:
+** `++((obj <object>))++`
+** `++((obj <sxmml-rhythm-pan>))++`
+** `++((obj <sxmml-rhythm-volume>))++`
+** `++((obj <sxmml-rhythm-volume-change>))++`
+** `++((obj <sxmml-mml-volume>))++`
+** `++((obj <sxmml-mml-volume-change>))++`
+** `++((obj <sxmml-mml-transpose>))++`
+** `++((obj <sxmml-mml-transpose-change>))++`
+** `++((obj <sxmml-mml-lfo>))++`
+** `++((obj <sxmml-mml-lfo-switch>))++`
+** `++((obj <sxmml-mml-tempo>))++`
+** `++((obj <sxmml-mml-tempo-absolute>))++`
+** `++((obj <sxmml-mml-voice>))++`
+** `++((obj <sxmml-mml-gate-time>))++`
+** `++((obj <sxmml-mml-pan>))++`
+** `++((obj <sxmml-mml-detune>))++`
+** `++((obj <sxmml-mml-envelope>))++`
+** `++((obj <sxmml-mml-noise-frequency>))++`
+** `++((obj <sxmml-mml-hardware-lfo>))++`
+** `++((obj <sxmml-mml-output-switch>))++`
+
+第 1 パス（局所整理）で扱う設定命令の識別キーを返すジェネリック関数。対象外は `++#f++`。
+LFO・LFO 切替はチャンネルを含めたペアを返し、リズム全体相対音量は対象外（`++#f++`）とする。
+
+[[ref-optimizer-sxmml-ir-relative-setting-p]]
+=== `++sxmml-ir-relative-setting?++`
+
+* 種別: ジェネリック関数
+* 定義済みメソッド:
+** `++((obj <object>))++`
+** `++((obj <sxmml-mml-volume-change>))++`
+** `++((obj <sxmml-mml-transpose-change>))++`
+** `++((obj <sxmml-rhythm-volume-change>))++`
+
+対象 IR が相対変更コマンドかどうかを返すジェネリック関数。
+
+[[ref-optimizer-sxmml-ir-state-key]]
+=== `++sxmml-ir-state-key++`
+
+* 種別: ジェネリック関数
+* 定義済みメソッド:
+** `++((obj <object>))++`
+** `++((obj <sxmml-mml-shared-setting>))++`
+** `++((obj <sxmml-rhythm-pan>))++`
+** `++((obj <sxmml-rhythm-volume>))++`
+** `++((obj <sxmml-rhythm-volume-change>))++`
+** `++((obj <sxmml-mml-volume>))++`
+** `++((obj <sxmml-mml-volume-change>))++`
+** `++((obj <sxmml-mml-transpose>))++`
+** `++((obj <sxmml-mml-transpose-change>))++`
+** `++((obj <sxmml-mml-lfo>))++`
+** `++((obj <sxmml-mml-lfo-switch>))++`
+** `++((obj <sxmml-mml-voice>))++`
+** `++((obj <sxmml-mml-gate-time>))++`
+** `++((obj <sxmml-mml-pan>))++`
+** `++((obj <sxmml-mml-detune>))++`
+** `++((obj <sxmml-mml-envelope>))++`
+** `++((obj <sxmml-mml-output-switch>))++`
+
+第 2 パス（単一トラック状態追跡）で扱う設定命令の識別キーを返すジェネリック関数。
+`<sxmml-mml-shared-setting>`（音源・曲全体共有設定）と対象外命令は `++#f++` を返す。
 
 [[ref-optimizer-sxmml-ir-optimize-local]]
-=== `(sxmml-ir-optimize-local ir :key (target? #f))` — 局所整理
+=== `++(sxmml-ir-optimize-local ir :key (target? #f))++`
 
-連続する設定命令を、適用順の効果を保ったまままとめます。後の命令で上書きされる設定を取り除き、合成できる変更を一つにします。音符や反復の区切りに達すると、その前後の設定は別々にまとめます。
-
-`target?` に 1 引数述語を渡すと、`sxmml-ir-setting-key` が真を返す命令のうち `(target? obj)` が真のものだけを整理対象とし、偽の命令は整理の境界としてそのまま残します。`#f` または手続き以外の値は `<sxmml-value-error>` です。
-
-[[ref-optimizer-sxmml-ir-remove-redundant-settings]]
-=== `(sxmml-ir-remove-redundant-settings ir :key (target? #f))` — 状態追跡
-
-反復を考慮して設定の状態を追跡し、既に有効な値を再指定する命令を取り除きます。開始時の値が不明な設定には、初期値を仮定しません。リズム音量（全体音量 `value` と各楽器 `bass`～`rimshot` は独立に追跡）およびリズムパンでは、全スロットが既知値と一致する命令を削除し、一部スロットのみ一致する複数楽器命令は不要なスロットを `#f` にした新しいオブジェクトへ部分削減します。相対リズム音量は通常の相対音量と同じくクランプなしの線形加算モデルで追跡し、相対指定命令自体は保持します。単独呼び出し時、全スロット `#f` の空リズム設定は保持します。
-
-`target?` に 1 引数述語を渡すと、状態遷移自体は通常どおり追跡しつつ、`(target? obj)` が真の命令だけを冗長除去の対象とします。`#f` または手続き以外の値は `<sxmml-value-error>` です。
+連続する設定命令を適用順の効果を保ったまま局所整理し、新しい IR 列を返す。
+後の命令で上書きされる設定を除き、合成できる相対変更を 1 つにまとめる。
+`target?` を指定すると真を返す命令だけを整理対象とし、`++#f++`・手続き以外は `<sxmml-value-error>`。
 
 [[ref-optimizer-sxmml-ir-merge-rests]]
-=== `(sxmml-ir-merge-rests ir)` — 休符結合
+=== `++(sxmml-ir-merge-rests ir)++`
 
-隣り合う休符を、音長の合計が等しい一つの休符にまとめます。新しい休符は後の休符を原型とし、`ticks` 以外のスロットの値と未束縛状態を引き継ぎます。
+隣り合う休符を音長の合計が等しい 1 つの休符へ結合した新しい IR 列を返す。
+新しい休符は後の休符を原型とし、`ticks` 以外のスロット状態を引き継ぐ。
 
-[[ref-optimizer-sxmml-ir-optimize]]
-=== `(sxmml-ir-optimize ir :key (local-target? #f) (state-target? #f))` — 基本の組み合わせ
+[[ref-optimizer-sxmml-ir-remove-redundant-settings]]
+=== `++(sxmml-ir-remove-redundant-settings ir :key (target? #f))++`
 
-局所整理（`:target? local-target?`）、状態追跡（`:target? state-target?`）、休符結合の順に適用し、結果の IR 列を返します。例えば、状態追跡で二つの休符の間にある冗長な設定が取り除かれると、続く休符結合でその二つをまとめられます。
-
-== 反復圧縮
+反復構造を考慮して各設定の状態を追跡し、既に有効な値を再指定する冗長な設定命令を取り除いた新しい IR 列を返す。
+開始時の値が不明な設定には初期値を仮定しない。`target?` で除去対象を絞り込める（`++#f++`・手続き以外は `<sxmml-value-error>`）。
 
 [[ref-optimizer-sxmml-ir-compress-repeats]]
-=== `(sxmml-ir-compress-repeats ir :key (expand-small #f) (max-depth 32))`
+=== `++(sxmml-ir-compress-repeats ir :key (expand-small #f) (max-depth %repeat-depth-max))++`
 
-整列済みの列に現れる反復を `[`・`:`・`]` で表し、出力する IR の個数を減らします。
-既存の反復は本文を再帰的に圧縮してから一つの要素として扱います。各要素の重みは、その要素を出力したときの IR 数です。
-
-`expand-small` が `#t` なら、展開後の長さが256 IR 以下の既存反復を内側から展開して圧縮します。`L` を含む反復や同じ段に二つ以上の `:` がある反復は展開しません。
-探索に使う窓幅は既定で256、展開付きでは1024です。探索幅は、タイのまとまりや残した反復を一要素として数えます。
-
-新しい反復の回数は2～255です。制御命令の費用は `[ ]` が4、`[ : ]` が5です。これらの設定で xref:repeat-tree.adoc[反復木の探索]を呼びます。
-結果が外側の反復を含めて `max-depth` 段（既定32、非負の正確な整数）を超え、その区間の圧縮前より深い場合は、区間を圧縮前の深さのまま出力します。
-
-開始のない終了や脱出、終了のない開始は、ブロックの構築時にエラーになります。出力形式で許される命令や値の範囲は、変換するバックエンドが判断します。
-
-[[ref-optimizer-sxmml-ir-optimize-with-repeats]]
-=== `(sxmml-ir-optimize-with-repeats ir :key (max-depth 32) (local-target? #f) (state-target? #f))`
-
-基本の組み合わせ（`:local-target?`・`:state-target?` を伝播）を適用した列を、`expand-small #f` で反復圧縮します。
-
-[[ref-optimizer-sxmml-ir-optimize-with-repeat-expansion]]
-=== `(sxmml-ir-optimize-with-repeat-expansion ir :key (max-depth 32) (local-target? #f) (state-target? #f))`
-
-基本の組み合わせ（`:local-target?`・`:state-target?` を伝播）を適用した列を、`expand-small #t` で反復圧縮します。通常の反復圧縮を別途実行しておく必要はありません。
-
-[[ref-optimizer-sxmml-ir-optimize-full-repeat]]
-=== `(sxmml-ir-optimize-full-repeat ir :optional (notify #f) (max-depth 32) (local-target? #f) (state-target? #f))`
-
-基本の組み合わせ（`local-target?`・`state-target?` を伝播）を適用し、展開できる有限反復を展開してから、各区間の全幅で反復圧縮します。
-入力に展開できる有限反復がある場合は、先に展開してから基本の組み合わせを適用した列も同様に圧縮します。
-展開から始めた結果の IR 数が少ない場合はそちらを返します。同数の場合は、基本の組み合わせから始めた結果を返します。
-
-`L` を含む反復と、同じ段に複数の `:` がある反復は展開対象から外します。
-`notify` には一引数の手続きを指定できます。一回の呼び出しで、探索要素数が3,072を超える最初の区間について、その要素数を渡します。PMD・FMP7・MUCOM88 はレベル9でこの手続きを使い、トラック名を含む警告を出します。`max-depth`（既定32）は反復の入れ子上限です。
-
-== トラック単位の並列処理
+整列済みの IR 列 `ir` に現れる反復を `[`・`:`・`]` で圧縮した新しい IR 列を返す。
+`expand-small` が真のときは展開長 256 以下の既存反復を展開して窓幅 1024 で探索する（偽は窓幅 256）。
+`max-depth`（既定 32、非負整数）を超えるネストは圧縮前の深さに留める。
 
 [[ref-optimizer-sxmml-ir-compress-repeats-batch]]
-=== `(sxmml-ir-compress-repeats-batch ir-lists :key (jobs 1) (expand-small #f) (max-depth 32))`
+=== `++(sxmml-ir-compress-repeats-batch ir-lists :key (jobs 1) (expand-small #f) (max-depth %repeat-depth-max))++`
 
-`ir-lists` の各 IR 列を `sxmml-ir-compress-repeats` に渡し、同じ順のリストを返します。空の列は結果の同じ位置に残ります。
+`ir-lists` の各 IR 列へ `sxmml-ir-compress-repeats` を適用し、同じ順序のリストで返す。
+`jobs`（正の正確な整数）で並列ワーカー数を指定できる。空列はそのまま残る。
 
 [[ref-optimizer-sxmml-run-compression-jobs]]
-=== `(sxmml-run-compression-jobs tasks jobs)`
+=== `++(sxmml-run-compression-jobs tasks jobs)++`
 
-`tasks` は引数のない手続きまたは空トラックを表す `#f` のリストです。`jobs` はワーカー数の上限で、正の正確な整数を指定します。
-実際のワーカー数は有効な手続きの数までに抑え、1以下なら逐次で実行します。返すリストの順は `tasks` と同じで、`#f` に対応する位置は空リストです。ワーカーが例外を返した場合は、結果を読む際にその例外を送出します。
+0 引数手続きまたは空トラックを表す `++#f++` のリスト `tasks` を、最大 `jobs`（正の正確な整数）並列で実行し、受付順の結果リストを返す。
+`++#f++` の位置は空リストになる。ワーカー内の例外は結果回収時に再送出する。
 
-== 全幅探索の補助手続き
+[[ref-optimizer-sxmml-ir-optimize]]
+=== `++(sxmml-ir-optimize ir :key (local-target? #f) (state-target? #f))++`
 
-[[ref-optimizer-internal-large-search-notifier]]`(%large-search-notifier notify)`::
-要素数が3,072を超える最初の呼び出しでだけ `notify` を呼ぶ手続きを返します。
-`notify` が `#f` なら通知は行いません。
+局所整理・状態追跡・休符結合を順に適用した新しい IR 列を返す（`-O 2` 相当）。
 
-[[ref-optimizer-internal-repeat-settings]]`(%repeat-settings window)`::
-窓幅 `window` と共通の反復費用から探索用の設定を作ります。
-回数2～255を候補とし、反復は費用4、最終回の脱出を含む反復は費用5を設定します。
+[[ref-optimizer-sxmml-ir-optimize-with-repeats]]
+=== `++(sxmml-ir-optimize-with-repeats ir :key (max-depth %repeat-depth-max) (local-target? #f) (state-target? #f))++`
 
-== 局所整理の内部処理
+基本最適化（`sxmml-ir-optimize`）の後に `++expand-small #f++` で反復圧縮を適用する（`-O 3` 相当）。
 
-設定の種類ごとに区間内の効果を合成し、合成に残った寄与位置の順に IR を組み立てます。絶対指定の上書きは後の命令、相対指定の合成は先の寄与元を原型にします。リズム設定をまとめ直すときは、最初に残った効果の寄与元を使います。
+[[ref-optimizer-sxmml-ir-optimize-with-repeat-expansion]]
+=== `++(sxmml-ir-optimize-with-repeat-expansion ir :key (max-depth %repeat-depth-max) (local-target? #f) (state-target? #f))++`
 
-[[ref-optimizer-class-setting-effect]]
-=== `<setting-effect>`
+基本最適化（`sxmml-ir-optimize`）の後に `++expand-small #t++` で小反復展開付き反復圧縮を適用する（`-O 4` 相当）。
 
-区間内の設定効果（record 型）。設定の鍵、相対指定か、値、元の IR、合成に残る最初の寄与位置を保持します。
-フィールドは変更できません。絶対指定の値には `#f` も含まれます。
+[[ref-optimizer-sxmml-ir-optimize-full-repeat]]
+=== `++(sxmml-ir-optimize-full-repeat ir :optional (notify #f) (max-depth %repeat-depth-max) (local-target? #f) (state-target? #f))++`
 
-* [[ref-optimizer-internal-make-setting-effect]]`(%make-setting-effect key relative value origin position)`
-* [[ref-optimizer-internal-setting-effect-p]]`(%setting-effect? obj)`
-* [[ref-optimizer-internal-setting-effect-key]]`(%setting-effect-key effect)`
-* [[ref-optimizer-internal-setting-effect-relative-p]]`(%setting-effect-relative? effect)`
-* [[ref-optimizer-internal-setting-effect-value]]`(%setting-effect-value effect)`
-* [[ref-optimizer-internal-setting-effect-origin]]`(%setting-effect-origin effect)`
-* [[ref-optimizer-internal-setting-effect-position]]`(%setting-effect-position effect)`
+基本最適化と展開可能な有限反復の全展開を行ったうえで各区間の全幅で反復圧縮する（`-O 9` 相当）。
+入力に展開可能な有限反復がある場合は、先に展開してから基本最適化＋圧縮した結果と比較して短い方を返す（同数は基本最適化先行）。
+`notify` が手続きのときは探索要素数が 3,072 を超えた最初の区間について 1 度だけ要素数を渡して呼ぶ。
+// END AUTO-GENERATED API
 
-[[ref-optimizer-internal-ir-same-class-p]]`(%ir-same-class? a b)`::
-直接属するクラスを比較します。
-`class-of` の戻り値を `equal?` で比較します。
+== 内部処理の群とアルゴリズム
 
-[[ref-optimizer-internal-ir-copy-except]]`(%ir-copy-except origin omitted-slots)`::
-除外対象以外の束縛済みインスタンススロットを同じクラスの未初期化インスタンスへ浅くコピーします。
-除外対象と原型の未束縛スロットは、コピー先でも未束縛です。呼び出し側が変更するスロットの値を設定します。
+局所整理（Pass 1）::
+非公開レコード `<setting-effect>` と `%ir-setting-effects-fold`・`%compose-setting-effects`・`%setting-effects\->ir` 群が、境界（音符・制御命令・対象外命令）に挟まれた連続設定区間ごとに効果を合成し、残存した寄与位置の順で IR を再構築します。絶対指定の上書きは後の命令、相対指定の合成は先の寄与元を原型とし、`%ir-copy-except` で変更対象以外のインスタンススロットを浅く引き継ぎます。リズム設定は全体＋6 楽器の 7 スロットを独立に折り畳み、隣接する同一クラスの効果をまとめて復元します。
 
-[[ref-optimizer-internal-target-predicate-check]]`(%target-predicate-check label pred)`::
-`pred` が `#f` または手続きであるかを検査して返します。それ以外の値は `<sxmml-value-error>` です。
+状態追跡（Pass 2）::
+非公開レコード `<state-effect>`（`'set`・`'relative`・`'unknown`）と `%state-region-effects`・`%state-repeat-effects`・`%state-optimize-region`・`%state-optimize-repeat`・`%state-optimize-rhythm` 群が、反復を展開せずに領域・反復全体の効果を要約し、反復や `L` で経路ごとの状態を `%state-join` で合流して冗長な絶対指定を除去します。`<sxmml-mml-shared-setting>` は `%state-object-key` で構造上除外し、全体相対値を持つ `<sxmml-rhythm-volume-change>` は `%rhythm-clobber-volume-change?` で対象スロットの既知状態を破棄します。リズム設定は一部スロットのみ一致する場合に不要スロットを `#f` にした新オブジェクトへ部分削減します。
 
-[[ref-optimizer-internal-ir-setting-effects-fold]]`(%ir-setting-effects-fold proc state obj position target?)`::
-`sxmml-ir-setting-key`・`sxmml-ir-relative-setting?` と `target?` を使って各設定効果を `(proc key relative? value origin position state)` へ渡して折り畳みます。
-設定命令と認識したかどうか、および更新した `state` を二値で返します。既知の空設定は認識し、`proc` を呼ばずに元の状態を返します。未知の命令・`target?` が偽を返す命令・リズム全体の相対音量は認識対象から外します。LFO の選択と切替には、元の `channel` と設定の種類を組にした鍵を使います。
-
-[[ref-optimizer-internal-single-setting-effect-fold]]`(%single-setting-effect-fold proc state obj position key relative?)`::
-単一の設定値を `proc` に渡し、真と更新後の `state` を二値で返します。設定値には `#f` も含まれます。
-
-[[ref-optimizer-internal-rhythm-setting-effects-fold]]`(%rhythm-setting-effects-fold proc state obj position key relative?)`::
-全体、バス、スネア、タム、シンバル、ハイハット、リムショットの順に効果を折り畳みます。値が `#f` のスロットは飛ばし、0 は設定値として渡します。真と更新後の `state` を二値で返します。
-
-[[ref-optimizer-internal-rhythm-setting-p]]`(%rhythm-setting? obj)`::
-リズム系の設定命令かを判定します。
-`<sxmml-rhythm>` と `<sxmml-mml-setting>` の双方に属していれば真を返します。
-
-[[ref-optimizer-internal-single-setting-effect-to-ir]]`(%single-setting-effect\->ir effect)`::
-単一効果からIRを作ります。
-原型を `value` 以外はコピーし、最終値を設定します。原型の情報は `%ir-copy-except` の規則に従って引き継ぎます。
-
-[[ref-optimizer-internal-rhythm-setting-effects-to-ir]]`(%rhythm-setting-effects\->ir effects)`::
-先頭から同じクラスのリズム効果を復元し、新しい IR と残りの効果列を二値で返します。最初の寄与元を原型にし、各標準スロットを残存効果から設定します。設定しなかった標準スロットは `#f` にします。
-
-[[ref-optimizer-internal-compose-setting-effects]]`(%compose-setting-effects key relative? value origin position later)`::
-先に適用する効果の各値を、後続効果 `later` と合成します。
-後続が絶対指定なら、その record を返します。後続が相対指定なら値を加算し、先行効果の種類・原型・位置を引き継ぎます。`later` が `#f` なら先行効果の record を作ります。
-
-[[ref-optimizer-internal-setting-effects-to-ir]]`(%setting-effects\->ir table tail)`::
-寄与位置順に設定効果を IR に戻し、`tail` の前に連結します。隣接する同じクラスのリズム設定はまとめて復元します。
-
-== 状態追跡の内部処理
-
-反復を展開せずに、領域や反復全体の効果と、命令に到達する各経路で共通する値を求めます。
-
-[[ref-optimizer-class-state-effect]]
-=== `<state-effect>`
-
-設定を上書きする値（`kind` が `'set`）、相対変化の差分（`'relative`）、または状態破棄（`'unknown`）を保持する record 型です。効果表に項目がなければ変化はありません。相対変化を追跡する設定は通常音量、移調、楽器別リズム音量です。
-
-* [[ref-optimizer-internal-make-state-effect]]`(%make-state-effect kind value)`
-* [[ref-optimizer-internal-state-effect-p]]`(%state-effect? obj)`
-* [[ref-optimizer-internal-state-effect-kind]]`(%state-effect-kind effect)`
-* [[ref-optimizer-internal-state-effect-value]]`(%state-effect-value effect)`
-
-[[ref-optimizer-internal-state-object-key]]`(%state-object-key obj)`::
-`<sxmml-mml-shared-setting>` を明示的に除外したうえで、`sxmml-ir-state-key` から追跡する設定の鍵を求めます。追跡対象外の命令には `#f` を返します。
-
-[[ref-optimizer-internal-rhythm-clobber-volume-change-p]]`(%rhythm-clobber-volume-change? obj)`::
-`obj` が全体相対音量（`value` スロットが非 `#f`）を持つ `<sxmml-rhythm-volume-change>` かを判定します。該当する命令は第 2 パスで保持しつつ、非 `#f` スロットに対応するリズム音量の既知状態を破棄（`'unknown`）します。
-
-[[ref-optimizer-internal-state-set]]`(%state-set state key value)`::
-連想リストの鍵を置き換えます。
-新しい連想リストを返し、元の表は変更しません。既知の値には `#f` も含まれます。
-
-[[ref-optimizer-internal-state-effect-compose]]`(%state-effect-compose effects key effect)`::
-先行する効果表へ後続の一効果を合成します。
-更新後の表を返します。後続が `'set` または `'unknown` なら上書きします。後続が `'relative` で先行効果がある場合、先行が `'unknown` なら `'unknown` を保ち、それ以外は値を加算して先行の `kind` を引き継ぎます。元の表は変更しません。
-
-[[ref-optimizer-internal-state-effects-compose]]`(%state-effects-compose earlier later)`::
-先行する効果表 `earlier` に、後続の各効果を適用します。効果ごとの合成には `%state-effect-compose` を使います。
-
-[[ref-optimizer-internal-state-effects-power]]`(%state-effects-power effects count)`::
-非負整数 `count` 回の効果を求めます。
-0回なら効果は空です。1回以上なら `'set` と `'unknown` はそのまま保ち、`'relative` には回数を掛けます。
-
-[[ref-optimizer-internal-state-effects-apply]]`(%state-effects-apply state effects)`::
-入口状態に効果を適用します。
-出口状態の連想リストを返します。`'unknown` は対象鍵を状態から削除し、`'relative` で入口値が不明なら出口でも不明とします。元の表は変更しません。
-
-[[ref-optimizer-internal-state-join]]`(%state-join left right)`::
-経路ごとの状態を合流し、両側で同じ値が分かっている鍵だけを残します。入力表は変更しません。
-
-[[ref-optimizer-internal-state-region-effects]]`(%state-region-effects items cache)`::
-領域の各命令・反復の効果を実行順に合成します。
-通常命令には一効果を、リズム設定には非 `#f` スロットごとの `(鍵 . スロット)` の効果を、未対応の全体相対リズム音量には非 `#f` スロットごとの `'unknown` 効果を合成し、反復には本文全体を要約した効果を合成します。入れ子の反復は要約を再利用し、作業用の `cache` を更新する場合があります。
-
-[[ref-optimizer-internal-state-repeat-effects]]`(%state-repeat-effects block cache)`::
-反復全体の効果を求めます。
-脱出のある反復では、最終回に脱出位置までを実行した効果を返します。結果の効果表は元のブロックを鍵に `cache` へ保存します。反復回数は正の正確な整数を前提とします。
-
-[[ref-optimizer-internal-state-optimize-rhythm]]`(%state-optimize-rhythm obj key state target?)`::
-リズム設定命令 `obj` に対してスロット別の状態更新と冗長削減を行い、更新後の状態と残す IR（全スロット削除時は `#f`）の二値を返します。相対指定（`sxmml-ir-relative-setting?` が真）は既知スロットを更新して `obj` を保持します。絶対指定では `target?` を 1 回だけ評価し、許容時に既知値と一致するスロットを不要と判定します。一部スロットのみ不要な場合は `%ir-copy-except` で派生クラスと追加・未束縛スロットを保った新オブジェクトを生成し、不要スロットがない場合および空オブジェクトは `obj` をそのまま返します。
-
-[[ref-optimizer-internal-state-optimize-repeat]]`(%state-optimize-repeat block state cache target?)`::
-全周回で共通する入口状態を使って本文を最適化します。
-最適化したブロックと、出口状態を二値で返します。出口状態は、反復に入るときの状態に、反復全体の効果を適用して求めます。回数1の反復では脱出後の列を保持しますが、その効果は出口状態に加えません。
-
-[[ref-optimizer-internal-state-optimize-region]]`(%state-optimize-region items state cache target?)`::
-領域の状態を追跡し、再指定を取り除いた要素列と出口状態を二値で返します。反復や `L` で経路ごとの状態を合流し、未対応の全体相対リズム音量では対象スロットの既知状態を破棄します。リズム設定は `%state-optimize-rhythm` へ委譲し、その他の設定は `target?` が `#f` または `(target? obj)` が真のときに有効な値と同じ絶対指定を取り除きます。
-
-== 反復圧縮の内部処理
-
-反復を含む列をブロックに組み立て、各区間を探索して平坦な IR 列に戻します。区間の探索には要素・出力テンプレート・費用のベクタを作ります。探索に渡すのは要素と費用のベクタです。出力テンプレートは結果を IR に戻すときに使います。
-
-[[ref-optimizer-internal-max-depth-check]]`(%max-depth-check max-depth)`::
-`max-depth` が非負の正確な整数かを検査して返します。違反時は `<sxmml-value-error>` です。
-
-[[ref-optimizer-internal-sxmml-optimize-repeat]]`(%sxmml-optimize-repeat lis expand? :optional (max-depth 32))`::
-整列済みの `lis` をブロックに組み立て、`expand?` が真なら短いブロックを展開します。その結果を `%repeat-compress` で圧縮します。
-平坦な新しいリストを返します。反復の組み立ての誤りは `%repeat-structure` のエラーになります。
-
-[[ref-optimizer-class-repeat-block]]
-=== `<repeat-block>`
-
-既存の反復を保持する record 型です。`start`・`break`・`end` は `[`・`:`・`]` のオブジェクト、`front`・`back` は `:` の前後の要素のリストです。`:` がなければ `break`・`back` は `#f` です。
-フィールドは変更できません。
-
-* [[ref-optimizer-internal-make-repeat-block]]`(%make-repeat-block start front break back end)`
-* [[ref-optimizer-internal-repeat-block-p]]`(%repeat-block? obj)`
-* [[ref-optimizer-internal-repeat-block-start]]`(%repeat-block-start b)`
-* [[ref-optimizer-internal-repeat-block-front]]`(%repeat-block-front b)`
-* [[ref-optimizer-internal-repeat-block-break]]`(%repeat-block-break b)`
-* [[ref-optimizer-internal-repeat-block-back]]`(%repeat-block-back b)`
-* [[ref-optimizer-internal-repeat-block-end]]`(%repeat-block-end b)`
-
-[[ref-optimizer-internal-repeat-structure]]`(%repeat-structure lis)`::
-平坦な IR 列を受け取り、個別の IR と反復ブロックからなるリストを返します。反復の終端 `]` がなければ `MML terminated before repeat end`、反復の外に `]` または `:` があれば `repeat end appeared before repeat start` を報告します。
-
-[[ref-optimizer-internal-repeat-flatten]]`(%repeat-flatten items tail)`::
-組み立てたブロックを平坦な IR 列に戻し、`tail` の前に接続します。
-`tail` が空リストなら、変換した結果だけを返します。
-
-[[ref-optimizer-internal-repeat-expansion]]`(%repeat-expansion items tail :optional expand?)`::
-反復回数を `r` とすると、前半と後半の組を `r - 1` 回、前半を最後に一回並べます。`expand?` が偽を返したブロックは、入れ子のブロックを処理した上で外側の構造を残します。
-元の IR を共有し、反復の出現ごとに別のリストセルを作ります。結果は `tail` の前に構築します。
-
-[[ref-optimizer-internal-repeat-expanded-length]]`(%repeat-expanded-length items)`::
-反復を展開したときの要素数を、展開列を作らずに求めます。
-
-[[ref-optimizer-internal-repeat-expand-small]]`(%repeat-expand-small items limit)`::
-回数が 1 以上で、展開後の長さが `limit` 以下のブロックを、内側から順に展開します。`L` を含むブロックと、同じ段に二つ以上の `:` を持つブロックは展開しません。
-新しい要素のリストを返します。
-
-[[ref-optimizer-internal-repeat-class-accessors]]`(%repeat-class-accessors class)`::
-指定クラスの全スロットのアクセサをベクタにまとめます。固定 IR 比較はクラスごとにこのベクタを取得し、比較用データに保持します。
-
-[[ref-optimizer-internal-optimizer-repeat-tree-compress]]`(%optimizer-repeat-tree-compress elements weights settings)`::
-要素・重み・設定を `sxmml-native-ir-compress` に渡します。
-費用と圧縮木を二値で返します。入力の組み立ては呼び出し側、数値の範囲検査と探索は xref:native.adoc[C 接続とその呼び出し先]が担当します。
-
-[[ref-optimizer-internal-repeat-compress]]`(%repeat-compress items depth settings :optional (before-search #f) (max-depth 32))`::
-ブロックは本文を再帰的に圧縮して一つの要素にします。タイを先行する音符と同じ要素に入れ、分割を避けます。
-+
-`L`、`L` を含むブロック、同じ段の二つ目以降の `:` を区切りとして、前後の区間を別々に圧縮します。`before-search` を指定すると、探索直前に区間内の要素数を渡します。
-平坦な IR 列を返します。`depth` は外側の反復の深さです。この深さを含めて `max-depth` 段（既定 32）を超え、圧縮前より深くなる区間では、探索前に組み立てた出力を採用します。
-
-[[ref-optimizer-internal-repeat-loop-p]]`(%repeat-loop? block)`::
-ブロックの本文（入れ子を含む）に `L` があるかを調べます。
-真偽値を返します。
-
-[[ref-optimizer-internal-repeat-tree-to-ir]]`(%repeat-tree\->ir tree outputs tail)`::
-葉は `outputs` の出力に置き換え、反復には新しい `[`・`:`・`]` のオブジェクトを作ります。変換結果は `tail` の前に構築します。
-
-[[ref-optimizer-internal-repeat-depth]]`(%repeat-depth lis)`::
-平坦な IR 列に含まれる反復の最大の入れ子の深さを返します。
+反復圧縮（Pass 3）::
+非公開レコード `<repeat-block>` と `%repeat-structure`・`%repeat-expand-small`・`%repeat-compress`・`%repeat-tree\->ir`・`%repeat-flatten` 群が、平坦 IR 列を反復ブロックへ構造化し、タイを直前非ブロック要素と原子化したうえで `L` や 2 個目以降の `:` をバリアとして区間ごとに xref:native.adoc[`sxmml-native-ir-compress`]（C 拡張、クラスアクセサは `%repeat-class-accessors` で取得）へ渡します。制御費用は `[ ]` が 4、`[ : ]` が 5、回数候補は 2～255、既定窓幅は 256（小反復展開時は 1024、展開長上限 256）です。圧縮後が外側の深さを含めて `max-depth` を超え圧縮前より深くなる区間は圧縮前の出力を採用します。全幅探索（`-O 9`）では `%large-search-notifier` が 3,072 要素超の最初の区間を通知します。
 
 == 利用例
 

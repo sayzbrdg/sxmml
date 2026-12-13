@@ -42,6 +42,8 @@
 ;;; 音色・波形
 ;;;
 
+;; 4 つの演算子値列 `op1`・`op2`・`op3`・`op4` から、スロット 1・3・2・4 の順で同位置の要素を交互に並べ、
+;; 末尾に `afb` を加えた新しいリストを返す。4 列の長さが揃っていることを前提とする。
 (define (sxmml-opmn-operator-zip op1 op2 op3 op4 afb)
   (reverse!
    (cons afb
@@ -67,8 +69,9 @@
   '((AR 0 31) (DR 0 31) (SR 0 31) (RR 0 15) (SL 0 15) (TL 0 127)
     (KS 0 3) (ML 0 15) (DT -3 7) (DT2 0 3) (SEG 0 15) (AM 0 1)))
 
-;; 音色を検査して登録する。演算子は12値に補完し、範囲検査後に負のDTを正規化する。
-;; 同じ id の音色は置き換える。番号はバックエンドが決めるので、ここでは持たない
+;; OPN 音色を検査・正規化し、新しい `<sxmml-opn-voice>` を現在の環境の `opn` 表へ登録・置換する。
+;; `alfb` は 2 要素、各演算子 `op1`～`op4` は 9～12 要素（省略項目は `0` で 12 要素へ補完）を要求し、
+;; 範囲検査後に負の `DT`（−1～−3）を 5～7 へ正規化する。違反時は `<sxmml-value-error>`。
 (define (sxmml-opn-voice-set! id alfb op1 op2 op3 op4)
   (unless (symbol? id)
     (errorf <sxmml-value-error> "invalid voice id: ~s (expected a symbol)" id))
@@ -103,8 +106,9 @@
 (define (%voice-operator-form? x)
   (and (list? x) (<= 9 (length x) 12)))
 
-;; 枠の中の要素は式として評価する。形は展開時に検査し、登録は実行時に行う。
-;; 定義の誤りには、展開時でも実行時でも、このフォームの位置を付ける
+;; `(define-opn-voice id (al fb) op1 op2 op3 op4)` — OPN 音色を登録する公開マクロ。
+;; 展開時に枠の個数・要素数と `id` を検査し、各枠の要素を式として評価する `(list ...)` へ展開して `sxmml-opn-voice-set!` を呼ぶ。
+;; 構文・枠・名前違反は `<sxmml-form-syntax-error>`、実行時の値違反はフォーム位置付き `<sxmml-value-error>`。
 (define-syntax define-opn-voice
   (er-macro-transformer
     (^[form rename id=?]
@@ -127,9 +131,13 @@
                                       ,@(map (^[op] (cons (rename 'list) op)) ops)))))]
         [_ (form-error)]))))
 
+;; 環境オブジェクト `env` の `voice` スロットから、種類シンボル `kind` に対応するハッシュ表を返す。
+;; 該当する種類の表が未登録の場合は表を作成せず `#f` を返す。
 (define (sxmml-voice-table-find env kind)
   (hash-table-get (slot-ref env 'voice) kind #f))
 
+;; 現在の登録環境の `voice` 表に、種類シンボル `kind`・名前 `id` 別で `<sxmml-voice>` オブジェクト `voice` を登録・上書きする。
+;; `kind` や `voice` の型違反、`id` スロットがシンボルでない場合は `<sxmml-value-error>` を送出する。
 (define (sxmml-voice-set! kind voice)
   (unless (symbol? kind)
     (errorf <sxmml-value-error> "invalid voice kind: ~s (expected a symbol)" kind))
@@ -145,9 +153,14 @@
                          ht))])
       (hash-table-put! voices id voice))))
 
+;; PCM 音色の参照値 `value` を持つ `<sxmml-voice>` を現在の環境の `pcm` 表へ登録・置換する。
+;; `value` の型は登録時には制限せず、各バックエンドが参照時に検査する。
 (define (sxmml-pcm-voice-set! id value)
   (sxmml-voice-set! 'pcm (make <sxmml-voice> :id id :value value)))
 
+;; OPM 音色を検査・正規化し、新しい `<sxmml-opm-voice>` を現在の環境の `opm` 表へ登録・置換する。
+;; `alfb` は 2 要素、各演算子 `op1`～`op4` は 11 要素 `(ar dr sr rr sl tl ks ml dt dt2 am)` を要求し、`seg = 0` を補って範囲検査と `DT` 正規化を行う。
+;; 違反時は `<sxmml-value-error>`。
 (define (sxmml-opm-voice-set! id alfb op1 op2 op3 op4)
   (define (operator op index)
     (match op
@@ -163,6 +176,9 @@
           :value (cons (%voice-values-check alfb %voice-alfb-ranges id #f)
                        (map operator (list op1 op2 op3 op4) '(1 2 3 4))))))
 
+;; `(define-opm-voice id alfb op1 op2 op3 op4)` — OPM 音色を登録する公開マクロ。
+;; `id` を正規化し、`alfb`・`op1`～`op4` をリストを返す Scheme 式としてそのまま `sxmml-opm-voice-set!` へ渡す。
+;; 引数個数・名前違反は `<sxmml-form-syntax-error>`。
 (define-syntax define-opm-voice
   (er-macro-transformer
    (^[form rename id=?]
@@ -173,6 +189,8 @@
             (quasirename rename `(sxmml-opm-voice-set! ',name ,af ,op1 ,op2 ,op3 ,op4))))]
        [_ (sxmml-form-error form "invalid define-opm-voice form: expected id al/fb and four operators")]))))
 
+;; `(define-pcm-voice id value)` — PCM 音色を登録する公開マクロ。
+;; `id` を正規化し、`value` 式を評価して `sxmml-pcm-voice-set!` へ渡す。引数個数・名前違反は `<sxmml-form-syntax-error>`。
 (define-syntax define-pcm-voice
   (er-macro-transformer
    (^[form rename id=?]
@@ -183,11 +201,15 @@
             (quasirename rename `(sxmml-pcm-voice-set! ',name ,value))))]
        [_ (sxmml-form-error form "invalid define-pcm-voice form: expected id and value")]))))
 
+;; シンボル `id` の波形メモリ定義（`<sxmml-voice>`）をプロパーリスト `samples` で現在の環境の `waveform` 表へ登録・置換する。
+;; `samples` がプロパーリストでない場合は `<sxmml-value-error>`。サンプル数や振幅範囲はバックエンド出力時に検査する。
 (define (sxmml-waveform-set! id samples)
   (unless (list? samples)
     (errorf <sxmml-value-error> "invalid waveform ~s: expected a proper list" id))
   (sxmml-voice-set! 'waveform (make <sxmml-voice> :id id :value samples)))
 
+;; `(define-waveform id value)` — 波形メモリを登録する公開マクロ。
+;; `id` を正規化し、`value` 式を評価して `sxmml-waveform-set!` へ渡す。引数個数・名前違反は `<sxmml-form-syntax-error>`。
 (define-syntax define-waveform
   (er-macro-transformer
    (^[form rename id=?]

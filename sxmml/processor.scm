@@ -55,9 +55,9 @@
     (sxmml-form-error form "invalid ~a track name: ~s (expected a symbol)"
                      macro-name (unwrap-syntax track))))
 
-;; 本文は begin に並べ、その間に反復の開始・脱出・終了の登録を挟む。回数は式として
-;; 評価し、実行時に検査する。形は展開時に検査し、誤りには、展開時でも実行時でも、
-;; このフォームの位置を付ける
+;; `(mml-repeat track times (body1 ...) [(body2 ...) [(body3 ...)]])` — 1 つ以上のトラックに反復の開始・脱出・終了を挟む公開マクロ。
+;; 1 本文形は開始と終了、2 本文形は間に脱出を置き、3 本文形は終了後に第 3 本文を置く（複数トラックでは第 3 本文先頭に脱出対象トラックを指定）。
+;; 回数式 `times` は最後の反復本文の後に 1 度評価して全対象トラックで共有する。形式・トラック名違反は `<sxmml-form-syntax-error>`。
 (define-syntax mml-repeat
   (er-macro-transformer
     (^[form rename id=?]
@@ -169,6 +169,9 @@
           [else
            (loop (cdr rest) prev vol? rstack (cons (car rest) res))])))
 
+;; `(mml-echo track (firstnote voldown restdown) body ...)` — 単一トラックの MML に自己エコー加工を施して登録する公開マクロ。
+;; `firstnote`・`voldown`・`restdown` を実行時に評価し、コンパイル結果へ `sxmml-ir-self-echo!` を適用する。
+;; 形式・トラック名違反は `<sxmml-form-syntax-error>`、値違反は `<sxmml-value-error>`、未登録トラックは `<sxmml-reference-error>`。
 (define-syntax mml-echo
   (er-macro-transformer
     (^[form rename id=?]
@@ -216,6 +219,9 @@
           [else
            (loop (cdr rest) prev (cons (car rest) res))])))
 
+;; `(mml-delay track (ticks voldown restdown) body ...)` — 1 つ以上のトラックの MML にディレイ加工を施して登録する公開マクロ。
+;; `ticks`・`voldown`・`restdown` と `body ...` をそれぞれ 1 度だけ評価して共有し、指定トラック順にコンパイル・加工・登録する。
+;; 形式・トラック名違反は `<sxmml-form-syntax-error>`、値違反は `<sxmml-value-error>`、未登録トラックは `<sxmml-reference-error>`。
 (define-syntax mml-delay
   (er-macro-transformer
     (^[form rename id=?]

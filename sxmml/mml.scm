@@ -82,9 +82,13 @@
                  (error <sxmml-mml-syntax-error> (condition-message e))])
         (bound-parser seq)))))
 
+;; 通常 MML 用のトップレベル PEG パーサーを返す。
+;; `ctx` を解析文脈として束縛し、`<sxmml-value-error>` を同じ本文の `<sxmml-mml-syntax-error>` へ変換する境界を設ける。
 (define (make-sxmml-mml-parser ctx)
   (%make-parser-with-context $note-commands ctx))
 
+;; リズム MML 用のトップレベル PEG パーサーを返す。
+;; `ctx` を解析文脈として束縛し、`<sxmml-value-error>` を同じ本文の `<sxmml-mml-syntax-error>` へ変換する境界を設ける。
 (define (make-sxmml-rhythm-parser ctx)
   (%make-parser-with-context $rhythm-commands ctx))
 

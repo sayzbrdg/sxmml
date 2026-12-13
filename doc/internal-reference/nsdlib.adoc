@@ -1,0 +1,50 @@
+= `sxmml.backend.nsdlib` のトラック割り当てと IR 解析
+:toc: left
+
+NSD.Lib 向けのソース生成（xref:nsdlib-source.adoc[`sxmml.backend.nsdlib-source`]）で使う、トラックの TR 番号割り当て、DPCM ノート名変換、反復の構造化と LFO 到達状態の解析を提供します。すべての手続きは入力環境や IR を変更しません。
+
+実装は link:../../sxmml/backend/nsdlib.scm[nsdlib.scm] にあります。
+
+== TR 番号の割り当て規則
+
+`sxmml-nsdlib-tracks-prepare` は非空トラック（休符のみのトラックを含む）を対象に、音源種別ごとに次の TR 番号へトラック名辞書順で割り当てます。
+
+* `pulse`: TR1・TR2（最大 2 本）
+* `triangle`: TR3（最大 1 本）
+* `noise`: TR4（最大 1 本）
+* `dpcm`: TR5（最大 1 本）
+* `fds`: TR6（最大 1 本、ドライバー `"nsd_fds.bin"`）
+* `vrc6-pulse`: TR6・TR7（最大 2 本、ドライバー `"nsd_vrc6.bin"`）
+* `vrc6-saw`: TR8（最大 1 本、ドライバー `"nsd_vrc6.bin"`）
+
+// BEGIN AUTO-GENERATED API
+== 公開 API
+
+[[ref-nsdlib-sxmml-nsdlib-tracks-prepare]]
+=== `++(sxmml-nsdlib-tracks-prepare env)++`
+
+出力環境 `env` から空でないトラックを集め、使用する拡張ドライバー名（`++"nsd_fds.bin"++`・`++"nsd_vrc6.bin"++`・`++#f++`）と
+TR 番号順の `(TR番号 音源種別 出力トラック)` リストを 2 値で返す。
+非空トラックでの音源未指定・FDS/VRC6 併用・音源本数上限超過は `<sxmml-value-error>`、未対応音源は警告して除外する。
+
+[[ref-nsdlib-sxmml-nsdlib-dpcm-key]]
+=== `++(sxmml-nsdlib-dpcm-key key)++`
+
+明示オクターブ付き音名文字列 `key`（`++^o(\d+)([a-g])([-+]*)$++`）を、`o1c` を `0` とする 0～95 のノート番号へ変換する。
+書式違反や範囲外は `<sxmml-value-error>`。
+
+[[ref-nsdlib-sxmml-nsdlib-sequence-prepare]]
+=== `++(sxmml-nsdlib-sequence-prepare ir)++`
+
+IR 列 `ir` の反復と `L` 位置を構造化・検査し、`<sxmml-mml-lfo-command>` を含む場合は到達状態を解析して
+各 LFO 操作へ出力動作（定義 ID・停止 `++#f++`・省略 `++#t++`）を注釈したノード列を返す。
+反復構造・チャンネル・LFO 到達状態の曖昧さ違反は `<sxmml-value-error>`。
+// END AUTO-GENERATED API
+
+== 内部手続きの群
+
+反復構造化（`%sequence-tree`）::
+平坦な IR 列の有限反復と `L` 位置を検査し、各反復を `(repeat count front escape? back)` ノードの木へ変換します。1 回反復も展開前に区切りと `L` 位置を検査します。反復内 `L`・重複 `L`・終了欠落・対応のない区切り・1～255 以外の反復回数は `<sxmml-value-error>` です。
+
+LFO 到達状態解析（`%lfo-region`）::
+ノード列に対する `(入口状態から出口状態を求める手続き . 入口状態集合から注釈付きノード列を作る手続き)` の対を構築し、初期状態 `(#f . #t)`（定義なし・有効）から `L` 前後と反復を跨ぐ到達状態を解析します。チャンネルは `#f`・`'A` のみ受理し、直後に `<sxmml-mml-lfo-switch>` が続く `<sxmml-mml-lfo>` は対として扱って `(lfo setting action)`（定義 ID・停止 `#f`・省略 `#t`）へ変換します。周回で単一命令に定まらない場合は `<sxmml-value-error>` です。

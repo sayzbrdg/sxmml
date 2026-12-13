@@ -35,6 +35,8 @@
           sxmml-output-track-most-frequent-ticks))
 (select-module sxmml.output)
 
+;; 登録時に cons 木として蓄積された `ir-tree` を、出現順序を保った平坦な IR リストへ変換して返す。
+;; 空リストの枝は除く。反復命令は展開せず最適化も行わない。入力 `ir-tree` は変更しない。
 (define (sxmml-ir-flatten ir-tree)
   (reverse!
    (let recur ([rest ir-tree] [result ()])
@@ -44,6 +46,16 @@
             (recur (cdr rest) result)]
            [else (recur (cdr rest) (cons (car rest) result))]))))
 
+;; 登録環境 `registered-environment` から新しい `<sxmml-output-environment>` を生成して返す。
+;;
+;; * `:output`（必須）: 省略時は `<sxmml-value-error>`。明示的な `#f` は受理する。
+;; * `:optimize`（必須）: 最適化レベル要求値。省略時は `<sxmml-value-error>`。
+;; * `:source`（省略時 `#f`）: 入力ソースファイル情報。
+;; * `:jobs`（省略時 `1`）: 並列ワーカー数。正の正確な整数でない場合は `<sxmml-value-error>`。
+;;
+;; `track` 表と各 `<sxmml-output-track>` は新しく作成し、`compiled-data` を `sxmml-ir-flatten` で平坦化して
+;; `total-ticks`・`loop-ticks`・`loop-exists`・`ticks-statistics` を設定する。登録環境自体は変更しないが、
+;; 定義表・`ticks-statistics`・未変更 IR 要素は共有する。
 (define (make-sxmml-output-environment registered-environment
                                       :key (output (undefined)) (optimize (undefined)) (source #f) (jobs 1))
   (when (undefined? output)
@@ -74,10 +86,14 @@
             :loop-exists (slot-ref context 'loop-exists)
             :ticks-statistics (slot-ref context 'ticks-statistics))))))))
 
+;; 出力トラック `track` の `ticks-statistics` を参照し、出現回数が最大の tick 数を返す。
+;; 統計が空の場合は `#f` を返す。
 (define (sxmml-output-track-most-frequent-ticks track)
   (and-let1 mode-pair (find-max (slot-ref track 'ticks-statistics) :key (^p (cdr p)))
     (car mode-pair)))
 
+;; 出力環境 `output-environment` の `track` 表から、`part` が真かつ `part` スロットが `eq?` で一致する
+;; 最初の `<sxmml-output-track>` を返す。該当なしまたは `part` が `#f` の場合は `#f` を返す。
 (define (sxmml-output-track-find output-environment part)
   (hash-table-find (slot-ref output-environment 'track)
                    (^[name track] (and part (eq? (slot-ref track 'part) part) track))))

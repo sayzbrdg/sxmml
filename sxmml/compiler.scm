@@ -44,12 +44,17 @@
 ;;; コンパイラ
 ;;;
 
+;; `ctx` に対応する通常 MML パーサーを使い、`sxmml-compile-string!` で文字列 `str` を解析して IR 列と更新後 `ctx` を 2 値で返す。
 (define (sxmml-compile-mml! str ctx)
   (sxmml-compile-string! (make-sxmml-mml-parser ctx) str ctx))
 
+;; `ctx` に対応するリズム MML パーサーを使い、`sxmml-compile-string!` で文字列 `str` を解析して IR 列と更新後 `ctx` を 2 値で返す。
 (define (sxmml-compile-rhythm! str ctx)
   (sxmml-compile-string! (make-sxmml-rhythm-parser ctx) str ctx))
 
+;; 文字列 `str` を `parser` で解析し、生成した IR のリスト（`#f` は除外）と更新後の `ctx` を 2 値で返す。
+;; `str` が文字列でない場合は `<sxmml-value-error>`、PEG の `<parse-error>` は `<sxmml-mml-syntax-error>` に変換し、
+;; 取得できるトラック名を `<sxmml-track-context>` として添える。未知の Gauche 例外はそのまま送出する。
 (define (sxmml-compile-string! parser str ctx)
   (let* ([ch (slot-ref ctx 'track)]
          [context (and ch (make-condition <sxmml-track-context> 'track-name ch))])
@@ -71,6 +76,8 @@
         (gfilter values (peg-parser->generator parser (generator->lseq (string->generator str)))))
        ctx))))
 
+;; 登録済みトラック `track` の文脈を取得して `sxmml-compile-mml!` を呼ぶ。
+;; 未登録トラックの場合は `<sxmml-track-context>` を添えた `<sxmml-reference-error>` を送出する。
 (define (sxmml-compile-track-mml track str)
   (let1 ctx (sxmml-track-get track)
     (unless ctx
@@ -79,6 +86,8 @@
               (make-condition <sxmml-track-context> 'track-name track))))
     (sxmml-compile-mml! str ctx)))
 
+;; 登録済みトラック `track` の文脈を取得して `sxmml-compile-rhythm!` を呼ぶ。
+;; 未登録トラックの場合は `<sxmml-track-context>` を添えた `<sxmml-reference-error>` を送出する。
 (define (sxmml-compile-track-rhythm track str)
   (let1 ctx (sxmml-track-get track)
     (unless ctx
@@ -113,11 +122,15 @@
     [_ (sxmml-form-error form "invalid ~a form: expected (~a track body ...) or (~a (track ...) body ...)"
                          macro-name macro-name macro-name)]))
 
+;; `(mml track body ...)` / `(mml (track ...) body ...)` — 本文を 1 度評価して `write-tree` で文字列化し、
+;; 指定トラック順に通常 MML としてコンパイル・登録する公開マクロ。形式・トラック名違反は `<sxmml-form-syntax-error>`。
 (define-syntax mml
   (er-macro-transformer
     (^[form rename id=?]
       (%mml-form-expand form rename 'mml 'sxmml-compile-track-mml))))
 
+;; `(rhythm track body ...)` / `(rhythm (track ...) body ...)` — `mml` と同じ書式で、
+;; 本文をリズム MML としてコンパイル・登録する公開マクロ。
 (define-syntax rhythm
   (er-macro-transformer
     (^[form rename id=?]

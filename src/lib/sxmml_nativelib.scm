@@ -31,6 +31,8 @@
 (in-module sxmml.native)
 (inline-stub
  (.include "sxmml_native.h")
+ ;; `repeat-tree-compress` で検査済みの要素・重みベクタ・比較手続き `same?`・設定を受け、
+ ;; 最小費用と反復木を 2 値で返す。二要素を比較するたびに `same?` を呼ぶ（真偽値必須）。
  (define-cproc sxmml-native-repeat-tree-compress
    (items::<vector> weights::<vector> same? settings)
    (return (SxmmlNativeSchemeCompress (SCM_OBJ items) (SCM_OBJ weights) same? settings))))

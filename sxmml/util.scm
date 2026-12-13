@@ -32,6 +32,12 @@
   (export sxmml-bpm->timer-b))
 (select-module sxmml.util)
 
+;; 正の BPM `bpm` と解像度 `res` から PMD 用の Timer B 値を計算して返す。
+;; `res` を省略するか `#f` にした場合は、現在の環境の `sxmml-resolution-get` を使用する。環境は変更しない。
+;;
+;; 計算式は `floor(256 - 208000 / (bpm * res))` である。
+;; 算出結果が 0～255 の範囲外になった場合は `<sxmml-value-error>` を送出する。
+;; ゼロ除算や非数値引数など Gauche の演算エラーは捕捉せずそのまま送出する。
 (define (sxmml-bpm->timer-b bpm :optional (res #f))
   (let1 timerb (floor (- 256 (/ 208000 (* bpm (or res (sxmml-resolution-get))))))
     (when (or (< timerb 0)

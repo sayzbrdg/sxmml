@@ -47,6 +47,9 @@
 
 ;; 最適化前の到達状態解析で解決した MUCOM88 ソフトウェア LFO 設定命令。
 ;; sxmml-ir-setting-key / sxmml-ir-state-key には登録しない（Pass 1 境界かつ Pass 2 対象外）。
+;; 最適化前に到達状態と同一時刻内の先頭スイッチ吸収を解決した MUCOM88 ソフトウェア LFO 設定命令クラス。
+;; `value`（継承）は LFO 定義 ID、`channel` は正規化済みチャンネル（`'A`）、
+;; `enabled` は実行後の有効状態（`#f` のとき出力側で `MF0` を補う）。
 (define-class <sxmml-mucom88-lfo-set> (<sxmml-mml-track-setting>)
   ([channel :init-keyword :channel :init-value 'A]
    [enabled :init-keyword :enabled :init-value #t]))
@@ -67,6 +70,8 @@
   value)
 
 ;; PMDモードと同じ11トラック構成を既定登録する。
+;; PMD モードと同一の 11 トラック構成（`A`～`F`: `opn`・`volume-delta 4`、`G`～`I`: `ssg`・`1`、
+;; `J`: `pcm`・`16`、`L`: `rhythm`・`1`）を現在の楽曲環境へ登録する。
 (define (sxmml-mucom88-setup!)
   (for-each (match-lambda
               [(part _ source delta)
@@ -74,6 +79,9 @@
             %mucom88-parts))
 
 ;; 各トラックの :part（PMD互換名）を基準に、MUCOM88のネイティブパート名へ一括改名する。
+;; 現在の楽曲環境のトラック表から `:part` が PMD 互換パート（`A`～`J`・`L`）のトラックを
+;; MUCOM88 出力パート名（`A`～`C`・`H`～`J`・`D`～`F`・`K`・`G`）へ一括改名する（`:part` や IR は保持、冪等）。
+;; 移動先と同名の無関係トラックが存在する場合は `<sxmml-value-error>`。
 (define (sxmml-mucom88-tracks-rename-native!)
   (let* ([table (slot-ref (sxmml-environment) 'track)]
          [moves
@@ -100,6 +108,8 @@
               moves)))
 
 ;; PMDと同じ規則でトラックを選び、(track MUCOM88出力パート 音源種別) の列を返す。
+;; 出力環境 `env` から MUCOM88 対象トラックを選び、`(出力トラック MUCOM88出力パート 音源種別)` のリストを返す。
+;; 明示 `:part` と暗黙同名トラックの衝突・音源種別不一致は `<sxmml-value-error>`、未対応音源は警告して除外する。
 (define (sxmml-mucom88-tracks-select env :optional (backend 'mucom88-source))
   (define tracks (make-hash-table eq-comparator))
   (define (select part source)
@@ -200,6 +210,9 @@
             [else (loop (cdr rest) (cons (car rest) acc))])))
   (reverse! (collect nodes '())))
 
+;; IR 列 `ir` の反復構造・回数（1～255）・入れ子上限（16 段）・`L` 位置と LFO チャンネル（`#f` → `'A`）を検査・正規化し、
+;; ソフトウェア LFO 命令を含む場合は到達状態解析と先頭スイッチ吸収により `<sxmml-mucom88-lfo-set>` へ変換して平坦 IR 列を返す。
+;; 反復構造・チャンネル・曖昧な LFO 状態の違反は `<sxmml-value-error>`。
 (define (sxmml-mucom88-ir-prepare ir)
   (let1 tree (%repeat-sequence ir)
     (if (any (^[obj] (and (is-a? obj <sxmml-mml-lfo-command>)
@@ -243,9 +256,13 @@
                                                        :local-target? %mucom88-optimize-target?
                                                        :state-target? %mucom88-optimize-target?)]))
 
+;; `sxmml-mucom88-ir-prepare` で前処理した IR 列へ、最適化レベル `level`（0～4, 9、反復深さ上限 16）に応じた最適化を適用する。
+;; ハードウェア・ソフトウェア双方の LFO 命令は Pass 1・Pass 2 の対象外とする。`level = 9` で 3,072 要素超は標準エラーへ警告する。
 (define (sxmml-mucom88-ir-optimize ir level :optional (track-name #f))
   (%ir-optimize-prepared (sxmml-mucom88-ir-prepare ir) level track-name))
 
+;; 採用トラック列 `tracks` の各 IR へ前処理と最適化（必要に応じ並列反復圧縮）を行い、
+;; `(emit part source track ir)` を順に呼ぶ。エラー発生時は `<sxmml-track-context>` を付加する。
 (define (sxmml-mucom88-for-each-track-ir emit tracks env)
   (define level (slot-ref env 'optimize))
   (define jobs (slot-ref env 'jobs))
@@ -305,11 +322,14 @@
 ;;; FM音色（初出順に 1〜32 を採番。@0は使用不可）
 ;;;
 
+;; 参照された FM 音色の採番表（1～32）と順序ベクタを保持するクラス。
 (define-class <sxmml-mucom88-fm-voices> ()
   ([definitions :init-keyword :definitions]
    [numbers :init-form (make-hash-table eq-comparator)]
    [ordered :init-form (make-vector %mucom88-fm-voice-max #f)]))
 
+;; `voices` の `opn` 定義表から `id` を引き、初出順に 1～32 の番号を割り当てて返す（`@0` は不使用）。
+;; 未定義参照は `<sxmml-reference-error>`、33 音色目以上は `<sxmml-value-error>`。
 (define (sxmml-mucom88-fm-voice-number! voices id)
   (let1 numbers (slot-ref voices 'numbers)
     (or (hash-table-get numbers id #f)
@@ -326,6 +346,7 @@
             (hash-table-put! numbers id number)
             number)))))
 
+;; 採番済みの FM 音色を 1 番から順に `(proc number voice)` へ渡し、採番件数を返す。
 (define (sxmml-mucom88-for-each-fm-voice proc voices)
   (let ([count (hash-table-num-entries (slot-ref voices 'numbers))]
         [ordered (slot-ref voices 'ordered)])
@@ -337,6 +358,8 @@
 ;;; 値検証（PCM・LFO・エンベロープ・メタデータ）
 ;;;
 
+;; `pcm` 音色表の単一整数定義または数値シンボルから ADPCM 音色番号（0～255）を解決して返す。
+;; 未定義シンボルは `<sxmml-reference-error>`、不正形式や範囲外は `<sxmml-value-error>`。
 (define (sxmml-mucom88-pcm-voice-number env name)
   (if-let1 voice (and-let* ([table (sxmml-voice-table-find env 'pcm)])
                    (hash-table-get table name #f))
@@ -349,6 +372,8 @@
       (%bounded "PCM voice number" n 0 255)
       (errorf <sxmml-reference-error> "undefined PCM voice: ~a" name))))
 
+;; `<sxmml-lfo>` の種類（`default`・`triangle`）と 4 値（`delay` 0～255・`clock` 0～255・`amp` −32768～32767・`count` −128～255）を検査して返す。
+;; 違反時は `<sxmml-value-error>`。
 (define (sxmml-mucom88-lfo-values lfo)
   (let ([id (slot-ref lfo 'id)] [type (slot-ref lfo 'type)] [data (slot-ref lfo 'value)])
     (unless (memq type '(default triangle))
@@ -361,6 +386,7 @@
             (%bounded "LFO amplitude" amp -32768 32767)
             (%bounded "LFO count" count -128 255)))))
 
+;; `<sxmml-lfo>` の種類（`opna-osc`）と 2 値（`enable` 0～1・`speed` 0～7）を検査して返す。違反時は `<sxmml-value-error>`。
 (define (sxmml-mucom88-hardware-osc-values lfo)
   (let ([id (slot-ref lfo 'id)] [type (slot-ref lfo 'type)] [data (slot-ref lfo 'value)])
     (unless (eq? type 'opna-osc)
@@ -374,6 +400,8 @@
       (list (%bounded "hardware LFO enable" enable 0 1)
             (%bounded "hardware LFO speed" speed 0 7)))))
 
+;; `<sxmml-lfo>` の種類（`hardware`）と 2 値（`pms` 0～7・`ams` 0～3）を検査して返す。
+;; 3 値定義（PMD4 のディレイ付き）や種類・範囲違反は `<sxmml-value-error>`。
 (define (sxmml-mucom88-hardware-lfo-values lfo)
   (let ([id (slot-ref lfo 'id)] [type (slot-ref lfo 'type)] [data (slot-ref lfo 'value)])
     (unless (eq? type 'hardware)
@@ -394,6 +422,9 @@
 
 ;; 選択済み opn トラックの未最適化 IR から曲全体の有効な opna-osc speed を算出する。
 ;; 1種類に一意ならその整数、0種類なら #f、2種類以上なら 'ambiguous を返す。
+;; 選択済み `opn` トラックの未最適化 IR から `<sxmml-mml-hardware-lfo>` を全走査・検査し、
+;; `enable = 1` の `speed` が 1 種類ならその整数、0 種類なら `#f`、2 種類以上なら `'ambiguous` を返す。
+;; 未定義 ID は `<sxmml-reference-error>`、値違反は `<sxmml-value-error>`。
 (define (sxmml-mucom88-default-osc-speed env tracks)
   (let1 speeds '()
     (for-each
@@ -416,6 +447,7 @@
           [(null? (cdr speeds)) (car speeds)]
           [else 'ambiguous])))
 
+;; `<sxmml-envelope>` の種類（`default`）と 6 値（各 0～255）を検査して返す。違反時は `<sxmml-value-error>`。
 (define (sxmml-mucom88-envelope-values envelope)
   (let ([id (slot-ref envelope 'id)] [type (slot-ref envelope 'type)] [data (slot-ref envelope 'value)])
     (unless (eq? type 'default)
@@ -424,6 +456,8 @@
       (errorf <sxmml-value-error> "invalid MUCOM88 envelope values: ~a has ~a values (expected 6)" id (length data)))
     (map (cut %bounded "envelope value" <> 0 255) data)))
 
+;; メタデータ表から `(タグ名 . 値文字列)` リストを既定順（`title`・`composer`・`author`/`creator`・`date`・`memo`・`pcmfile`・`driver`）で返す。
+;; `author`/`creator` の併用・改行混入・非文字列値は `<sxmml-value-error>`。
 (define (sxmml-mucom88-metadata-entries metadata)
   (define (check-line key value)
     (unless (and (string? value) (not (#/[\r\n]/ value)))
@@ -840,6 +874,9 @@
                 (append! head-out (cons (car tail) pass1))))))))))
 
 ;; 1トラック分のIR列を、出力可能な注釈付き木へ変換する。
+;; 1 トラック分の IR 列を反復構造化・LFO チャンネル正規化・非 FM ハードウェア LFO 禁止検査のうえ、
+;; 状態解決（FM `yTL`・移調・リズム 7 値音量・ハードウェア LFO 統合・非収束反復の展開）を行った注釈付きノード列を返す。
+;; 反復・LFO・状態変化の制約違反は `<sxmml-value-error>`。
 (define (sxmml-mucom88-track-prepare env track source ir :optional (default-osc-speed #f))
   (define (normalize-tree nodes)
     (map (^[node]
