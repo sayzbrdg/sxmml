@@ -45,9 +45,8 @@
           sxmml-mucom88-envelope-values sxmml-mucom88-metadata-entries))
 (select-module sxmml.backend.mucom88)
 
-;; 最適化前の到達状態解析で解決した MUCOM88 ソフトウェア LFO 設定命令。
-;; sxmml-ir-setting-key / sxmml-ir-state-key には登録しない（Pass 1 境界かつ Pass 2 対象外）。
 ;; 最適化前に到達状態と同一時刻内の先頭スイッチ吸収を解決した MUCOM88 ソフトウェア LFO 設定命令クラス。
+;; `sxmml-ir-setting-key` / `sxmml-ir-state-key` には登録しない（Pass 1 境界かつ Pass 2 対象外）。
 ;; `value`（継承）は LFO 定義 ID、`channel` は正規化済みチャンネル（`'A`）、
 ;; `enabled` は実行後の有効状態（`#f` のとき出力側で `MF0` を補う）。
 (define-class <sxmml-mucom88-lfo-set> (<sxmml-mml-track-setting>)
@@ -69,7 +68,6 @@
     (errorf <sxmml-value-error> "invalid ~a: ~s (expected an integer from ~a to ~a)" label value low high))
   value)
 
-;; PMDモードと同じ11トラック構成を既定登録する。
 ;; PMD モードと同一の 11 トラック構成（`A`～`F`: `opn`・`volume-delta 4`、`G`～`I`: `ssg`・`1`、
 ;; `J`: `pcm`・`16`、`L`: `rhythm`・`1`）を現在の楽曲環境へ登録する。
 (define (sxmml-mucom88-setup!)
@@ -78,7 +76,6 @@
                (sxmml-track-set! part :part part :sound-source source :volume-delta delta)])
             %mucom88-parts))
 
-;; 各トラックの :part（PMD互換名）を基準に、MUCOM88のネイティブパート名へ一括改名する。
 ;; 現在の楽曲環境のトラック表から `:part` が PMD 互換パート（`A`～`J`・`L`）のトラックを
 ;; MUCOM88 出力パート名（`A`～`C`・`H`～`J`・`D`～`F`・`K`・`G`）へ一括改名する（`:part` や IR は保持、冪等）。
 ;; 移動先と同名の無関係トラックが存在する場合は `<sxmml-value-error>`。
@@ -107,7 +104,6 @@
                  (hash-table-put! table target ctx)])
               moves)))
 
-;; PMDと同じ規則でトラックを選び、(track MUCOM88出力パート 音源種別) の列を返す。
 ;; 出力環境 `env` から MUCOM88 対象トラックを選び、`(出力トラック MUCOM88出力パート 音源種別)` のリストを返す。
 ;; 明示 `:part` と暗黙同名トラックの衝突・音源種別不一致は `<sxmml-value-error>`、未対応音源は警告して除外する。
 (define (sxmml-mucom88-tracks-select env :optional (backend 'mucom88-source))
@@ -420,8 +416,6 @@
     (or (and table (hash-table-get table id #f))
         (errorf <sxmml-reference-error> "undefined LFO: ~a" id))))
 
-;; 選択済み opn トラックの未最適化 IR から曲全体の有効な opna-osc speed を算出する。
-;; 1種類に一意ならその整数、0種類なら #f、2種類以上なら 'ambiguous を返す。
 ;; 選択済み `opn` トラックの未最適化 IR から `<sxmml-mml-hardware-lfo>` を全走査・検査し、
 ;; `enable = 1` の `speed` が 1 種類ならその整数、0 種類なら `#f`、2 種類以上なら `'ambiguous` を返す。
 ;; 未定義 ID は `<sxmml-reference-error>`、値違反は `<sxmml-value-error>`。
@@ -873,7 +867,6 @@
                          "MUCOM88 loop L changes tracked state across iterations"))
                 (append! head-out (cons (car tail) pass1))))))))))
 
-;; 1トラック分のIR列を、出力可能な注釈付き木へ変換する。
 ;; 1 トラック分の IR 列を反復構造化・LFO チャンネル正規化・非 FM ハードウェア LFO 禁止検査のうえ、
 ;; 状態解決（FM `yTL`・移調・リズム 7 値音量・ハードウェア LFO 統合・非収束反復の展開）を行った注釈付きノード列を返す。
 ;; 反復・LFO・状態変化の制約違反は `<sxmml-value-error>`。

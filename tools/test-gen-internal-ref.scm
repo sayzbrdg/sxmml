@@ -78,7 +78,8 @@
               ";; 基底クラスの説明。"
               "(define-class <alpha-base> ()"
               "  ([name :init-keyword :name :init-value #f]"
-              "   [items :init-form (list)]))"
+              "   [items :init-form (list)]"
+              "   [flag :init-form #f]))"
               ""
               ";; 派生クラスの説明。"
               "(define-class <alpha-sub> (<alpha-base>)"
@@ -202,7 +203,7 @@
                          (boolean (string-contains alpha-doc "%private-helper"))))
 
             (test* "手続き・パラメータ・別名・クラス・マクロ・コンディション・レコード・ジェネリックが出力される"
-                   '(#t #t #t #t #t #t #t #t #t #t #t)
+                   '(#t #t #t #t #t #t #t #t #t #t #t #t)
                    (list (boolean (string-contains alpha-doc "[[ref-alpha-alpha-fn]]"))
                          (boolean (string-contains alpha-doc "(alpha-fn x :optional (y #f))"))
                          (boolean (string-contains alpha-doc "変換関数 `++a->b++` の説明。\n\n2 段落目の補足。"))
@@ -211,6 +212,7 @@
                          (boolean (string-contains alpha-doc "[[ref-alpha-class-alpha-sub]]"))
                          (boolean (string-contains alpha-doc "<alpha-base>"))
                          (boolean (string-contains alpha-doc "`:init-keyword`"))
+                         (boolean (string-contains alpha-doc "初期式 `++#f++`"))
                          (boolean (string-contains alpha-doc "[[ref-alpha-alpha-err-p]]"))
                          (boolean (string-contains alpha-doc "[[ref-alpha-make-alpha-rec]]"))
                          (boolean (string-contains alpha-doc "alpha-generic"))))
@@ -246,15 +248,17 @@
                      (list st (file->string beta-path))))
             (write-text beta-path orig))
 
-          ;; 4. マーカー欠損時はエラー終了値 1
+          ;; 4. マーカー欠損時はエラー終了値 1 とマーカー診断を返す
           (let* ([beta-path (build-path work "doc" "internal-reference" "beta.adoc")]
                  [orig (file->string beta-path)])
             (write-text beta-path "= `sxmml.backend.beta` の試験バックエンド\n\nマーカーなし\n")
             (receive (st out err) (run-gen work '("--check"))
-              (test* "マーカー欠損時は終了値 1" 1 st))
+              (test* "マーカー欠損時は終了値 1 で診断を出す"
+                     '(1 #t)
+                     (list st (boolean (string-contains err "BEGIN AUTO-GENERATED API")))))
             (write-text beta-path orig))
 
-          ;; 5. 公開定義の直前 ;; コメント欠落（空行あり含む）はエラー終了値 1
+          ;; 5. 公開定義の直前 ;; コメント欠落（空行あり・空 ;; のみ）はエラー終了値 1 と欠落診断を返す
           (let* ([beta-scm (build-path work "sxmml" "backend" "beta.scm")]
                  [orig (file->string beta-scm)])
             (write-text beta-scm
@@ -269,8 +273,49 @@
                            "")
                          "\n"))
             (receive (st out err) (run-gen work '("--check"))
-              (test* "公開定義の直前 ;; 欠落は終了値 1" 1 st))
-            (write-text beta-scm orig)))
+              (test* "公開定義の直前 ;; 欠落（空行挟み）は終了値 1 で診断を出す"
+                     '(1 #t)
+                     (list st (boolean (string-contains err "missing ;; doc comment")))))
+            (write-text beta-scm
+                        (string-join
+                         '("(define-module sxmml.backend.beta"
+                           "  (export beta-run!))"
+                           "(select-module sxmml.backend.beta)"
+                           ""
+                           ";;"
+                           "(define (beta-run! env) env)"
+                           "")
+                         "\n"))
+            (receive (st out err) (run-gen work '("--check"))
+              (test* "空の ;; 行のみのコメントも未記載エラーになる"
+                     '(1 #t)
+                     (list st (boolean (string-contains err "missing ;; doc comment")))))
+            ;; 6. アンカー衝突検出（foo? と foo-p）
+            (write-text beta-scm
+                        (string-join
+                         '("(define-module sxmml.backend.beta"
+                           "  (export beta? beta-p))"
+                           "(select-module sxmml.backend.beta)"
+                           ""
+                           ";; 述語。"
+                           "(define (beta? x) x)"
+                           ";; 衝突する名前。"
+                           "(define (beta-p x) x)"
+                           "")
+                         "\n"))
+            (receive (st out err) (run-gen work '("--check"))
+              (test* "アンカー衝突時は終了値 1 で診断を出す"
+                     '(1 #t)
+                     (list st (boolean (string-contains err "anchor collision")))))
+            (write-text beta-scm orig))
+
+          ;; 7. CLI オプション（--help は終了値 0、未知オプションは終了値 2）
+          (receive (st out err) (run-gen work '("--help"))
+            (test* "--help は終了値 0 で使い方を表示する"
+                   '(0 #t)
+                   (list st (boolean (string-contains out "Usage:")))))
+          (receive (st out err) (run-gen work '("--no-such-option"))
+            (test* "未知オプションは終了値 2" 2 st)))
       (remove-directory* work)))
 
   ;; 現行リポジトリ全体に対する同期チェック（読み取り専用）

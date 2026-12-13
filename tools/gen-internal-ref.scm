@@ -3,7 +3,8 @@
 ;;; 内部リファレンス（doc/internal-reference/）自動生成・整合検証ツール
 ;;;
 ;;; 使い方:
-;;;   gosh -I. tools/gen-internal-ref.scm [--srcdir=DIR] [--check]
+;;;   make internal-ref
+;;;   GAUCHE_DYNLOAD_PATH="$PWD/build" gosh -I. tools/gen-internal-ref.scm [--srcdir=DIR] [--check]
 ;;;
 ;;; 仕様:
 ;;;   - $(srcdir)/sxmml/*.scm および $(srcdir)/sxmml/backend/*.scm の公開定義（export）を
@@ -48,7 +49,8 @@
                      (regexp-replace-all* s
                                           #/&/ "&amp;"
                                           #/</ "&lt;"
-                                          #/>/ "&gt;")
+                                          #/>/ "&gt;"
+                                          #/\]/ "&#93;")
                      "</code>]")
       (string-append "`++" s "++`"))))
 
@@ -56,7 +58,7 @@
   (regexp-replace-all #/\|/ text "\\|"))
 
 (define (needs-adoc-passthrough? code)
-  (boolean (#/(?:->|<-|=>|<=|--|\.\.\.|\*|_|#|~|\^|\{|\}|\+|'|"|@|^[ \t]|[ \t]$)/ code)))
+  (boolean (#/(?:->|<-|=>|<=|--|\.\.\.|<<|\[\[|\*|_|#|~|\^|\{|\}|\+|'|"|@|^[ \t]|[ \t]$)/ code)))
 
 (define (escape-comment-line line)
   (regexp-replace-all
@@ -161,12 +163,17 @@
   (extra def-entry-extra))
 
 (define (extract-doc-comment lines start-line prev-end-line)
+  (define (finish acc)
+    (if (null? acc)
+      #f
+      (let1 joined (string-join acc "\n")
+        (if (string-null? (string-trim-both joined)) #f joined))))
   (if (not (and (integer? start-line) (>= start-line 1)))
     #f
     (let ([limit (max 0 (or prev-end-line 0))])
       (let loop ([ln (- start-line 1)] [acc '()])
         (if (<= ln limit)
-          (if (null? acc) #f (string-join acc "\n"))
+          (finish acc)
           (let* ([raw (vector-ref lines (- ln 1))]
                  [m (#/^[ \t]*;;(?:([^;].*)|$)/ raw)])
             (if m
@@ -176,7 +183,7 @@
                              (substring rest 1 (string-length rest))
                              rest)])
                 (loop (- ln 1) (cons body acc)))
-              (if (null? acc) #f (string-join acc "\n")))))))))
+              (finish acc))))))))
 
 (define (clean-cproc-arg arg)
   (define (strip-type sym)
@@ -191,7 +198,9 @@
     [(pair? arg)
      (cond
        [(and (symbol? (car arg)) (pair? (cdr arg)) (eq? (cadr arg) '::))
-        (car arg)]
+        (if (and (pair? (cddr arg)) (pair? (cdddr arg)))
+          (cons (car arg) (cdddr arg))
+          (car arg))]
        [(symbol? (car arg))
         (cons (strip-type (car arg)) (cdr arg))]
        [else arg])]
@@ -415,16 +424,17 @@
          [has-val? (not (eq? (get-keyword :init-value opts '%%no-init%%) '%%no-init%%))]
          [val (get-keyword :init-value opts #f)]
          [has-thunk? (not (eq? (get-keyword :init-thunk opts '%%no-init%%) '%%no-init%%))]
-         [init-form (and init-forms (hash-table-get init-forms sname #f))]
+         [has-init-form? (and init-forms (hash-table-exists? init-forms sname))]
+         [init-form (and has-init-form? (hash-table-get init-forms sname))]
          [details
           (filter
            identity
            (list (and kw (string-append "`:init-keyword` " (adoc-code (write-to-string kw))))
                  (cond
                    [has-val? (string-append "初期値 " (adoc-code (write-to-string val)))]
-                   [(and has-thunk? init-form)
+                   [(and has-thunk? has-init-form?)
                     (string-append "初期式 " (adoc-code (write-to-string init-form)))]
-                   [has-thunk? "初期式あり（`:init-form`）"]
+                   [has-thunk? "初期式あり（`:init-thunk`）"]
                    [else #f])))])
     (if (null? details)
       (string-append "** " (adoc-code (symbol->string sname)))
@@ -486,12 +496,13 @@
           "\n"))]
       [(alias)
        (let ([anc (symbol->anchor slug nm)]
-             [target (cdr (assq 'target extra))])
+             [target (cdr (assq 'target extra))]
+             [kstr (classify-value mod nm entry)])
          (string-join
           (list (string-append "[[" anc "]]")
                 (string-append "=== " (adoc-code (symbol->string nm)))
                 ""
-                (string-append "* 種別: 手続き（" (adoc-code (symbol->string target)) " の別名）")
+                (string-append "* 種別: " kstr "（" (adoc-code (symbol->string target)) " の別名）")
                 ""
                 comment)
           "\n"))]

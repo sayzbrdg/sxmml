@@ -139,7 +139,7 @@
               (run-runner '("--srcdir") :cwd builddir)
             (test* "値必須オプションの値欠落は終了値 2" 2 st))
 
-          ;; tools/ がない場合は tools/test-measure-optimize.scm を自動スキップ
+          ;; tools/ がない場合は tools/test-*.scm を自動スキップ
           (remove-directory* (build-path srcdir "tools"))
           (receive (st out err)
               (run-runner `("--srcdir" ,srcdir "--list") :cwd builddir)

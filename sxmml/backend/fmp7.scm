@@ -37,9 +37,8 @@
           sxmml-fmp7-lfo-values sxmml-fmp7-envelope-values sxmml-fmp7-pcm-reference-resolve))
 (select-module sxmml.backend.fmp7)
 
-;; 最適化前の到達状態解析で解決した FMP7 ソフトウェア LFO 設定命令。
-;; sxmml-ir-setting-key / sxmml-ir-state-key には登録しない（Pass 1 境界かつ Pass 2 対象外）。
 ;; 最適化前に到達状態と同一時刻内の先頭スイッチ吸収を解決した FMP7 ソフトウェア LFO 設定命令クラス。
+;; `sxmml-ir-setting-key` / `sxmml-ir-state-key` には登録しない（Pass 1 境界かつ Pass 2 対象外）。
 ;; `value`（継承）は LFO 定義 ID、`channel` は正規化済みチャンネル（`'A`～`'D`）、
 ;; `suffix` は直後に出力するスイッチ指定（`#f`: 付加なし、`0`: `S<ch>0`、`1`: `S<ch>1`）。
 (define-class <sxmml-fmp7-lfo-set> (<sxmml-mml-track-setting>)
