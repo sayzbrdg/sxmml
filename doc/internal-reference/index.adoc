@@ -16,6 +16,7 @@
 [cols="2,3",options="header"]
 |===
 |モジュール |内容
+|xref:backend-util.adoc[`sxmml.backend-util`] |バックエンド共通補助
 |xref:classes.adoc[`sxmml.classes`] |クラスとエラー型
 |xref:command.adoc[`sxmml.command`] |共通コマンド処理
 |xref:compiler.adoc[`sxmml.compiler`] |コンパイル処理

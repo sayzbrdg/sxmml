@@ -27,13 +27,12 @@
 ;;; SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 (define-module sxmml.backend.mucom88-source
-  (use file.util)
-  (use gauche.charconv)
   (use srfi.1)
   (use util.match)
   (use sxmml.classes)
   (use sxmml.environment)
   (use sxmml.voice)
+  (use sxmml.backend-util)
   (use sxmml.backend.mucom88)
   (export sxmml-mucom88-source-output))
 (select-module sxmml.backend.mucom88-source)
@@ -41,26 +40,8 @@
 ;; Open MUCOM88 の linebuf は 512 バイト固定のため、十分な余裕を持って折り返す。
 (define %max-line-bytes 160)
 
-(define (%integer label value low high)
-  (unless (and (exact-integer? value) (<= low value high))
-    (errorf <sxmml-value-error> "invalid ~a: ~s (expected an integer from ~a to ~a)" label value low high))
-  value)
-
-(define (%csv values)
-  (string-join (map number->string values) ","))
-
-(define (%lookup table id label)
-  (or (and table (hash-table-get table id #f))
-      (errorf <sxmml-reference-error> "undefined ~a: ~a" label id)))
-
-(define (%with-track-context track thunk)
-  (guard (e [(and (sxmml-error? e) (not (sxmml-track-context? e)))
-             (raise (make-compound-condition
-                     e (make-condition <sxmml-track-context> 'track-name (slot-ref track 'name))))])
-    (thunk)))
-
 (define (%note-number->octave+name n label)
-  (%integer label n 12 107)
+  (sxmml-backend-bounded-integer label n 12 107)
   (values (quotient n 12)
           (vector-ref '#("c" "c+" "d" "d+" "e" "f" "f+" "g" "g+" "a" "a+" "b") (modulo n 12))))
 
@@ -83,16 +64,18 @@
   (match (slot-ref voice 'value)
     [((al fb) op1 op2 op3 op4)
      (format #t "  @~d\r\n" number)
-     (format #t "  ~d,~d\r\n" (%integer "FB" fb 0 7) (%integer "AL" al 0 7))
+     (format #t "  ~d,~d\r\n"
+             (sxmml-backend-bounded-integer "FB" fb 0 7)
+             (sxmml-backend-bounded-integer "AL" al 0 7))
      (for-each
       (^[op]
         (match op
           [(ar dr sr rr sl tl ks ml dt . _)
            (let1 values (list ar dr sr rr sl tl ks ml dt)
-             (for-each (^[v hi label] (%integer label v 0 hi))
+             (for-each (^[v hi label] (sxmml-backend-bounded-integer label v 0 hi))
                        values '(31 31 31 15 15 127 3 15 7)
                        '("AR" "DR" "SR" "RR" "SL" "TL" "KS" "ML" "DT"))
-             (format #t "  ~a\r\n" (%csv values)))]
+             (format #t "  ~a\r\n" (sxmml-backend-csv values)))]
           [_ (errorf <sxmml-value-error> "invalid FM operator: ~s" op)]))
       (list op1 op2 op3 op4))]
     [other (errorf <sxmml-value-error> "invalid FM definition: ~s" other)]))
@@ -129,7 +112,7 @@
   (filter-map
    (^[entry]
      (and-let* ([pan (slot-ref obj (car entry))])
-       (format #f "p~d" (+ (ash (%integer "rhythm pan" pan 0 3) 4) (cdr entry)))))
+       (format #f "p~d" (+ (ash (sxmml-backend-bounded-integer "rhythm pan" pan 0 3) 4) (cdr entry)))))
    '((bass . 0) (snare . 1) (cymbal . 2) (hihat . 3) (tom . 4) (rimshot . 5))))
 
 (define (%track-output env part source track nodes voices clock)
@@ -152,13 +135,13 @@
       (define (duration-suffix ticks)
         (if (and mode (= ticks mode)) "" (format #f "%~d" ticks)))
       (define (emit-rest ticks)
-        (%integer "rest duration" ticks 1 16777215)
+        (sxmml-backend-bounded-integer "rest duration" ticks 1 16777215)
         (let loop ([rem ticks])
           (cond [(> rem 255) (put! "r%255") (loop (- rem 255))]
                 [else (put! (string-append "r" (duration-suffix rem)))])))
       (define (emit-note obj)
         (receive (oct name) (%note-number->octave+name (slot-ref obj 'value) "note")
-          (let ([ticks (%integer "note duration" (slot-ref obj 'ticks) 1 16777215)])
+          (let ([ticks (sxmml-backend-bounded-integer "note duration" (slot-ref obj 'ticks) 1 16777215)])
             (let loop ([rem ticks] [first? #t])
               (let1 pre (if first? (octave-prefix oct) "")
                 (cond [(> rem 255)
@@ -169,7 +152,7 @@
       (define (emit-portamento obj)
         (match (slot-ref obj 'value)
           [(a . b)
-           (let1 ticks (%integer "portamento duration" (slot-ref obj 'ticks) 1 255)
+           (let1 ticks (sxmml-backend-bounded-integer "portamento duration" (slot-ref obj 'ticks) 1 255)
              (receive (oct1 name1) (%note-number->octave+name a "portamento start note")
                (receive (oct2 name2) (%note-number->octave+name b "portamento end note")
                  (let1 diff (- oct2 oct1)
@@ -183,7 +166,7 @@
           [other (errorf <sxmml-value-error> "invalid portamento: ~s" other)]))
       (define (emit-rhythm-emit obj)
         (let ([mask (%rhythm-mask obj)]
-              [ticks (%integer "rhythm duration" (slot-ref obj 'ticks) 1 16777215)])
+              [ticks (sxmml-backend-bounded-integer "rhythm duration" (slot-ref obj 'ticks) 1 16777215)])
           (unless (and rhythm-mask (= rhythm-mask mask))
             (put! (format #f "@~d" mask))
             (set! rhythm-mask mask))
@@ -196,18 +179,18 @@
       ;; 16進リテラル($xx)は直後のc等(a-f/A-F)と結合しないよう空白で終端する。
       (define (emit-rhythm-dump obj)
         (let1 mask (%rhythm-mask obj)
-          (%integer "rhythm dump mask" mask 1 63)
+          (sxmml-backend-bounded-integer "rhythm dump mask" mask 1 63)
           (put! (format #f "y$10,$~2,'0X " (logior #x80 mask)))))
       (define (emit-relative-volume obj max)
-        (let1 d (%integer "relative volume" (slot-ref obj 'value) (- max) max)
+        (let1 d (sxmml-backend-bounded-integer "relative volume" (slot-ref obj 'value) (- max) max)
           (cond [(zero? d) #f]
                 [(= d 1) (put! ")")]
                 [(= d -1) (put! "(")]
                 [(positive? d) (put! (format #f ")~d" d))]
                 [else (put! (format #f "(~d" (- d)))])))
       (define (emit-lfo obj)
-        (let1 vals (sxmml-mucom88-lfo-values (%lookup (slot-ref env 'lfo) (slot-ref obj 'value) "LFO"))
-          (put! (format #f "M~a" (%csv vals)))
+        (let1 vals (sxmml-mucom88-lfo-values (sxmml-backend-table-lookup (slot-ref env 'lfo) (slot-ref obj 'value) "LFO"))
+          (put! (format #f "M~a" (sxmml-backend-csv vals)))
           (unless (slot-ref obj 'enabled) (put! "MF0"))))
       (define (emit node)
         (cond
@@ -233,16 +216,16 @@
             [('hw-lfo speed pms ams)
              (put! (format #f "H~d,~d,~d" speed pms ams))]
             [('rhythm-volume . vals)
-             (put! (format #f "v~a" (%csv vals)))])]
+             (put! (format #f "v~a" (sxmml-backend-csv vals)))])]
          [(is-a? node <sxmml-mml-loop>)
           (put! "L")
           (reset-local-state!)]
          [(is-a? node <sxmml-mml-rest>)
           (emit-rest (slot-ref node 'ticks))]
          [(is-a? node <sxmml-mml-tempo>)
-          (put! (format #f "T~d" (%integer "BPM" (slot-ref node 'value) 1 255)))]
+          (put! (format #f "T~d" (sxmml-backend-bounded-integer "BPM" (slot-ref node 'value) 1 255)))]
          [(is-a? node <sxmml-mml-tempo-absolute>)
-          (put! (format #f "t~d" (%integer "Timer-B" (slot-ref node 'value) 0 255)))]
+          (put! (format #f "t~d" (sxmml-backend-bounded-integer "Timer-B" (slot-ref node 'value) 0 255)))]
          ;; リズムトラック固有
          [(eq? source 'rhythm)
           (cond [(is-a? node <sxmml-rhythm-emit>) (emit-rhythm-emit node)]
@@ -254,11 +237,11 @@
          [(is-a? node <sxmml-mml-note>) (emit-note node)]
          [(is-a? node <sxmml-mml-tie>) (put! "&")]
          [(is-a? node <sxmml-mml-gate-time>)
-          (put! (format #f "q~d" (%integer "gate time" (slot-ref node 'value) 0 255)))]
+          (put! (format #f "q~d" (sxmml-backend-bounded-integer "gate time" (slot-ref node 'value) 0 255)))]
          [(is-a? node <sxmml-mml-pan>)
-          (put! (format #f "p~d" (%integer "pan" (slot-ref node 'value) 0 3)))]
+          (put! (format #f "p~d" (sxmml-backend-bounded-integer "pan" (slot-ref node 'value) 0 3)))]
          [(is-a? node <sxmml-mml-detune>)
-          (put! (format #f "D~d" (%integer "detune" (slot-ref node 'value) -32768 32767)))]
+          (put! (format #f "D~d" (sxmml-backend-bounded-integer "detune" (slot-ref node 'value) -32768 32767)))]
          [(is-a? node <sxmml-mucom88-lfo-set>)
           (emit-lfo node)]
          [(is-a? node <sxmml-mml-lfo-switch>)
@@ -275,20 +258,20 @@
             [(pcm)
              (put! (format #f "@~d" (sxmml-mucom88-pcm-voice-number env (slot-ref node 'value))))])]
          [(and (eq? source 'ssg) (is-a? node <sxmml-mml-volume>))
-          (put! (format #f "v~d" (%integer "SSG volume" (slot-ref node 'value) 0 15)))]
+          (put! (format #f "v~d" (sxmml-backend-bounded-integer "SSG volume" (slot-ref node 'value) 0 15)))]
          [(and (eq? source 'ssg) (is-a? node <sxmml-mml-volume-change>))
           (emit-relative-volume node 15)]
          [(and (eq? source 'pcm) (is-a? node <sxmml-mml-volume>))
-          (put! (format #f "v~d" (%integer "ADPCM volume" (slot-ref node 'value) 0 255)))]
+          (put! (format #f "v~d" (sxmml-backend-bounded-integer "ADPCM volume" (slot-ref node 'value) 0 255)))]
          [(and (eq? source 'pcm) (is-a? node <sxmml-mml-volume-change>))
           (emit-relative-volume node 255)]
          [(and (eq? source 'ssg) (is-a? node <sxmml-mml-envelope>))
-          (let1 vals (sxmml-mucom88-envelope-values (%lookup (slot-ref env 'envelope) (slot-ref node 'value) "envelope"))
-            (put! (format #f "E~a" (%csv vals))))]
+          (let1 vals (sxmml-mucom88-envelope-values (sxmml-backend-table-lookup (slot-ref env 'envelope) (slot-ref node 'value) "envelope"))
+            (put! (format #f "E~a" (sxmml-backend-csv vals))))]
          [(and (eq? source 'ssg) (is-a? node <sxmml-mml-output-switch>))
-          (put! (format #f "P~d" (%integer "output switch" (slot-ref node 'value) 0 3)))]
+          (put! (format #f "P~d" (sxmml-backend-bounded-integer "output switch" (slot-ref node 'value) 0 3)))]
          [(and (eq? source 'ssg) (is-a? node <sxmml-mml-noise-frequency>))
-          (put! (format #f "w~d" (%integer "noise frequency" (slot-ref node 'value) 0 31)))]
+          (put! (format #f "w~d" (sxmml-backend-bounded-integer "noise frequency" (slot-ref node 'value) 0 31)))]
          [else (errorf <sxmml-value-error> "unsupported MUCOM88 ~a command: ~s" source node)]))
       (for-each emit nodes)
       (finish!))))
@@ -297,7 +280,7 @@
 ;; `<sxmml-output-result>` を返す。出力先が `#f` または分解能（1～63）・メタデータ・音色数（最大 32）等の違反時は `<sxmml-value-error>`。
 (define (sxmml-mucom88-source-output env)
   (let* ([path (slot-ref env 'output)]
-         [resolution (%integer "resolution" (slot-ref env 'resolution) 1 63)]
+         [resolution (sxmml-backend-bounded-integer "resolution" (slot-ref env 'resolution) 1 63)]
          [clock (* 4 resolution)]
          [metadata (sxmml-mucom88-metadata-entries (slot-ref env 'metadata))]
          [tracks (sxmml-mucom88-tracks-select env 'mucom88-source)]
@@ -311,23 +294,18 @@
                 (sxmml-mucom88-for-each-track-ir
                  (^[part source track ir]
                    (when (pair? ir)
-                     (%with-track-context
+                     (sxmml-backend-with-track-context
                       track
                       (^[]
                         (let1 prepared (sxmml-mucom88-track-prepare env track source ir default-osc-speed)
                           (%track-output env part source track prepared voices clock))))))
                  tracks env)))])
-      (call-with-temporary-file
-       (^[port name]
-         (with-output-conversion port
-           (^[]
-             (for-each (^[entry] (format #t "#~a ~a\r\n" (car entry) (cdr entry))) metadata)
-             (sxmml-mucom88-for-each-fm-voice %fm-voice-output voices)
-             (display body))
-           :encoding "cp932")
-         (close-port port)
-         (sys-rename name path))
-       :directory (sys-dirname path))
+      (sxmml-backend-output-text-file
+       path "cp932"
+       (^[]
+         (for-each (^[entry] (format #t "#~a ~a\r\n" (car entry) (cdr entry))) metadata)
+         (sxmml-mucom88-for-each-fm-voice %fm-voice-output voices)
+         (display body)))
       (make <sxmml-output-result> :output path
             :track-names (map (^[row] (slot-ref (car row) 'name)) tracks)))))
 

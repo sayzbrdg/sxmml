@@ -298,10 +298,10 @@
         (receive (st out err) (run-gen repo-root tmp-out '())
           (let* ([idx-path (build-path tmp-out "index.adoc")]
                  [idx (if (file-exists? idx-path) (file->string idx-path) "")])
-            (test* "現行リポジトリ全体から 22 モジュール・256 件の内部リファレンスを正しい順序で生成できる"
+            (test* "現行リポジトリ全体から 23 モジュール・271 件の内部リファレンスを正しい順序で生成できる"
                    '(0 #t #t #t)
                    (list st
-                         (boolean (string-contains idx "全 22 モジュールの公開定義（手続き 175 件、クラス 66 件、マクロ 15 件、合計 256 件）"))
+                         (boolean (string-contains idx "全 23 モジュールの公開定義（手続き 190 件、クラス 66 件、マクロ 15 件、合計 271 件）"))
                          (file-exists? (build-path tmp-out "naming-conventions.adoc"))
                          (let ([p-fmp7 (string-contains idx "xref:fmp7.adoc[")]
                                [p-fmp7s (string-contains idx "xref:fmp7-source.adoc[")])

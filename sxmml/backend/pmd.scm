@@ -35,12 +35,13 @@
   (use sxmml.environment)
   (use sxmml.form)
   (use sxmml.optimizer)
+  (use sxmml.backend-util)
   (export sxmml-pmd-fm3ex-parts sxmml-pmd-ppz-parts sxmml-pmd-for-each-track-ir sxmml-pmd-output-tracks-select sxmml-pmd-pcm-voice-number sxmml-pmd-setup! sxmml-pmd-ir-prepare sxmml-pmd-ir-optimize
           sxmml-pmd-slot-set! <sxmml-pmd-slot-mask>
           <sxmml-pmd-fm-voices> <sxmml-pmd-lfo-evolution> <sxmml-pmd-hardware-lfo> <sxmml-pmd-hardware-lfo-delay>
           sxmml-pmd-fm-voice-number! sxmml-pmd-for-each-fm-voice
           sxmml-pmd-extended-settings sxmml-pmd-metadata-value sxmml-pmd-lfo-values sxmml-pmd-hardware-osc-values sxmml-pmd-hardware-lfo-values sxmml-pmd-envelope-values
-          sxmml-pmd-check-obsolete-metadata))
+          sxmml-pmd-check-obsolete-metadata sxmml-pmd-note-number->octave-name))
 (select-module sxmml.backend.pmd)
 
 (define %pmd-parts
@@ -92,7 +93,7 @@
               [(or (not kind) (memq kind '(opn ssg pcm rhythm)))
                (hash-table-put! tracks name track)]
               [else
-               (format (current-error-port) "warning: ~a: ignoring track ~a (unsupported sound-source: ~s)~%" backend name kind)]))))
+               (sxmml-backend-warn-ignored-track backend track)]))))
   (when (> (length fm3ex-tracks) 3)
     (errorf <sxmml-value-error> "too many FM3EX tracks: ~d (max 3)" (length fm3ex-tracks)))
   (when (> (length ppz-tracks) 8)
@@ -187,10 +188,8 @@
 (define (sxmml-pmd-fm-voice-number! voices id)
   (let1 numbers (slot-ref voices 'numbers)
     (or (hash-table-get numbers id #f)
-        (let* ([definitions (slot-ref voices 'definitions)]
-               [voice (and definitions (hash-table-get definitions id #f))]
+        (let* ([voice (sxmml-backend-table-lookup (slot-ref voices 'definitions) id "voice")]
                [number (hash-table-num-entries numbers)])
-          (unless voice (errorf <sxmml-reference-error> "undefined voice: ~a" id))
           (when (= number 256)
             (errorf <sxmml-error> "too many voices: ~a (max 256)" (+ number 1)))
           (vector-set! (slot-ref voices 'ordered) number voice)
@@ -312,8 +311,7 @@
         (errorf <sxmml-value-error> "invalid slot list: ~s (expected a list of integers from 1 to 4)" slots))
       (let1 mask
           (fold (^[n m]
-                  (unless (and (exact-integer? n) (<= 1 n 4))
-                    (errorf <sxmml-value-error> "invalid slot number: ~s (expected an integer from 1 to 4)" n))
+                  (sxmml-backend-bounded-integer "slot number" n 1 4)
                   (let1 bit (ash 1 (- n 1))
                     (when (logtest m bit)
                       (errorf <sxmml-value-error> "duplicate slot number: ~s" n))
@@ -321,25 +319,19 @@
                 0 slots)
         (sxmml-ir-register! (list (make <sxmml-pmd-slot-mask> :value mask)) track)))))
 
-(define (%pmd-hardware-part-command? obj)
-  (and (is-a? obj <sxmml-mml-lfo-command>)
-       (eq? (slot-ref obj 'channel) 'hardware)))
-
 (define (%pmd-hardware-lfo-command? obj)
   (or (is-a? obj <sxmml-mml-hardware-lfo>)
       (is-a? obj <sxmml-pmd-hardware-lfo>)
       (is-a? obj <sxmml-pmd-hardware-lfo-delay>)
-      (%pmd-hardware-part-command? obj)))
+      (sxmml-backend-hardware-lfo-command? obj)))
 
 ;; channel = 'hardware の LFO 設定・スイッチを反復・L 跨ぎの到達状態解析で
 ;; <sxmml-pmd-hardware-lfo> / <sxmml-pmd-hardware-lfo-delay> へ解決する。
 (define (%pmd-resolve-hardware-lfo ir lfos)
   (define (lookup-part id)
-    (let1 lfo (and lfos (hash-table-get lfos id #f))
-      (unless lfo
-        (errorf <sxmml-reference-error> "undefined LFO: ~a" id))
-      (let1 vals (sxmml-pmd-hardware-lfo-values lfo)
-        (list id (car vals) (cadr vals) (if (= (length vals) 3) (caddr vals) #f)))))
+    (let* ([lfo (sxmml-backend-table-lookup lfos id "LFO")]
+           [vals (sxmml-pmd-hardware-lfo-values lfo)])
+      (list id (car vals) (cadr vals) (if (= (length vals) 3) (caddr vals) #f))))
   (define (part-nodes def)
     (match-let1 (id pms ams delay) def
       (let1 base (make <sxmml-pmd-hardware-lfo> :value (cons pms ams))
@@ -463,14 +455,7 @@
 (define (%pmd-canonical-lfo obj)
   (if (slot-ref obj 'channel)
     obj
-    (rlet1 result (allocate-instance (class-of obj) ())
-      (for-each (^[definition]
-                  (let1 slot (slot-definition-name definition)
-                    (when (and (eq? (slot-definition-allocation definition) :instance)
-                               (slot-bound? obj slot))
-                      (slot-set! result slot (slot-ref obj slot)))))
-                (class-slots (class-of obj)))
-      (slot-set! result 'channel 'A))))
+    (sxmml-backend-ir-copy obj 'channel 'A)))
 
 ;; PMD 向けの IR 前処理を行う。非 FM トラックでのハードウェア LFO・スロット選択の拒否、
 ;; `channel = 'hardware` の不動点解決（`<sxmml-pmd-hardware-lfo>`・`<sxmml-pmd-hardware-lfo-delay>` 化）、
@@ -483,7 +468,7 @@
              (any (cut is-a? <> <sxmml-pmd-slot-mask>) ir))
     (errorf <sxmml-value-error> "slot mask is only supported on FM (opn, fm3ex) tracks (got ~a)" source))
   (let* ([lfos (slot-ref env 'lfo)]
-         [ir1 (if (any %pmd-hardware-part-command? ir)
+         [ir1 (if (any sxmml-backend-hardware-lfo-command? ir)
                 (%pmd-resolve-hardware-lfo ir lfos)
                 ir)])
     (define (evolution? obj)
@@ -559,15 +544,17 @@
 ;; 整列済み IR 列 `ir` へ最適化レベル `level`（0～4, 9）に応じた最適化を適用して返す（入力は変更しない）。
 ;; `protect-voice?` が真または `<sxmml-pmd-slot-mask>` を含む場合は `<sxmml-mml-voice>` を整理・冗長除去の対象外とする。
 (define (sxmml-pmd-ir-optimize ir level :optional (track-name #f) (protect-voice? #f))
-  (define (warn count)
-    (format (current-error-port)
-            "warning: ~afull-width repeat search over ~a elements may take a long time. Press Ctrl-C to interrupt. If there is no response, press Ctrl-C again.\n"
-            (if track-name (format #f "track ~a: " track-name) "") count))
   (let1 target? (and (or protect-voice? (any (cut is-a? <> <sxmml-pmd-slot-mask>) ir))
                      %pmd-non-voice-target?)
-    (cond [(<= level 0) ir]
-          [(= level 9) (sxmml-ir-optimize-full-repeat ir warn %pmd-repeat-depth-max target? target?)]
-          [(= level 1) (sxmml-ir-optimize-local ir :target? target?)]
-          [(= level 2) (sxmml-ir-optimize ir :local-target? target? :state-target? target?)]
-          [(= level 3) (sxmml-ir-optimize-with-repeats ir :local-target? target? :state-target? target?)]
-          [else (sxmml-ir-optimize-with-repeat-expansion ir :local-target? target? :state-target? target?)])))
+    (sxmml-backend-ir-optimize ir level
+                               :track-name track-name
+                               :max-depth %pmd-repeat-depth-max
+                               :local-target? target?
+                               :state-target? target?)))
+
+;; 音高番号 `note`（`12 * オクターブ + 音名番号`、負値含む）を `floor/` で分解し、
+;; `(values octave name)` を返す。`name` は PMD 向け音名文字列（`"c"`・`"c+"`・`"d"`・`"e-"`・`"e"`・`"f"`・`"f+"`・`"g"`・`"a-"`・`"a"`・`"b-"`・`"b"`）。
+(define (sxmml-pmd-note-number->octave-name note)
+  (receive (octave notenum) (floor/ note 12)
+    (values octave
+            (vector-ref '#("c" "c+" "d" "e-" "e" "f" "f+" "g" "a-" "a" "b-" "b") notenum))))

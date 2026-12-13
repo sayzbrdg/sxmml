@@ -23,7 +23,7 @@
 [[モジュール別の保証範囲]]
 == モジュール別の保証範囲
 
-`make check` は `test/run-tests.scm` を通じて `++test/test-*.scm++` を自動検出して実行する（`test-helpers.scm` 先頭・残りは辞書順、`tools/` がある場合は末尾で `++tools/test-*.scm++` を辞書順で実行。テスト用補助モジュールとランナー本体は `test-` 接頭辞を付けず対象から除外する。各テストファイルは失敗時に非 0 で終了するよう `(test-end :exit-on-failure #t)` で終えることを必須とする）。実行対象（`test/` 配下 27 ファイルおよび `tools/` 配下 2 ファイルの計 29 スイート）の主対象、binding 検査（`test-module`）の有無、保証範囲は次のとおりである。
+`make check` は `test/run-tests.scm` を通じて `++test/test-*.scm++` を自動検出して実行する（`test-helpers.scm` 先頭・残りは辞書順、`tools/` がある場合は末尾で `++tools/test-*.scm++` を辞書順で実行。テスト用補助モジュールとランナー本体は `test-` 接頭辞を付けず対象から除外する。各テストファイルは失敗時に非 0 で終了するよう `(test-end :exit-on-failure #t)` で終えることを必須とする）。実行対象（`test/` 配下 28 ファイルおよび `tools/` 配下 2 ファイルの計 30 スイート）の主対象、binding 検査（`test-module`）の有無、保証範囲は次のとおりである。
 
 [cols="2,1,4",options="header"]
 |===
@@ -44,6 +44,7 @@
 |`test/test-native.scm` |`sxmml.native` |optimizer を読み込まずに必須 C 拡張の汎用入口だけで列を圧縮できること
 |`test/test-repeat-tree.scm` |`sxmml.repeat-tree` |設定検査、独立最小費用との一致、費用・窓幅・C 整数境界・汎用比較の例外処理
 |`test/test-util.scm` |`sxmml.util` |BPM から Timer B 値への正常換算および範囲外 `<sxmml-value-error>` の診断
+|`test/test-backend-util.scm` |`sxmml.backend-util` |トラック文脈付与、整数範囲検査、定義表参照、CSV 整形、原子的ファイル書き出し、未対応音源警告、IR 浅コピー、LFO・反復木補助、最適化レベル分岐
 |`test/test-sxmml.scm` |`sxmml` |集約モジュール `sxmml` の binding 検査のみ（動作検査は各構成モジュールで実施）
 |`test/test-pmd.scm` |`sxmml.backend.pmd`、`sxmml.backend.pmd-source` |PMD4/PMD3 ソース出力、音色・ソフト／ハードウェア LFO（`#`・`H`・`#D`、到達状態解析、最適化）・エンベロープ・メタデータ・リズム・PPZ8、出力値検査、直接 IR での `L` 重複拒否、明示環境・出力先 `#f`。MC.EXE の受理や演奏は範囲外
 |`test/test-pmd-binary.scm` |`sxmml.backend.pmd-binary` |PMD4/PMD3 バイナリ出力、音色表・ハードウェア LFO（`0xE0`・`0xE1`・`0xE4`、PMD3 3 値拒否）・再現性・サイズ・tick 上限、直接 IR 検査、手作り音色の境界、明示環境・出力先 `#f`。固定期待値のうち MC.EXE / MC33.EXE と照合済みのものはテストコメントで区別する
@@ -59,7 +60,7 @@
 |`tools/test-measure-optimize.scm` |なし |計測ツールの既定設定・出力列・オブジェクト数集計・`E`/`W` 指定・失敗表示・後始末・使用法エラー
 |===
 
-製品 23 モジュールすべてと比較器 `test.ir-meaning` の計 24 モジュールを `test-module` で binding 検査している。モジュール別ファイルへの配置だけで単体試験が充足したとは扱わず、保証の不足は link:https://github.com/sayzbrdg/sxmml/issues/9[issue #9] 等で管理する。
+本体 24 モジュールすべてと比較器 `test.ir-meaning` の計 25 モジュールを `test-module` で binding 検査している。モジュール別ファイルへの配置だけで単体試験が充足したとは扱わず、保証の不足は link:https://github.com/sayzbrdg/sxmml/issues/9[issue #9] 等で管理する。
 
 [[要求と検証の対応]]
 == 要求と検証の対応

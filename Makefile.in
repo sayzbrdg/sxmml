@@ -49,7 +49,7 @@ COMPILE_C = $(GAUCHE_PACKAGE) compile -c --local=$(LOCAL_PATHS) \
 MANPAGE   = sxlc.1
 SCMFILES  = sxmml.scm sxmml/classes.scm sxmml/environment.scm sxmml/voice.scm sxmml/command.scm sxmml/mml.scm \
             sxmml/output.scm sxmml/compiler.scm sxmml/processor.scm sxmml/optimizer.scm sxmml/repeat-tree.scm \
-            sxmml/util.scm sxmml/form.scm sxmml/backend/fmp7.scm sxmml/backend/fmp7-source.scm sxmml/backend/mucom88.scm sxmml/backend/mucom88-source.scm sxmml/backend/nsdlib.scm sxmml/backend/nsdlib-source.scm sxmml/backend/pmd.scm sxmml/backend/pmd-source.scm sxmml/backend/pmd-binary.scm sxmml/native.scm
+            sxmml/util.scm sxmml/form.scm sxmml/backend-util.scm sxmml/backend/fmp7.scm sxmml/backend/fmp7-source.scm sxmml/backend/mucom88.scm sxmml/backend/mucom88-source.scm sxmml/backend/nsdlib.scm sxmml/backend/nsdlib-source.scm sxmml/backend/pmd.scm sxmml/backend/pmd-source.scm sxmml/backend/pmd-binary.scm sxmml/native.scm
 
 GENERATED = $(MANPAGE)
 CONFIG_GENERATED = Makefile config.cache config.log config.status \

@@ -1,7 +1,7 @@
 = `sxmml.backend.pmd` の共通処理
 :toc: left
 
-PMD 向けのソース生成（xref:pmd-source.adoc[`sxmml.backend.pmd-source`]）とバイナリ生成（xref:pmd-binary.adoc[`sxmml.backend.pmd-binary`]）で共有する、初期トラック登録、トラック選択、最適化選択、メタデータ・LFO・エンベロープ検査、FM 音色採番、PCM 音色番号解決を提供します。
+PMD 向けのソース生成（xref:pmd-source.adoc[`sxmml.backend.pmd-source`]）とバイナリ生成（xref:pmd-binary.adoc[`sxmml.backend.pmd-binary`]）で共有する、初期トラック登録、トラック選択、最適化選択、メタデータ・LFO・エンベロープ検査、FM 音色採番、PCM 音色番号解決、PMD 音名変換を提供します。非固有の共通補助（値域検査・定義参照・未対応音源警告・IR 浅コピー・最適化レベル分岐等）は xref:backend-util.adoc[`sxmml.backend-util`] を使用します。
 
 現在の登録環境を変更するのは `sxmml-pmd-setup!` と `sxmml-pmd-slot-set!` です。その他の手続きは明示された出力環境や定義表を受け取り、入力を変更しません（FM 音色の採番状態 `<sxmml-pmd-fm-voices>` は出力 1 回ごとに生成して更新します）。
 
@@ -18,7 +18,7 @@ PMD 向けのソース生成（xref:pmd-source.adoc[`sxmml.backend.pmd-source`]�
 定義値検査（`%pmd-definition-values`）::
 `sxmml-pmd-lfo-values`・`sxmml-pmd-hardware-osc-values`・`sxmml-pmd-hardware-lfo-values`・`sxmml-pmd-envelope-values` の共通検査を担い、`type`・要素数・各要素の正確な整数範囲を検証します。
 
-LFO 正規化・ハードウェア LFO 解決（`%pmd-canonical-lfo`・`%pmd-hardware-part-command?`・`%pmd-hardware-lfo-command?`・`%pmd-resolve-hardware-lfo`）::
+LFO 正規化・ハードウェア LFO 解決（`%pmd-canonical-lfo`・`%pmd-hardware-lfo-command?`・`%pmd-resolve-hardware-lfo`）::
 省略チャンネル `#f` を `'A` へ非破壊正規化し、`channel = 'hardware` の `<sxmml-mml-lfo>`・`<sxmml-mml-lfo-switch>` を反復（`[`・`:`・`]`）と `L` を跨ぐ不動点到達状態解析（初期状態: 有効 `#t`・定義未選択 `#f`）で `<sxmml-pmd-hardware-lfo>`・`<sxmml-pmd-hardware-lfo-delay>` へ解決します。直後のスイッチと対になる設定は統合し、`Mf{hardware}` 中の単独 `M` は定義選択のみ更新して出力を抑止します。未設定での単独 `Mt{hardware}` や曖昧な状態は `<sxmml-value-error>` です。
 
 最適化フィルタ（`%pmd-non-voice-target?`）::

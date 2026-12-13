@@ -27,8 +27,6 @@
 ;;; SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 (define-module sxmml.backend.nsdlib-source
-  (use file.util)
-  (use gauche.charconv)
   (use srfi.1)
   (use srfi.13)
   (use util.match)
@@ -36,18 +34,10 @@
   (use sxmml.environment)
   (use sxmml.output)
   (use sxmml.voice)
+  (use sxmml.backend-util)
   (use sxmml.backend.nsdlib)
   (export sxmml-nsdlib-source-output))
 (select-module sxmml.backend.nsdlib-source)
-
-(define (%integer label n lo hi)
-  (unless (and (exact-integer? n) (<= lo n hi))
-    (errorf <sxmml-value-error> "invalid ~a: ~s (expected an integer from ~a to ~a)" label n lo hi))
-  n)
-
-(define (%lookup table id kind)
-  (or (and table (hash-table-get table id #f))
-      (errorf <sxmml-reference-error> "undefined ~a: ~a" kind id)))
 
 (define (%metadata-output table)
   (define (quoted value)
@@ -76,14 +66,15 @@
        (unless (and (not (string-scan file #\")) (or (null? volume) (length=? volume 1)))
          (errorf <sxmml-value-error> "invalid DPCM definition ~a: ~s" id (slot-ref voice 'value)))
        (cons (list (sxmml-nsdlib-dpcm-key key) id file
-                   (%integer "DPCM rate" rate 0 15) (%integer "DPCM mode" mode 0 1)
-                   (and (pair? volume) (%integer "DPCM initial output" (car volume) -1 127)))
+                   (sxmml-backend-bounded-integer "DPCM rate" rate 0 15)
+                   (sxmml-backend-bounded-integer "DPCM mode" mode 0 1)
+                   (and (pair? volume) (sxmml-backend-bounded-integer "DPCM initial output" (car volume) -1 127)))
              entries)]
       [_ (errorf <sxmml-value-error> "invalid DPCM definition ~a: ~s" id (slot-ref voice 'value))]))
   (and-let* ([table (sxmml-voice-table-find env 'pcm)] [(positive? (hash-table-num-entries table))])
     (let ([offset (hash-table-get (slot-ref env 'metadata) 'offsetpcm #xc000)]
           [entries (sort-by (hash-table-fold table entry '()) car)])
-      (%integer "offsetpcm" offset #xc000 #xffc0)
+      (sxmml-backend-bounded-integer "offsetpcm" offset #xc000 #xffc0)
       (unless (zero? (modulo offset 64))
         (errorf <sxmml-value-error> "invalid offsetpcm: ~s (expected a 64-byte boundary)" offset))
       (format #t "#OffsetPCM $~a~%DPCM{~%" (string-upcase (number->string offset 16)))
@@ -99,20 +90,20 @@
       (display "}\n"))))
 
 (define (%pattern env kind id sound)
-  (let* ([def (%lookup (slot-ref env kind) id kind)]
+  (let* ([def (sxmml-backend-table-lookup (slot-ref env kind) id kind)]
          [data (slot-ref def 'value)]
          [pitch? (eq? kind 'lfo)]
          [lo (if pitch? -64 0)]
          [hi (cond [pitch? 63] [(eq? sound 'triangle) 4] [(memq sound '(fds vrc6-saw)) 63] [else 15])])
-    (define (value n) (%integer id n lo hi))
+    (define (value n) (sxmml-backend-bounded-integer id n lo hi))
     (unless (eq? (slot-ref def 'type) 'default)
       (errorf <sxmml-value-error> "unsupported nsdlib ~a type: ~s" kind (slot-ref def 'type)))
     (unless (pair? data) (errorf <sxmml-value-error> "empty nsdlib ~a: ~a" kind id))
     (string-join
      (map (match-lambda
-            ['l "L"] ['r "R"] [('d n) (format #f "D~d" (%integer "pattern hold" n 0 255))]
+            ['l "L"] ['r "R"] [('d n) (format #f "D~d" (sxmml-backend-bounded-integer "pattern hold" n 0 255))]
             [(a b n)
-             (format #f "(~d,~d,~d)" (value a) (value b) (%integer "interpolation length" n 1 255))]
+             (format #f "(~d,~d,~d)" (value a) (value b) (sxmml-backend-bounded-integer "interpolation length" n 1 255))]
             [n (number->string (value n))])
           data) " ")))
 
@@ -124,11 +115,11 @@
              [usage (list kind id sound)])
         (unless (hash-table-exists? checked usage)
           (if (eq? kind 'waveform)
-              (let1 data (slot-ref (%lookup (sxmml-voice-table-find env kind) id kind) 'value)
+              (let1 data (slot-ref (sxmml-backend-table-lookup (sxmml-voice-table-find env kind) id kind) 'value)
                 (unless (and (list? data) (= (length data) 64))
                   (errorf <sxmml-value-error> "invalid waveform ~a: expected 64 samples" id))
                 (format definitions "FDSC(~d){~a}~%" waves
-                        (string-join (map (^[v] (number->string (%integer id v 0 63))) data) ","))
+                        (string-join (map (^[v] (number->string (sxmml-backend-bounded-integer id v 0 63))) data) ","))
                 (hash-table-put! numbers key waves)
                 (inc! waves))
               (let1 pattern (%pattern env kind id sound)
@@ -146,7 +137,7 @@
     (let1 ticks (sxmml-output-track-most-frequent-ticks track)
       (and (exact-integer? ticks) (<= 1 ticks 255) ticks)))
   (define (pitch n)
-    (%integer "pitch" (+ n (case sound [(triangle) 12] [(fds) 24] [else 0])) 12 107))
+    (sxmml-backend-bounded-integer "pitch" (+ n (case sound [(triangle) 12] [(fds) 24] [else 0])) 12 107))
   (define (name n) (vector-ref %names (modulo n 12)))
   (define (duration obj)
     (let1 n (slot-ref obj 'ticks)
@@ -186,7 +177,7 @@
                     [difference (- (quotient end 12) oct)])
                (format #t "o~d{~a~a~a}%~d" oct (name start)
                        (make-string (abs difference) (if (positive? difference) #\> #\<))
-                       (name end) (%integer "portamento duration" (duration obj) 1 255)))]
+                       (name end) (sxmml-backend-bounded-integer "portamento duration" (duration obj) 1 255)))]
             [_ (errorf <sxmml-value-error> "invalid portamento: ~s" v)])]
          [(is-a? obj <sxmml-mml-note>)
           (let1 n (pitch v)
@@ -195,14 +186,14 @@
           (if (eq? sound 'fds) (format #t "@FC~d" (number 'waveform v sound))
               (let1 hi (case sound [(pulse) 3] [(noise) 1] [(vrc6-pulse) 7] [else #f])
                 (unless hi (errorf <sxmml-value-error> "unsupported nsdlib ~a voice: ~s" sound v))
-                (format #t "@~d" (%integer "voice" (and (symbol? v) (string->number (symbol->string v))) 0 hi))))]
+                (format #t "@~d" (sxmml-backend-bounded-integer "voice" (and (symbol? v) (string->number (symbol->string v))) 0 hi))))]
          [(is-a? obj <sxmml-mml-envelope>)
           (when (eq? sound 'dpcm) (error <sxmml-value-error> "unsupported nsdlib dpcm envelope"))
           (format #t "Ev~d" (number 'envelope v sound))]
          [(or (is-a? obj <sxmml-mml-volume>) (is-a? obj <sxmml-mml-volume-change>))
           (when (memq sound '(triangle dpcm))
             (errorf <sxmml-value-error> "unsupported nsdlib ~a volume: ~s" sound v))
-          (if (is-a? obj <sxmml-mml-volume>) (format #t "v~d" (%integer "volume" v 0 15))
+          (if (is-a? obj <sxmml-mml-volume>) (format #t "v~d" (sxmml-backend-bounded-integer "volume" v 0 15))
               (begin (unless (exact-integer? v) (errorf <sxmml-value-error> "invalid relative volume: ~s" v))
                      (unless (zero? v) (format #t "~a~d" (if (positive? v) ")" "(") (abs v)))))]
          [(or (is-a? obj <sxmml-mml-tempo>) (is-a? obj <sxmml-mml-tempo-absolute>))
@@ -210,10 +201,10 @@
                        (<= 1 (quotient (* v (slot-ref env 'resolution)) 24) 255))
             (errorf <sxmml-value-error> "tempo out of range: ~s (timebase ~d)" v (slot-ref env 'resolution)))
           (format #t "t~d" v)]
-         [(is-a? obj <sxmml-mml-transpose>) (format #t "_~d" (%integer "transpose" v -128 127))]
-         [(is-a? obj <sxmml-mml-transpose-change>) (format #t "__~d" (%integer "relative transpose" v -128 127))]
-         [(is-a? obj <sxmml-mml-detune>) (format #t "D~d" (%integer "detune" v -128 127))]
-         [(is-a? obj <sxmml-mml-gate-time>) (format #t "q~d" (%integer "gate" v 0 255))]
+         [(is-a? obj <sxmml-mml-transpose>) (format #t "_~d" (sxmml-backend-bounded-integer "transpose" v -128 127))]
+         [(is-a? obj <sxmml-mml-transpose-change>) (format #t "__~d" (sxmml-backend-bounded-integer "relative transpose" v -128 127))]
+         [(is-a? obj <sxmml-mml-detune>) (format #t "D~d" (sxmml-backend-bounded-integer "detune" v -128 127))]
+         [(is-a? obj <sxmml-mml-gate-time>) (format #t "q~d" (sxmml-backend-bounded-integer "gate" v 0 255))]
          [else (errorf <sxmml-value-error> "unsupported nsdlib ~a command: ~a ~s"
                        sound (class-name (class-of obj)) v)]))]))
   (define (sequence nodes)
@@ -223,12 +214,13 @@
          [('repeat 1 front _ _) (sequence front)]
          [('lfo setting #t) (when setting (number 'lfo setting sound))]
          [_ (write-char #\space) (emit node)])) nodes))
-  (guard (e [(sxmml-error? e)
-             (raise (make-compound-condition e (make-condition <sxmml-track-context> 'track-name (slot-ref track 'name))))])
-    (format #t "TR~d" tr)
-    (when default-ticks (format #t " l%~d" default-ticks))
-    (sequence (sxmml-nsdlib-sequence-prepare (slot-ref track 'ir)))
-    (newline)))
+  (sxmml-backend-with-track-context
+   track
+   (^[]
+     (format #t "TR~d" tr)
+     (when default-ticks (format #t " l%~d" default-ticks))
+     (sequence (sxmml-nsdlib-sequence-prepare (slot-ref track 'ir)))
+     (newline))))
 
 ;; 出力環境 `env` から NSD.Lib 向け `.nsd` ファイルを UTF-8（BOM なし・LF）で一時ファイル経由にて生成し、`<sxmml-output-result>` を返す。
 ;; 出力先が `#f` の場合は `<sxmml-value-error>`（`output file is not specified`）。最適化レベルにかかわらず反復圧縮は呼ばない。
@@ -239,19 +231,14 @@
       (unless path (error <sxmml-value-error> "output file is not specified"))
       (let1 body (with-output-to-string
                    (^[] (for-each (match-lambda [(tr sound track) (%track-output env tr sound track number)]) rows)))
-        (call-with-temporary-file
-         (^[port name]
-           (with-output-conversion port
-             (^[] (%metadata-output (slot-ref env 'metadata))
-                  (when driver (format #t "#code \"~a\"~%" driver))
-                  (format #t "#timebase ~d~%" (slot-ref env 'resolution))
-                  (when (any (^[row] (eq? (cadr row) 'dpcm)) rows) (%dpcm-output env))
-                  (display (get-output-string definitions))
-                  (display "BGM(0){\n") (display body) (display "}\n"))
-             :encoding "UTF-8")
-           (close-port port)
-           (sys-rename name path))
-         :directory (sys-dirname path)))
+        (sxmml-backend-output-text-file
+         path "UTF-8"
+         (^[] (%metadata-output (slot-ref env 'metadata))
+              (when driver (format #t "#code \"~a\"~%" driver))
+              (format #t "#timebase ~d~%" (slot-ref env 'resolution))
+              (when (any (^[row] (eq? (cadr row) 'dpcm)) rows) (%dpcm-output env))
+              (display (get-output-string definitions))
+              (display "BGM(0){\n") (display body) (display "}\n"))))
       (make <sxmml-output-result> :output path :track-names (map (^[row] (slot-ref (caddr row) 'name)) rows)))))
 
 (sxmml-mode-register!

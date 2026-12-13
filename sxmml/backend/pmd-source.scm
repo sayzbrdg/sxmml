@@ -27,7 +27,6 @@
 ;;; SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 (define-module sxmml.backend.pmd-source
-  (use gauche.charconv)
   (use gauche.collection)
   (use file.util)
   (use util.match)
@@ -35,6 +34,7 @@
   (use sxmml.environment)
   (use sxmml.compiler)
   (use sxmml.output)
+  (use sxmml.backend-util)
   (use sxmml.backend.pmd)
   (use sxmml.voice)
   (use sxmml.util)
@@ -143,7 +143,7 @@
          (%pmd-detune-output obj)
          (values loop-seen? depth)]
         [(is-a? obj <sxmml-mml-repeat-start>)
-         (%pmd-value-check "repeat depth" (+ depth 1) 1 32)
+         (sxmml-backend-bounded-integer "repeat depth" (+ depth 1) 1 32)
          (%pmd-repeat-start-output obj)
          (values loop-seen? (+ depth 1))]
         [(is-a? obj <sxmml-mml-repeat-end>)
@@ -214,7 +214,7 @@
            (%pmd-rhythm-emit-output state obj)
            depth]
           [(is-a? obj <sxmml-mml-repeat-start>)
-           (%pmd-value-check "repeat depth" (+ depth 1) 1 32)
+           (sxmml-backend-bounded-integer "repeat depth" (+ depth 1) 1 32)
            (%pmd-repeat-start-output obj)
            (+ depth 1)]
           [(is-a? obj <sxmml-mml-repeat-end>)
@@ -283,39 +283,34 @@
     (unless output-file
       (error <sxmml-value-error> "output file is not specified"))
     (sxmml-pmd-check-obsolete-metadata (slot-ref env 'metadata))
-    (call-with-temporary-file
-        (^[p n]
-          (with-output-conversion p
-            (^[]
-              (%pmd-source-head-output env pmd3?)
-              (%pmd-source-meta-output env pmd3?)
-              (let1 parts (sxmml-pmd-fm3ex-parts tracks)
-                (unless (null? parts)
-                  (format #t "~a#FM3Extend ~a\r\n" (if pmd3? "; " "")
-                          (string-join (map symbol->string parts) ""))))
-              (let1 parts (sxmml-pmd-ppz-parts tracks)
-                (unless (null? parts)
-                  (format #t "~a#PPZExtend ~a\r\n" (if pmd3? "; " "")
-                          (string-join (map symbol->string parts) ""))))
-              (let1 text
-                  (with-output-to-string
-                    (^[]
-                      (sxmml-pmd-for-each-track-ir
-                       (^[_ part source track ir]
-                         (when track
-                           (case source
-                             [(opn fm3ex) (%fm-track-output env track ir part length-output fm-voice-output)]
-                             [(ssg) (%ssg-track-output env track ir part length-output)]
-                             [(pcm ppz8) (%pcm-track-output env track ir part length-output source)]
-                             [(rhythm) (%pmd-rhythm-track-output track ir length-output)])))
-                       tracks env)))
-                (%pmd-source-voice-output voices)
-                (display text))
-              (when pmd3? (display #\x1a)))
-            :encoding "cp932")
-          (close-port p)
-          (sys-rename n output-file))
-      :directory (sys-dirname output-file))
+    (sxmml-backend-output-text-file
+     output-file "cp932"
+     (^[]
+       (%pmd-source-head-output env pmd3?)
+       (%pmd-source-meta-output env pmd3?)
+       (let1 parts (sxmml-pmd-fm3ex-parts tracks)
+         (unless (null? parts)
+           (format #t "~a#FM3Extend ~a\r\n" (if pmd3? "; " "")
+                   (string-join (map symbol->string parts) ""))))
+       (let1 parts (sxmml-pmd-ppz-parts tracks)
+         (unless (null? parts)
+           (format #t "~a#PPZExtend ~a\r\n" (if pmd3? "; " "")
+                   (string-join (map symbol->string parts) ""))))
+       (let1 text
+           (with-output-to-string
+             (^[]
+               (sxmml-pmd-for-each-track-ir
+                (^[_ part source track ir]
+                  (when track
+                    (case source
+                      [(opn fm3ex) (%fm-track-output env track ir part length-output fm-voice-output)]
+                      [(ssg) (%ssg-track-output env track ir part length-output)]
+                      [(pcm ppz8) (%pcm-track-output env track ir part length-output source)]
+                      [(rhythm) (%pmd-rhythm-track-output track ir length-output)])))
+                tracks env)))
+         (%pmd-source-voice-output voices)
+         (display text))
+       (when pmd3? (display #\x1a))))
     (make <sxmml-output-result> :output output-file
           :track-names (filter-map (^[t] (and t (slot-ref t 'name))) tracks))))
 
@@ -347,7 +342,7 @@
 
 (define (%pmd-source-voice-output voices)
   (define (check kind value high)
-    (%pmd-value-check (string-append "FM voice " kind) value 0 high))
+    (sxmml-backend-bounded-integer (string-append "FM voice " kind) value 0 high))
   (sxmml-pmd-for-each-fm-voice
     (^[number voice]
       (let1 value (slot-ref voice 'value)
@@ -372,15 +367,9 @@
 ;;; 命令出力
 ;;;
 
-;; 出力する値だけを、項目ごとの両端を含む範囲で検査する
-(define (%pmd-value-check kind value min max)
-  (unless (and (exact-integer? value) (<= min value max))
-    (errorf <sxmml-value-error> "invalid ~a: ~s (expected an integer from ~a to ~a)" kind value min max))
-  value)
-
 (define (%pmd-note-check note :optional (kind "note"))
   (unless (exact-integer? note)
-    (%pmd-value-check kind note 12 107))
+    (sxmml-backend-bounded-integer kind note 12 107))
   (unless (<= 12 note 107)
     (let1 named (%note-number->pmd-note note)
       (errorf <sxmml-value-error> "invalid ~a: o~a~a (expected o1c - o8b)"
@@ -421,19 +410,19 @@
            (format #t "%~d" ticks)])))
 
 (define (%pmd-gate-time-output obj)
-  (format #t "q~d" (%pmd-value-check "gate time" (slot-ref obj 'value) 0 255)))
+  (format #t "q~d" (sxmml-backend-bounded-integer "gate time" (slot-ref obj 'value) 0 255)))
 
 (define (%pmd-fm-volume-output obj)
-  (format #t "V~d" (%pmd-value-check "FM volume" (slot-ref obj 'value) 0 127)))
+  (format #t "V~d" (sxmml-backend-bounded-integer "FM volume" (slot-ref obj 'value) 0 127)))
 
 (define (%pmd-ssg-volume-output obj)
-  (format #t "v~d" (%pmd-value-check "SSG volume" (slot-ref obj 'value) 0 15)))
+  (format #t "v~d" (sxmml-backend-bounded-integer "SSG volume" (slot-ref obj 'value) 0 15)))
 
 (define (%pmd-pcm-volume-output obj)
-  (format #t "V~d" (%pmd-value-check "PCM volume" (slot-ref obj 'value) 0 255)))
+  (format #t "V~d" (sxmml-backend-bounded-integer "PCM volume" (slot-ref obj 'value) 0 255)))
 
 (define (%pmd-tempo-absolute-output obj)
-  (format #t "T~d" (%pmd-value-check "Timer-B" (slot-ref obj 'value) 0 255)))
+  (format #t "T~d" (sxmml-backend-bounded-integer "Timer-B" (slot-ref obj 'value) 0 255)))
 
 (define (%pmd-tempo-output env obj)
   (format #t "T~d" (sxmml-bpm->timer-b (slot-ref obj 'value) (slot-ref env 'resolution))))
@@ -442,13 +431,13 @@
   (format #t "&"))
 
 (define (%pmd-detune-output obj)
-  (format #t "D~d" (%pmd-value-check "detune" (slot-ref obj 'value) -32768 32767)))
+  (format #t "D~d" (sxmml-backend-bounded-integer "detune" (slot-ref obj 'value) -32768 32767)))
 
 (define (%pmd-repeat-start-output obj)
   (format #t "["))
 
 (define (%pmd-repeat-end-output obj)
-  (format #t "]~d" (%pmd-value-check "repeat count" (slot-ref obj 'value) 1 255)))
+  (format #t "]~d" (sxmml-backend-bounded-integer "repeat count" (slot-ref obj 'value) 1 255)))
 
 (define (%pmd-repeat-break-output obj)
   (format #t ":"))
@@ -457,12 +446,10 @@
   (format #t "L"))
 
 (define (%pmd-transpose-output obj)
-  (format #t "_~d" (%pmd-value-check "transpose" (slot-ref obj 'value) -128 127)))
+  (format #t "_~d" (sxmml-backend-bounded-integer "transpose" (slot-ref obj 'value) -128 127)))
 
 (define (%pmd-lfo-output env obj)
-  (let1 lfo (hash-table-get (slot-ref env 'lfo) (slot-ref obj 'value) #f)
-    (unless lfo
-      (errorf <sxmml-reference-error> "undefined LFO: ~a" (slot-ref obj 'value)))
+  (let1 lfo (sxmml-backend-table-lookup (slot-ref env 'lfo) (slot-ref obj 'value) "LFO")
     (let ([channel (slot-ref obj 'channel)])
       (unless (memq channel '(#f A B))
         (errorf <sxmml-value-error> "invalid LFO channel: ~a" channel))
@@ -492,9 +479,7 @@
     (format #t "~d" (if switch 1 0))))
 
 (define (%pmd-hardware-osc-output env obj)
-  (let1 lfo (hash-table-get (slot-ref env 'lfo) (slot-ref obj 'value) #f)
-    (unless lfo
-      (errorf <sxmml-reference-error> "undefined LFO: ~a" (slot-ref obj 'value)))
+  (let1 lfo (sxmml-backend-table-lookup (slot-ref env 'lfo) (slot-ref obj 'value) "LFO")
     (match-let1 (enable speed) (sxmml-pmd-hardware-osc-values lfo)
       (if (= enable 1)
         (format #t "#1,~d" speed)
@@ -503,36 +488,34 @@
 (define (%pmd-hardware-lfo-output obj delay-obj)
   (match (slot-ref obj 'value)
     [(pms . ams)
-     (let ([p (%pmd-value-check "hardware LFO PMS" pms 0 7)]
-           [a (%pmd-value-check "hardware LFO AMS" ams 0 3)])
+     (let ([p (sxmml-backend-bounded-integer "hardware LFO PMS" pms 0 7)]
+           [a (sxmml-backend-bounded-integer "hardware LFO AMS" ams 0 3)])
        (if delay-obj
-         (format #t "H~d,~d,~d" p a (%pmd-value-check "hardware LFO delay" (slot-ref delay-obj 'value) 0 255))
+         (format #t "H~d,~d,~d" p a (sxmml-backend-bounded-integer "hardware LFO delay" (slot-ref delay-obj 'value) 0 255))
          (format #t "H~d,~d" p a)))]
     [other (errorf <sxmml-value-error> "invalid hardware LFO value: ~s" other)]))
 
 (define (%pmd-hardware-lfo-delay-output obj)
-  (format #t "#D~d" (%pmd-value-check "hardware LFO delay" (slot-ref obj 'value) 0 255)))
+  (format #t "#D~d" (sxmml-backend-bounded-integer "hardware LFO delay" (slot-ref obj 'value) 0 255)))
 
 (define (%pmd-slot-mask-output obj)
-  (format #t "s~d" (%pmd-value-check "slot mask" (slot-ref obj 'value) 0 15)))
+  (format #t "s~d" (sxmml-backend-bounded-integer "slot mask" (slot-ref obj 'value) 0 15)))
 
 (define (%pmd-envelope-output env obj)
-  (let1 envelope (hash-table-get (slot-ref env 'envelope) (slot-ref obj 'value) #f)
-    (unless envelope
-      (errorf <sxmml-reference-error> "undefined envelope: ~a" (slot-ref obj 'value)))
+  (let1 envelope (sxmml-backend-table-lookup (slot-ref env 'envelope) (slot-ref obj 'value) "envelope")
     (let1 value (sxmml-pmd-envelope-values envelope)
       ;; 書式は値の数で決まるので、5 値 (6 値の書式の 6 つ目を省いた形) も値をそのまま書く
       (format #t "E~d,~d,~d,~d" (car value) (cadr value) (caddr value) (cadddr value))
       (for-each (^v (format #t ",~d" v)) (cddddr value)))))
 
 (define (%pmd-pan-output obj)
-  (format #t "p~d" (%pmd-value-check "pan" (slot-ref obj 'value) 0 3)))
+  (format #t "p~d" (sxmml-backend-bounded-integer "pan" (slot-ref obj 'value) 0 3)))
 
 (define (%pmd-transpose-change-output obj)
-  (format #t "__~d" (%pmd-value-check "relative transpose" (slot-ref obj 'value) -128 127)))
+  (format #t "__~d" (sxmml-backend-bounded-integer "relative transpose" (slot-ref obj 'value) -128 127)))
 
 (define (%pmd-fm-volume-change-output obj)
-  (let1 value (%pmd-value-check "relative volume" (slot-ref obj 'value) -255 255)
+  (let1 value (sxmml-backend-bounded-integer "relative volume" (slot-ref obj 'value) -255 255)
     (cond [(= value 4)
            (display ")")]
           [(= value -4)
@@ -543,7 +526,7 @@
            (format #t "(%~d" (* value -1))])))
 
 (define (%pmd-ssg-volume-change-output obj)
-  (let1 value (%pmd-value-check "relative volume" (slot-ref obj 'value) -255 255)
+  (let1 value (sxmml-backend-bounded-integer "relative volume" (slot-ref obj 'value) -255 255)
     (cond [(= value 1)
            (display ")")]
           [(= value -1)
@@ -554,7 +537,7 @@
            (format #t "(%~d" (* value -1))])))
 
 (define (%pmd-pcm-volume-change-output obj)
-  (let1 value (%pmd-value-check "relative volume" (slot-ref obj 'value) -255 255)
+  (let1 value (sxmml-backend-bounded-integer "relative volume" (slot-ref obj 'value) -255 255)
     (cond [(= value 16)
            (display ")")]
           [(= value -16)
@@ -580,7 +563,7 @@
                 (%pmd-note-check (car (slot-ref obj 'value)) "portamento start note"))]
         [end (%note-number->pmd-note
               (%pmd-note-check (cdr (slot-ref obj 'value)) "portamento end note"))]
-        [ticks (%pmd-value-check "portamento ticks" (slot-ref obj 'ticks) 1 255)])
+        [ticks (sxmml-backend-bounded-integer "portamento ticks" (slot-ref obj 'ticks) 1 255)])
     (octave-output (car start))
     (format #t "{~a" (cdr start))
     (octave-output (car end))
@@ -602,10 +585,10 @@
     value))
 
 (define (%pmd-noise-freq-output obj)
-  (format #t "w~d" (%pmd-value-check "noise frequency" (slot-ref obj 'value) 0 31)))
+  (format #t "w~d" (sxmml-backend-bounded-integer "noise frequency" (slot-ref obj 'value) 0 31)))
 
 (define (%pmd-output-switch-output obj)
-  (format #t "P~d" (%pmd-value-check "output switch" (slot-ref obj 'value) 1 3)))
+  (format #t "P~d" (sxmml-backend-bounded-integer "output switch" (slot-ref obj 'value) 1 3)))
 
 ;;; リズム命令
 
@@ -622,22 +605,22 @@
       (%pmd-rest-output state (make <sxmml-mml-rest> :value #f :ticks (slot-ref obj 'ticks))))))
 
 (define (%pmd-rhythm-volume-output obj)
-  (let ([v (if-let1 a (slot-ref obj 'value) (format "\\V~d" (%pmd-value-check "rhythm volume" a 0 63)) "")]
-        [b (if-let1 a (slot-ref obj 'bass) (format "\\vb~d" (%pmd-value-check "rhythm instrument volume" a 0 31)) "")]
-        [s (if-let1 a (slot-ref obj 'snare) (format "\\vs~d" (%pmd-value-check "rhythm instrument volume" a 0 31)) "")]
-        [t (if-let1 a (slot-ref obj 'tom) (format "\\vt~d" (%pmd-value-check "rhythm instrument volume" a 0 31)) "")]
-        [c (if-let1 a (slot-ref obj 'cymbal) (format "\\vc~d" (%pmd-value-check "rhythm instrument volume" a 0 31)) "")]
-        [h (if-let1 a (slot-ref obj 'hihat) (format "\\vh~d" (%pmd-value-check "rhythm instrument volume" a 0 31)) "")]
-        [i (if-let1 a (slot-ref obj 'rimshot) (format "\\vi~d" (%pmd-value-check "rhythm instrument volume" a 0 31)) "")])
+  (let ([v (if-let1 a (slot-ref obj 'value) (format "\\V~d" (sxmml-backend-bounded-integer "rhythm volume" a 0 63)) "")]
+        [b (if-let1 a (slot-ref obj 'bass) (format "\\vb~d" (sxmml-backend-bounded-integer "rhythm instrument volume" a 0 31)) "")]
+        [s (if-let1 a (slot-ref obj 'snare) (format "\\vs~d" (sxmml-backend-bounded-integer "rhythm instrument volume" a 0 31)) "")]
+        [t (if-let1 a (slot-ref obj 'tom) (format "\\vt~d" (sxmml-backend-bounded-integer "rhythm instrument volume" a 0 31)) "")]
+        [c (if-let1 a (slot-ref obj 'cymbal) (format "\\vc~d" (sxmml-backend-bounded-integer "rhythm instrument volume" a 0 31)) "")]
+        [h (if-let1 a (slot-ref obj 'hihat) (format "\\vh~d" (sxmml-backend-bounded-integer "rhythm instrument volume" a 0 31)) "")]
+        [i (if-let1 a (slot-ref obj 'rimshot) (format "\\vi~d" (sxmml-backend-bounded-integer "rhythm instrument volume" a 0 31)) "")])
     (format #t "~a~a~a~a~a~a~a" v b s t c h i)))
 
 (define (%pmd-rhythm-volume-change-output obj)
-  (let ([b (if-let1 a (slot-ref obj 'bass) (format "\\vb~@d" (%pmd-value-check "relative rhythm volume" a -31 31)) "")]
-        [s (if-let1 a (slot-ref obj 'snare) (format "\\vs~@d" (%pmd-value-check "relative rhythm volume" a -31 31)) "")]
-        [t (if-let1 a (slot-ref obj 'tom) (format "\\vt~@d" (%pmd-value-check "relative rhythm volume" a -31 31)) "")]
-        [c (if-let1 a (slot-ref obj 'cymbal) (format "\\vc~@d" (%pmd-value-check "relative rhythm volume" a -31 31)) "")]
-        [h (if-let1 a (slot-ref obj 'hihat) (format "\\vh~@d" (%pmd-value-check "relative rhythm volume" a -31 31)) "")]
-        [i (if-let1 a (slot-ref obj 'rimshot) (format "\\vi~@d" (%pmd-value-check "relative rhythm volume" a -31 31)) "")])
+  (let ([b (if-let1 a (slot-ref obj 'bass) (format "\\vb~@d" (sxmml-backend-bounded-integer "relative rhythm volume" a -31 31)) "")]
+        [s (if-let1 a (slot-ref obj 'snare) (format "\\vs~@d" (sxmml-backend-bounded-integer "relative rhythm volume" a -31 31)) "")]
+        [t (if-let1 a (slot-ref obj 'tom) (format "\\vt~@d" (sxmml-backend-bounded-integer "relative rhythm volume" a -31 31)) "")]
+        [c (if-let1 a (slot-ref obj 'cymbal) (format "\\vc~@d" (sxmml-backend-bounded-integer "relative rhythm volume" a -31 31)) "")]
+        [h (if-let1 a (slot-ref obj 'hihat) (format "\\vh~@d" (sxmml-backend-bounded-integer "relative rhythm volume" a -31 31)) "")]
+        [i (if-let1 a (slot-ref obj 'rimshot) (format "\\vi~@d" (sxmml-backend-bounded-integer "relative rhythm volume" a -31 31)) "")])
     (format #t "~a~a~a~a~a~a" b s t c h i)))
 
 (define (%pmd-rhythm-pan-output obj)
@@ -659,23 +642,9 @@
 
 ;;; 補助手続き
 
-;; 音高は 12 * オクターブ + 音名 (0～11) なので、負の音高も floor/ でオクターブと音名に分ける
 (define-inline (%note-number->pmd-note note)
-  (receive (octave notenum) (floor/ note 12)
-    (cons octave (case notenum
-                   [(0) "c"]
-                   [(1) "c+"]
-                   [(2) "d"]
-                   [(3) "e-"]
-                   [(4) "e"]
-                   [(5) "f"]
-                   [(6) "f+"]
-                   [(7) "g"]
-                   [(8) "a-"]
-                   [(9) "a"]
-                   [(10) "b-"]
-                   [(11) "b"])
-                       )))
+  (receive (octave name) (sxmml-pmd-note-number->octave-name note)
+    (cons octave name)))
 
 (sxmml-mode-register!
  (make <sxmml-mode> :name 'pmd-source :aliases '(pmd pmd4-source)

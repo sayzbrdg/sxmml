@@ -29,7 +29,6 @@
 (define-module sxmml.backend.pmd-binary
   (use gauche.charconv)
   (use gauche.uvector)
-  (use file.util)
   (use util.match)
   (use sxmml.classes)
   (use sxmml.environment)
@@ -37,6 +36,7 @@
   (use sxmml.output)
   (use sxmml.voice)
   (use sxmml.util)
+  (use sxmml.backend-util)
   (use sxmml.backend.pmd)
   (export <sxmml-pmd-binary-environment>
           sxmml-pmd3-binary-output sxmml-pmd4-binary-output sxmml-pmd-binary-output
@@ -448,18 +448,16 @@
 (define (%pmd-binary-output work)
   (sxmml-pmd-check-obsolete-metadata (slot-ref (slot-ref work 'environment) 'metadata))
   (let1 output-file (slot-ref (slot-ref work 'environment) 'output)
-    (call-with-temporary-file
-        (^[p n]
-          (display #\null p)
-          (write-uvector (slot-ref work 'head) p 0
-                         (slot-ref work 'head-length))
-          (vector-for-each (^[uvec len]
-                             (write-uvector uvec p 0 len))
-                           (slot-ref work 'track)
-                           (slot-ref work 'track-length))
-          (close-port p)
-          (sys-rename n output-file))
-      :directory (sys-dirname output-file))
+    (sxmml-backend-output-file-atomic
+     output-file
+     (^[p]
+       (display #\null p)
+       (write-uvector (slot-ref work 'head) p 0
+                      (slot-ref work 'head-length))
+       (vector-for-each (^[uvec len]
+                          (write-uvector uvec p 0 len))
+                        (slot-ref work 'track)
+                        (slot-ref work 'track-length))))
     output-file))
 
 
@@ -561,9 +559,7 @@
   (%pmd-1byte-set! u8vec offset #xf5 (slot-ref obj 'value) 127 -128 "transpose"))
 
 (define (%pmd-lfo-set! work u8vec offset obj)
-  (let1 lfo (hash-table-get (slot-ref (slot-ref work 'environment) 'lfo) (slot-ref obj 'value) #f)
-    (unless lfo
-      (errorf <sxmml-reference-error> "undefined LFO: ~a" (slot-ref obj 'value)))
+  (let1 lfo (sxmml-backend-table-lookup (slot-ref (slot-ref work 'environment) 'lfo) (slot-ref obj 'value) "LFO")
     (let ([channel (slot-ref obj 'channel)])
       (when (or (not (memq channel '(#f A B)))
                 (and (eq? (slot-ref work 'mode) 'fc88) (eq? channel 'B)))
@@ -609,9 +605,7 @@
     (+ offset 2)))
 
 (define (%pmd-hardware-osc-set! work u8vec offset obj)
-  (let1 lfo (hash-table-get (slot-ref (slot-ref work 'environment) 'lfo) (slot-ref obj 'value) #f)
-    (unless lfo
-      (errorf <sxmml-reference-error> "undefined LFO: ~a" (slot-ref obj 'value)))
+  (let1 lfo (sxmml-backend-table-lookup (slot-ref (slot-ref work 'environment) 'lfo) (slot-ref obj 'value) "LFO")
     (match-let1 (enable speed) (sxmml-pmd-hardware-osc-values lfo)
       (u8vector-set! u8vec offset #xe0)
       (u8vector-set! u8vec (+ offset 1) (if (= enable 1) (logior #x08 speed) 0))
@@ -620,10 +614,8 @@
 (define (%pmd-hardware-lfo-set! u8vec offset obj)
   (match (slot-ref obj 'value)
     [(pms . ams)
-     (unless (and (exact-integer? pms) (<= 0 pms 7))
-       (errorf <sxmml-value-error> "invalid hardware LFO PMS: ~s (expected an integer from 0 to 7)" pms))
-     (unless (and (exact-integer? ams) (<= 0 ams 3))
-       (errorf <sxmml-value-error> "invalid hardware LFO AMS: ~s (expected an integer from 0 to 3)" ams))
+     (sxmml-backend-bounded-integer "hardware LFO PMS" pms 0 7)
+     (sxmml-backend-bounded-integer "hardware LFO AMS" ams 0 3)
      (u8vector-set! u8vec offset #xe1)
      (u8vector-set! u8vec (+ offset 1) (logior (ash ams 4) pms))
      (+ offset 2)]
@@ -634,9 +626,7 @@
     (errorf <sxmml-value-error>
             "unsupported hardware LFO values in PMD3: ~a has 3 values (expected 2)"
             (or (slot-ref obj 'id) 'hardware)))
-  (let1 delay (slot-ref obj 'value)
-    (unless (and (exact-integer? delay) (<= 0 delay 255))
-      (errorf <sxmml-value-error> "invalid hardware LFO delay: ~s (expected an integer from 0 to 255)" delay))
+  (let1 delay (sxmml-backend-bounded-integer "hardware LFO delay" (slot-ref obj 'value) 0 255)
     (u8vector-set! u8vec offset #xe4)
     (u8vector-set! u8vec (+ offset 1) delay)
     (+ offset 2)))
@@ -644,17 +634,13 @@
 (define (%pmd-slot-mask-set! work u8vec offset obj)
   (when (eq? (slot-ref work 'mode) 'fc88)
     (error <sxmml-value-error> "slot mask is unsupported in PMD3"))
-  (let1 mask (slot-ref obj 'value)
-    (unless (and (exact-integer? mask) (<= 0 mask 15))
-      (errorf <sxmml-value-error> "invalid slot mask: ~s (expected an integer from 0 to 15)" mask))
+  (let1 mask (sxmml-backend-bounded-integer "slot mask" (slot-ref obj 'value) 0 15)
     (u8vector-set! u8vec offset #xcf)
     (u8vector-set! u8vec (+ offset 1) (ash mask 4))
     (+ offset 2)))
 
 (define (%pmd-envelope-set! work u8vec offset obj)
-  (let1 envelope (hash-table-get (slot-ref (slot-ref work 'environment) 'envelope) (slot-ref obj 'value) #f)
-    (unless envelope
-      (errorf <sxmml-reference-error> "undefined envelope: ~a" (slot-ref obj 'value)))
+  (let1 envelope (sxmml-backend-table-lookup (slot-ref (slot-ref work 'environment) 'envelope) (slot-ref obj 'value) "envelope")
     (let1 value (sxmml-pmd-envelope-values envelope)
       ;; PMD3 は 4 値の書式だけを書ける
       (when (and (eq? (slot-ref work 'mode) 'fc88) (> (length value) 4))
@@ -889,20 +875,8 @@
 
 ;; エラーの表示用に、音高を sxmml.backend.pmd-source と同じ MML の表記にする
 (define (%note-number->name note)
-  (receive (octave notenum) (floor/ note 12)
-    (format "o~a~a" octave (case notenum
-                             [(0) "c"]
-                             [(1) "c+"]
-                             [(2) "d"]
-                             [(3) "e-"]
-                             [(4) "e"]
-                             [(5) "f"]
-                             [(6) "f+"]
-                             [(7) "g"]
-                             [(8) "a-"]
-                             [(9) "a"]
-                             [(10) "b-"]
-                             [(11) "b"]))))
+  (receive (octave name) (sxmml-pmd-note-number->octave-name note)
+    (format "o~a~a" octave name)))
 
 (define (%opn-voice-form->register-data form id)
   (define (check value name high :optional (openum #f))

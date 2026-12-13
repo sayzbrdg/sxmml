@@ -30,6 +30,7 @@
   (use srfi.1)
   (use util.match)
   (use sxmml.classes)
+  (use sxmml.backend-util)
   (export sxmml-nsdlib-tracks-prepare sxmml-nsdlib-sequence-prepare
           sxmml-nsdlib-dpcm-key))
 (select-module sxmml.backend.nsdlib)
@@ -47,8 +48,7 @@
       (cond [(null? (slot-ref track 'ir)) groups]
             [(assq kind %channels) (acons kind (cons track (assq-ref groups kind '())) groups)]
             [(not kind) (errorf <sxmml-value-error> "missing nsdlib sound-source for track ~a" name)]
-            [else (format (current-error-port)
-                          "warning: nsdlib: ignoring track ~a (unsupported sound-source: ~s)~%" name kind)
+            [else (sxmml-backend-warn-ignored-track 'nsdlib track)
                   groups])))
   (let* ([groups (hash-table-fold (slot-ref env 'track) collect '())]
          [fds? (assq 'fds groups)]
