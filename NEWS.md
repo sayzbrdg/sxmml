@@ -4,6 +4,7 @@
 
 ### 内部実装・文書の整理
 
+- `sxmml.backend.pmd-binary` に残っていた 1/2 バイト命令・ポルタメント・出力切替・リズム・相対音量の範囲検査を `sxmml-backend-bounded-integer` へ統一して非整数入力も `<sxmml-value-error>` で明示拒否するようにし、未使用の `(use sxmml.output)` を削除した。あわせて `sxmml.backend-util` の `-O 9` 大探索警告出力の単体テストを追加した。
 - 各バックエンド（PMD・FMP7・MUCOM88・NSD.Lib）で重複していた非固有ヘルパー（トラック文脈付加、整数範囲検査、定義表参照、CSV 整形、一時ファイル経由の原子的ファイル書き出し、未対応音源警告、IR 浅コピー、LFO・反復木補助、最適化レベル分岐）を新規内部モジュール `sxmml.backend-util`（`sxmml/backend-util.scm`、`sxmml` 非 `extend`）へ集約し、PMD ソース／バイナリ間の音名変換重複も `sxmml.backend.pmd`（`sxmml-pmd-note-number->octave-name`）へ統合した。単体テスト `test/test-backend-util.scm` および設計解説 `doc/internal-reference/backend-util.adoc` を追加した（#263）。
 - `AGENTS.md` を現行の文書構成・各種ガイド参照（`doc/developer-guide.adoc`・`doc/release-guide.adoc` 等）・2 層内部リファレンス運用・変更種別に応じた確認手順に合わせて見直し、タイポの修正と、関連文書に残っていた「製品コード」表記の「本体のソースコード」への書き換えを行った（#262）。
 - 開発者向け内部リファレンス（`doc/internal-reference/`）を、リポジトリ管理の手書き設計解説層とビルド生成の公開 API・索引層の 2 層構造へ再編し、自動生成ツール `tools/gen-internal-ref.scm` および生成ターゲット `make internal-ref`（`build/internal-reference/` へ合成済み `.adoc` 一式と名前順索引 `index.adoc` を出力）を導入した。全 22 モジュール（`nsdlib-source.adoc` を `nsdlib.adoc` / `nsdlib-source.adoc` へ分割して 1 モジュール 1 ファイルに統一）の公開定義 256 件へ直前 `;;` ドキュメントコメントを整備し、`make check` 時は `tools/test-gen-internal-ref.scm` で単体テストと一時ディレクトリへの生成検証を行う（#259）。

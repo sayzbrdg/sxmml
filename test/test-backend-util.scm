@@ -215,6 +215,15 @@
          '(#t #t #t #t)
          (map (^[lv] (any (cut is-a? <> <sxmml-mml-repeat-start>)
                           (sxmml-backend-ir-optimize ir lv :max-depth 16)))
-              '(3 4 5 9))))
+              '(3 4 5 9)))
+  (let1 warn (with-module sxmml.backend-util %warn-large-search)
+    (test* "大探索警告は track-name ありでトラック名を添える"
+           "warning: track A: full-width repeat search over 3073 elements may take a long time. Press Ctrl-C to interrupt. If there is no response, press Ctrl-C again.\n"
+           (call-with-output-string
+             (^[p] (with-error-to-port p (^[] (warn 'A 3073))))))
+    (test* "大探索警告は track-name なしでトラック名を省く"
+           "warning: full-width repeat search over 4000 elements may take a long time. Press Ctrl-C to interrupt. If there is no response, press Ctrl-C again.\n"
+           (call-with-output-string
+             (^[p] (with-error-to-port p (^[] (warn #f 4000))))))))
 
 (test-end :exit-on-failure #t)

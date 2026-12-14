@@ -209,18 +209,20 @@
 
 ;;; 最適化ディスパッチ
 
+(define (%warn-large-search track-name count)
+  (format (current-error-port)
+          "warning: ~afull-width repeat search over ~a elements may take a long time. Press Ctrl-C to interrupt. If there is no response, press Ctrl-C again.\n"
+          (if track-name (format #f "track ~a: " track-name) "") count))
+
 ;; 整列済み IR 列 `ir` へ最適化レベル `level`（0 以下・1・2・3・9・その他＝4 相当）に応じた最適化を適用して返す。
 ;; `level = 9` で 3,072 要素を超える最初の探索区間では標準エラーへ警告を出力する（`track-name` が真ならトラック名を添える）。
 ;; `:max-depth`（既定 32）・`:local-target?`・`:state-target?` は `sxmml.optimizer` の各手続きへ引き渡す。
 (define (sxmml-backend-ir-optimize ir level
                                    :key (track-name #f) (max-depth 32)
                                         (local-target? #f) (state-target? #f))
-  (define (warn count)
-    (format (current-error-port)
-            "warning: ~afull-width repeat search over ~a elements may take a long time. Press Ctrl-C to interrupt. If there is no response, press Ctrl-C again.\n"
-            (if track-name (format #f "track ~a: " track-name) "") count))
   (cond [(<= level 0) ir]
-        [(= level 9) (sxmml-ir-optimize-full-repeat ir warn max-depth local-target? state-target?)]
+        [(= level 9) (sxmml-ir-optimize-full-repeat ir (cut %warn-large-search track-name <>)
+                                                    max-depth local-target? state-target?)]
         [(= level 1) (sxmml-ir-optimize-local ir :target? local-target?)]
         [(= level 2) (sxmml-ir-optimize ir :local-target? local-target? :state-target? state-target?)]
         [(= level 3) (sxmml-ir-optimize-with-repeats ir :max-depth max-depth

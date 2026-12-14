@@ -1135,6 +1135,26 @@
           (test* "pmd-binary -O 2 はソフト LFO の省略チャンネルと A の混在で再指定を保持する"
                  (make-binary-data "lfo-mixed-ch-o0" 'pmd-binary forms 0)
                  (make-binary-data "lfo-mixed-ch-o2" 'pmd-binary forms 2)))
+
+        ;; 非整数（小数・非数値）を <sxmml-value-error> で拒否する（1byte/2bytes/インライン検査の統一）
+        (dolist [bad `(("FM volume 小数" A ,(make <sxmml-mml-volume> :value 1.5))
+                       ("pan 非数値" A ,(make <sxmml-mml-pan> :value 'bad))
+                       ("detune 小数" A ,(make <sxmml-mml-detune> :value 1.5))
+                       ("portamento ticks 小数" A ,(make <sxmml-mml-portamento> :value '(48 . 50) :ticks 1.5))
+                       ("output switch 小数" G ,(make <sxmml-mml-output-switch> :value 1.5))
+                       ("rhythm volume 小数" L ,(make <sxmml-rhythm-volume> :value 1.5))
+                       ("rhythm instrument volume 小数" L ,(make <sxmml-rhythm-volume> :bass 1.5))
+                       ("relative rhythm volume 小数" L ,(make <sxmml-rhythm-volume-change> :bass 1.5))
+                       ("rhythm pan 小数" L ,(make <sxmml-rhythm-pan> :bass 1.5)))]
+          (match-let1 (label tr obj) bad
+            (test* #"pmd-binary は非整数値を <sxmml-value-error> で拒否する: ~label"
+                   (test-error <sxmml-value-error>)
+                   (parameterize ([sxmml-environment (make <sxmml-environment>)])
+                     (sxmml-mode-select! 'pmd-binary)
+                     (sxmml-ir-register! (list obj) tr)
+                     (sxmml-pmd-binary-output
+                      (make-sxmml-output-environment (sxmml-environment)
+                        :output (work-file #"nonint-~|tr|.m") :optimize 0))))))
       )
     (remove-directory* workdir)))
 
