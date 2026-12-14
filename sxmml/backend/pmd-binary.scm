@@ -33,7 +33,6 @@
   (use sxmml.classes)
   (use sxmml.environment)
   (use sxmml.compiler)
-  (use sxmml.output)
   (use sxmml.voice)
   (use sxmml.util)
   (use sxmml.backend-util)
@@ -668,12 +667,7 @@
   (%pmd-1byte-set! u8vec offset #xe7 (slot-ref obj 'value) 127 -128 "relative transpose"))
 
 (define (%pmd-volume-change-value obj max kind)
-  (let1 value (slot-ref obj 'value)
-    (unless (and (exact-integer? value) (<= (- max) value max))
-      (errorf <sxmml-value-error>
-              "invalid ~a relative volume: ~s (expected an integer from ~a to ~a)"
-              kind value (- max) max))
-    value))
+  (sxmml-backend-bounded-integer #"~|kind| relative volume" (slot-ref obj 'value) (- max) max))
 
 (define (%pmd-fm-volume-change-set! u8vec offset obj)
   (let1 value (%pmd-volume-change-value obj 127 "FM")
@@ -724,9 +718,7 @@
 (define (%pmd-portamento-set! u8vec offset obj)
   (let ([start (%note-number->pmd-note (car (slot-ref obj 'value)) "portamento start note")]
         [end (%note-number->pmd-note (cdr (slot-ref obj 'value)) "portamento end note")]
-        [ticks (slot-ref obj 'ticks)])
-    (unless (<= 1 ticks 255)
-      (errorf <sxmml-value-error> "invalid portamento ticks: ~s (expected an integer from 1 to 255)" ticks))
+        [ticks (sxmml-backend-bounded-integer "portamento ticks" (slot-ref obj 'ticks) 1 255)])
     (u8vector-set! u8vec offset #xda)
     (u8vector-set! u8vec (+ offset 1) start)
     (u8vector-set! u8vec (+ offset 2) end)
@@ -764,9 +756,7 @@
   (%pmd-1byte-set! u8vec offset #xee (slot-ref obj 'value) 31 0 "noise frequency"))
 
 (define (%pmd-output-switch-set! u8vec offset obj)
-  (let1 value (slot-ref obj 'value)
-    (when (or (> value 3) (< value 1))
-      (errorf <sxmml-value-error> "invalid output switch: ~s (expected an integer from 1 to 3)" value))
+  (let1 value (sxmml-backend-bounded-integer "output switch" (slot-ref obj 'value) 1 3)
     (u8vector-set! u8vec offset #xed)
     (u8vector-set! u8vec (+ offset 1) (case value ([1] #x07) ([2] #x38) ([3] #x3f)))
     (+ offset 2)))
@@ -796,13 +786,12 @@
     (u8vector-set! u8vec (+ offset 1) value)
     (+ offset 2))
   (let1 value (slot-ref obj 'value)
-    (when (and value (or (> value 63) (< value 0)))
-      (errorf <sxmml-value-error> "invalid rhythm volume: ~s (expected an integer from 0 to 63)" value))
+    (when value
+      (sxmml-backend-bounded-integer "rhythm volume" value 0 63))
     (fold (^[instrument offset]
             (if-let1 value (slot-ref obj (car instrument))
               (begin
-                (unless (<= 0 value 31)
-                  (errorf <sxmml-value-error> "invalid rhythm instrument volume: ~s (expected an integer from 0 to 31)" value))
+                (sxmml-backend-bounded-integer "rhythm instrument volume" value 0 31)
                 (data-set! offset #xea (logior (ash (cdr instrument) 5) value)))
               offset))
           (if value (data-set! offset #xe8 value) offset) %pmd-rhythm-instruments)))
@@ -811,8 +800,7 @@
   (fold (^[instrument offset]
           (if-let1 value (slot-ref obj (car instrument))
             (begin
-              (when (or (> value 31) (< value -31))
-                (errorf <sxmml-value-error> "invalid relative rhythm volume: ~s (expected an integer from -31 to 31)" value))
+              (sxmml-backend-bounded-integer "relative rhythm volume" value -31 31)
               (u8vector-set! u8vec offset #xe5)
               (u8vector-set! u8vec (+ offset 1) (cdr instrument))
               (u8vector-set! u8vec (+ offset 2) (logand value #xff))
@@ -824,8 +812,7 @@
   (fold (^[instrument offset]
           (if-let1 value (slot-ref obj (car instrument))
             (begin
-              (unless (<= 1 value 3)
-                (errorf <sxmml-value-error> "invalid rhythm pan: ~s (expected an integer from 1 to 3)" value))
+              (sxmml-backend-bounded-integer "rhythm pan" value 1 3)
               (u8vector-set! u8vec offset #xe9)
               (u8vector-set! u8vec (+ offset 1) (logior (ash (cdr instrument) 5) value))
               (+ offset 2))
@@ -846,15 +833,13 @@
   (+ offset 1))
 
 (define-inline (%pmd-1byte-set! u8vec offset cmd value max min kind)
-  (when (or (> value max) (< value min))
-    (errorf <sxmml-value-error> "invalid ~a: ~s (expected an integer from ~a to ~a)" kind value min max))
+  (sxmml-backend-bounded-integer kind value min max)
   (u8vector-set! u8vec offset cmd)
   (u8vector-set! u8vec (+ offset 1) (logand value #xff))
   (+ offset 2))
 
 (define-inline (%pmd-2bytes-set! u8vec offset cmd value max min kind)
-  (when (or (> value max) (< value min))
-    (errorf <sxmml-value-error> "invalid ~a: ~s (expected an integer from ~a to ~a)" kind value min max))
+  (sxmml-backend-bounded-integer kind value min max)
   (receive (lb hb) (%short->le-bytes value)
     (u8vector-set! u8vec offset cmd)
     (u8vector-set! u8vec (+ offset 1) lb)
