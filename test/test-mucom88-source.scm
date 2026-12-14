@@ -397,7 +397,22 @@
                (render (^[]
                          (define-lfo 0 '(10 1 12 4))
                          (sxmml-ir-register! (list (make <sxmml-mml-lfo> :value '|0| :channel #f)) 'L))
-                       :optimize 0)))
+                       :optimize 0))
+        ;; 最適化による隣接相対指定の合成値が 1 命令上限を超えると変換エラーになる
+        (test* "MUCOM88 -O 1 でSSG相対音量の合成値が±15を超えるとエラーになる"
+               '(#t #t)
+               (list (receive (text _) (render (^[] (mml G "v*10 v*10 c8")) :optimize 0)
+                       (has text ")10)10"))
+                     (guard (e [(sxmml-value-error? e) #t] [else #f])
+                       (render (^[] (mml G "v*10 v*10 c8")) :optimize 1) #f)))
+        (test* "MUCOM88 -O 1 で相対移調の合成値が127を超えるとエラーになる"
+               '(#t #t)
+               (list (receive (text _) (render (^[] (mml G "K-100 r8 K*64 K*64 o4c8")) :optimize 0)
+                       (has text "D C96 %12 ro6e\r\n"))
+                     (guard (e [(sxmml-value-error? e)
+                                (boolean (string-contains (condition-message e) "invalid relative transpose: 128"))]
+                               [else #f])
+                       (render (^[] (mml G "K-100 r8 K*64 K*64 o4c8")) :optimize 1) #f))))
     (remove-directory* dir)))
 
 (test-end :exit-on-failure #t)

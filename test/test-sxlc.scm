@@ -698,6 +698,56 @@
           (test* "後処理の失敗は終了値 3 となり生成物は残る"
                  '(3 #t)
                  (list (car result) (file-exists? (work-file "post-failure.m")))))
+        ;; -v / --version、-h、-- の後ろの - 始まりファイル名、Track/loop 表示、ソース内 (exit N)
+        (let* ([pkgdir (work-file "pkg-root")]
+               [gpd-dir (build-path pkgdir ".packages")]
+               [orig-load-path (or (sys-getenv "GAUCHE_LOAD_PATH") "")]
+               [env-load-path (if (string-null? orig-load-path)
+                                pkgdir
+                                (string-append pkgdir ":" orig-load-path))])
+          (make-directory* gpd-dir)
+          (with-output-to-file (build-path gpd-dir "sxmml.gpd")
+            (^[] (write '(define-gauche-package "sxmml" :version "0.9.0-test"))))
+          (dolist [flag '("-v" "--version")]
+            (let* ([status 0]
+                   [lines (process-output->string-list
+                           `("env" ,#"GAUCHE_LOAD_PATH=~env-load-path" ,@sxlc-command ,flag)
+                           :error :merge
+                           :on-abnormal-exit (^p (set! status (process-exit-status p))))])
+              (test* #"~flag はパッケージ版を表示して終了値 0 で終了する"
+                     '(0 #t)
+                     (list (sys-wait-exit-status status)
+                           (boolean (member "sxmml translator version 0.9.0-test" lines)))))))
+        (let* ([status 0]
+               [lines (process-output->string-list
+                       `(,@sxlc-command "-h")
+                       :error :merge
+                       :on-abnormal-exit (^p (set! status (process-exit-status p))))])
+          (test* "-h は使用法を表示して終了値 0 で終了する"
+                 '(0 #t)
+                 (list (sys-wait-exit-status status)
+                       (boolean (any #/^Usage: sxlc / lines)))))
+        (let* ([dash-source (work-file "-dash.sxl")]
+               [dash-out (work-file "dash.mml")]
+               [status 0])
+          (with-output-to-file dash-source (^[] (display "(mml G \"c8\")\n")))
+          (let1 p (run-process `(,@sxlc-command "-m" "pmd" "-o" ,dash-out "--" "-dash.sxl")
+                               :directory workdir :output :null :error :null :wait #t)
+            (set! status (sys-wait-exit-status (process-exit-status p))))
+          (test* "-- の後ろに置いた - 始まりの入力ファイルを変換できる"
+                 '(0 #t)
+                 (list status (file-exists? dash-out))))
+        (let* ([source (source-output (work-file "loop-info.sxl")
+                                      '((mml G "c8Ld8") (mml A "c8")))]
+               [result (run-sxlc source "-m" "pmd")]
+               [track-lines (filter #/^Track / (cadr result))])
+          (test* "合計 tick が正のトラックだけを名前順に表示し、L があるトラックは loop を添える"
+                 '(0 ("Track A: total: 12" "Track G: total: 24 / loop: 12"))
+                 (list (car result) track-lines)))
+        (let* ([source (source-output (work-file "explicit-exit.sxl") '((exit 5)))]
+               [result (run-sxlc source "-m" "pmd")])
+          (test* "ソース中の exit 呼び出しの終了値をそのまま返す"
+                 5 (car result)))
       )
     (remove-directory* workdir)))
 

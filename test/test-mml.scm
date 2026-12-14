@@ -134,7 +134,33 @@
                        "invalid note length: 0 (expected an integer >= 1)")
            (compile (car case) (cadr case))))
   (test* "正の音長と音長省略を維持する" '(96 96 192 1 24)
-         (map (cut compile #f <>) '("c1" "r1" "l1cr" "c%1" "c"))))
+         (map (cut compile #f <>) '("c1" "r1" "l1cr" "c%1" "c")))
+  ;; ゼロ埋め正 tick 指定・加算・0 tick 境界・リズム不正楽器
+  (test* "ゼロ埋め正tickは通常・休符・ポルタメント・リズムでゼロ埋めなしと一致する"
+         '((1 12) (1 12) (1 12) (1 12) (1 12))
+         (list (map (cut compile #f <>) '("c%01" "c%00012"))
+               (map (cut compile #f <>) '("r%01" "r%00012"))
+               (map (cut compile #f <>) '("/{c g}%01" "/{c g}%00012"))
+               (map (cut compile #t <>) '("@b%01" "@b%00012"))
+               (map (cut compile #t <>) '("r%01" "r%00012"))))
+  (test* "ゼロ埋めtickの加算で正しい合計tickになる" '(13 13 13)
+         (list (compile #f "c8&%01")
+               (compile #f "c%01&%00012")
+               (compile #t "@b8&%01")))
+  (dolist [case '((#f "c%00") (#f "r%0") (#f "c8&%00") (#f "/{c g}%0") (#f "/{c g}%00")
+                  (#t "r%0") (#t "@b%00") (#t "@b8&%00"))]
+    (test* #"0 tickの指定を拒否する: ~(cadr case)"
+           (test-error <sxmml-mml-syntax-error> "invalid tick length: 0 (expected a positive exact integer)")
+           (compile (car case) (cadr case))))
+  (test* "リズムMMLの不正な楽器指定はトラック文脈付きの構文エラーになる"
+         '(#t "invalid MML syntax near \"x8\"" L)
+         (parameterize ([sxmml-environment (make <sxmml-environment>)])
+           (sxmml-mode-select! 'pmd-source)
+           (guard (e [else (list (sxmml-mml-syntax-error? e)
+                                 (condition-message e)
+                                 (sxmml-track-context-track e))])
+             (rhythm L "@x8")
+             'accepted))))
 
 (test* "リズム停止!は<sxmml-rhythm-dump>を生成する"
        '(<sxmml-rhythm-dump> #f #t #t #t #f #f #f #f)

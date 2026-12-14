@@ -282,5 +282,22 @@
 (test* "スイッチのみのIRでも不正チャンネルEはエラーになる"
        (test-error <sxmml-value-error>)
        (sxmml-fmp7-ir-prepare (compile-ir "Mf{E} c8")))
+(test* "直接IRの複数Lを拒否する"
+       (test-error <sxmml-value-error> "invalid FMP7 loop position")
+       (sxmml-fmp7-ir-prepare (list (make <sxmml-mml-loop>)
+                                    (make <sxmml-mml-note> :value 48 :ticks 12)
+                                    (make <sxmml-mml-loop>))))
+
+;; R-03: FMP7 の最適化水準別（0〜4, 9）の平坦化 IR 要素数削減
+(dolist [case '(("v8v8c8r8r8"       (5 4 3 3 3 3))
+                ("r8r8r8r8r8r8r8r8" (8 8 1 1 1 1))
+                ("c8d8c8d8c8d8c8d8" (8 8 8 4 4 4))
+                ("[c8c8c8c8c8c8]2"  (8 8 8 5 3 3))
+                ("[c8c8c8c8]2"      (6 6 6 6 3 3))
+                ("[v8c8]2"          (4 4 4 4 4 3)))]
+  (let1 ir (compile-ir (car case))
+    (test* #"R-03 FMP7水準別要素数削減: ~(car case)"
+           (cadr case)
+           (map (^[lv] (length (sxmml-fmp7-ir-optimize ir lv))) '(0 1 2 3 4 9)))))
 
 (test-end :exit-on-failure #t)

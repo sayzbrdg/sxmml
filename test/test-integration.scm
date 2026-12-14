@@ -56,6 +56,14 @@
                (run-failure-check "fmp-title" "(define-metadata title \"a\\nb\")" "out.mml" "fmp7"))
         (test* "MUCOM88の未定義音色は既存ファイルを保持して失敗する" '(#t #t)
                (run-failure-check "mucom-voice" "(mml A \"@{nosuch}c8\")" "out.mml" "mucom88"))
+        ;; NSD.Lib の失敗時の生成物保護（Q-02）
+        (dolist [c '(("nsdlib-fail-read" "(define-track lead :sound-source 'pulse)(mml lead \"c8\"" "out.mml" "NSD.Libの読み込み失敗")
+                     ("nsdlib-fail-generate" "(define-track lead)(mml lead \"c8\")" "out.mml" "NSD.Libの生成失敗")
+                     ("nsdlib-fail-no-dir" "(define-track lead :sound-source 'pulse)(mml lead \"c8\")" "nodir/out.nsd" "NSD.Libの出力先ディレクトリ不存在")
+                     ("nsdlib-fail-dir" "(define-track lead :sound-source 'pulse)(mml lead \"c8\")" "adir" "NSD.Libの出力先がディレクトリ"))]
+          (test* #"~(cadddr c)は既存ファイルとディレクトリの内容を変えない"
+                 '(#t #t)
+                 (run-failure-check (car c) (cadr c) (caddr c) "nsdlib")))
         ;; 失敗時の生成物 (#16)
         ;; 読み込み・生成・出力のいずれで失敗しても、0 以外の終了値で終了し、
         ;; 既存の生成物を変更せず、途中までの生成物や一時ファイルを残さないこと

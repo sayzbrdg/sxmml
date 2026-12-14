@@ -4,6 +4,7 @@
 
 ### 内部実装・文書の整理
 
+- 公開機能の保証範囲と R-03（最適化の要素数削減）の検証を最新実装に合わせて確定・補完した。`doc/requirements.adoc` の未決事項を解消し、公開仕様と既存テストの棚卸しで特定した境界・異常系（`mml-delay` 再発音なし条件・端数処理、`mml-echo` の未登録・非文字列・負音量、NSD.Lib の CLI 経由 Q-02・出力先 `#f`・直接 IR 複数 `L`・波形／DPCM／`offsetpcm`／メタデータ／パターン境界、FMP7 直接 IR 複数 `L`、MML ゼロ埋め・0 tick 境界・`@x8`、`make-sxmml-output-environment` の `:jobs` 検査、`sxmml-resolution-get`・範囲外、`define-opm-voice`・`define-pcm-voice`・`define-waveform`・`sxmml-voice-set!`・`sxmml-waveform-set!` の構文・型違反、`sxmml-ir-optimize-full-repeat` 非破壊性、各バックエンドの最適化上限超過、`sxlc` の `-v`/`-h`/`--`/loop 表示/`(exit)`）をテストへ追加した。あわせて PMD・FMP7・MUCOM88・NSD.Lib 全バックエンドの R-03 水準別要素数確認をテストと `doc/verification.adoc` に揃え、`doc/` 内のクローズ済み issue 参照を整理した（#9）。
 - `sxmml.backend.pmd-binary` に残っていた 1/2 バイト命令・ポルタメント・出力切替・リズム・相対音量の範囲検査を `sxmml-backend-bounded-integer` へ統一して非整数入力も `<sxmml-value-error>` で明示拒否するようにし、未使用の `(use sxmml.output)` を削除した。あわせて `sxmml.backend-util` の `-O 9` 大探索警告出力の単体テストを追加した。
 - 各バックエンド（PMD・FMP7・MUCOM88・NSD.Lib）で重複していた非固有ヘルパー（トラック文脈付加、整数範囲検査、定義表参照、CSV 整形、一時ファイル経由の原子的ファイル書き出し、未対応音源警告、IR 浅コピー、LFO・反復木補助、最適化レベル分岐）を新規内部モジュール `sxmml.backend-util`（`sxmml/backend-util.scm`、`sxmml` 非 `extend`）へ集約し、PMD ソース／バイナリ間の音名変換重複も `sxmml.backend.pmd`（`sxmml-pmd-note-number->octave-name`）へ統合した。単体テスト `test/test-backend-util.scm` および設計解説 `doc/internal-reference/backend-util.adoc` を追加した（#263）。
 - `AGENTS.md` を現行の文書構成・各種ガイド参照（`doc/developer-guide.adoc`・`doc/release-guide.adoc` 等）・2 層内部リファレンス運用・変更種別に応じた確認手順に合わせて見直し、タイポの修正と、関連文書に残っていた「製品コード」表記の「本体のソースコード」への書き換えを行った（#262）。

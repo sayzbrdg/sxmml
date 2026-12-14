@@ -258,6 +258,58 @@
                          "invalid voice @tone operator(1) AM: 2 (expected an integer from 0 to 1)")
              (sxmml-opm-voice-set! 'tone '(0 0)
                                    '(31 31 31 15 15 127 3 15 0 3 2)
-                                   (op 0) (op 0) (op 0))))))
+                                   (op 0) (op 0) (op 0)))
+      (test* "OPM音色の不正なal/fbと非シンボルidを拒否する"
+             '(#t #t)
+             (list (guard (e [(sxmml-value-error? e)
+                              (equal? (condition-message e)
+                                      "invalid voice @tone al/fb: (0) (expected a list of 2 values)")])
+                     (sxmml-opm-voice-set! 'tone '(0) (op 0) (op 0) (op 0) (op 0)) #f)
+                   (guard (e [(sxmml-value-error? e)
+                              (equal? (condition-message e)
+                                      "invalid voice id: 0 (expected a symbol)")])
+                     (sxmml-opm-voice-set! 0 '(0 0) (op 0) (op 0) (op 0) (op 0)) #f)))))
+  (dolist [case (list (list "非シンボルkind" "invalid voice kind: \"opn\" (expected a symbol)"
+                            "opn" (make <sxmml-voice> :id 'a :value 1))
+                      (list "非voiceオブジェクト" "invalid voice definition: 17"
+                            'custom 17)
+                      (list "非シンボルvoice id" "invalid voice id: 0 (expected a symbol)"
+                            'custom (make <sxmml-voice> :id 0 :value 1)))]
+    (test* #"sxmml-voice-set!の型違反を拒否する: ~(car case)"
+           (test-error <sxmml-value-error> (cadr case))
+           (sxmml-voice-set! (caddr case) (cadddr case))))
+  (dolist [bad '(17 (1 . 2) "wave")]
+    (test* #"sxmml-waveform-set!の非プロパーリストを拒否する: ~bad"
+           (test-error <sxmml-value-error> "invalid waveform bad: expected a proper list")
+           (sxmml-waveform-set! 'bad bad))))
+
+;; define-opm-voice・define-pcm-voice・define-waveform のフォーム構文・不正名エラー（位置付き）
+(let1 workdir (sys-mkdtemp (build-path (temporary-directory) "sxmml-voice-macro"))
+  (unwind-protect
+      (dolist [case '(("opm-form" "(define-opm-voice tone '(0 0) '(0))"
+                       "invalid define-opm-voice form: expected id al/fb and four operators")
+                      ("opm-name-str" "(define-opm-voice \"bad\" '(0 0) '() '() '() '())"
+                       "invalid define-opm-voice name: \"bad\" (expected a symbol or number)")
+                      ("opm-name-brace" "(define-opm-voice |a{b| '(0 0) '() '() '() '())"
+                       "invalid define-opm-voice name: |a{b| (expected a non-empty name without whitespace or braces)")
+                      ("pcm-form" "(define-pcm-voice kick)"
+                       "invalid define-pcm-voice form: expected id and value")
+                      ("pcm-name-space" "(define-pcm-voice |a b| 1)"
+                       "invalid define-pcm-voice name: |a b| (expected a non-empty name without whitespace or braces)")
+                      ("wave-form" "(define-waveform sq)"
+                       "invalid define-waveform form: expected id and value")
+                      ("wave-name-empty" "(define-waveform || '())"
+                       "invalid define-waveform name: || (expected a non-empty name without whitespace or braces)"))]
+        (let1 source (build-path workdir #"~(car case).sxl")
+          (with-output-to-file source (^[] (display #"; voice\n(begin\n  ~(cadr case)\n  1)\n")))
+          (parameterize ([sxmml-environment (make <sxmml-environment>)]
+                         [sxmml-source-file source])
+            (let1 e (guard (e [else e]) (load source) #f)
+              (test* #"音色・波形マクロの構文・名前違反を位置付きで拒否する: ~(car case)"
+                     (list #t (caddr case) #"~|source|:3")
+                     (list (sxmml-form-syntax-error? e)
+                           (and e (condition-message e))
+                           (and e (sxmml-source-context-location e))))))))
+    (remove-directory* workdir)))
 
 (test-end :exit-on-failure #t)
