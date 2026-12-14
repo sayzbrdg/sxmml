@@ -380,6 +380,12 @@
                    (list (list #t "invalid define-track form: :part requires a single track" #"~(car r):3") 0)
                    (list (diagnostic r sxmml-form-syntax-error?)
                          (hash-table-num-entries (slot-ref (caddr r) 'track)))))
+          (let1 r (track-load "tracks-no-args"
+                    "; tracks\n(begin\n (define-track)\n 1)\n")
+            (test* "引数なしのdefine-trackは位置付きのフォーム構文エラーになる"
+                   (list (list #t "invalid define-track form: expected (define-track track [option ...]) or (define-track (track ...) [option ...])" #"~(car r):3") 0)
+                   (list (diagnostic r sxmml-form-syntax-error?)
+                         (hash-table-num-entries (slot-ref (caddr r) 'track)))))
           (test* "複数登録の後続失敗時も先行成功分と既存所有者を保持する"
                  '(#t #t #f opn)
                  (with-tracks
@@ -394,7 +400,7 @@
                  (let1 initial (sxmml-resolution-get)
                    (sxmml-resolution-set! 48)
                    (list initial (sxmml-resolution-get)))))
-        (dolist [bad '(0 -1 1.5 "24" #f)]
+        (dolist [bad '(0 -1 1.5 24.0 "24" #f)]
           (test* #"不正な解像度は値エラーになる: ~bad"
                  (test-error <sxmml-value-error>
                              (format "invalid resolution: ~s (expected a positive integer)" bad))

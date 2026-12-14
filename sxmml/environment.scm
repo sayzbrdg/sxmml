@@ -60,10 +60,10 @@
 ;; 現在の環境の `resolution` スロット（四分音符あたりの tick 数、既定 24）を返す。
 (define (sxmml-resolution-get)
   (slot-ref (sxmml-environment) 'resolution))
-;; 現在の環境の `resolution` スロットを正の整数 `resolution` に設定する。
-;; 整数でない値、0、負数を渡すと `<sxmml-value-error>` を送出する。
+;; 現在の環境の `resolution` スロットを正の正確な整数 `resolution` に設定する。
+;; 正確な整数でない値、0、負数を渡すと `<sxmml-value-error>` を送出する。
 (define (sxmml-resolution-set! resolution)
-  (unless (and (integer? resolution) (positive? resolution))
+  (unless (and (exact-integer? resolution) (positive? resolution))
     (errorf <sxmml-value-error> "invalid resolution: ~s (expected a positive integer)" resolution))
   (slot-set! (sxmml-environment) 'resolution resolution))
 
@@ -354,7 +354,7 @@
                                     (cons (slot-ref ctx 'compiled-data) ir)))))
 
 ;; `(define-track track param ...)` / `(define-track (track ...) param ...)` — 1 つまたは複数のトラックを登録する公開マクロ。
-;; 空リストや複数指定での `:part` 指定、識別子以外のトラック名は `<sxmml-form-syntax-error>`。
+;; 引数不足・空リスト・複数指定での `:part` 指定・識別子以外のトラック名は `<sxmml-form-syntax-error>`。
 ;; 複数指定では指定順に展開し、パラメータ式はトラックごとに評価する。
 (define-syntax define-track
   (er-macro-transformer
@@ -379,7 +379,7 @@
               ,@(map (cut build-track-registration <> param) track)))]
         [(_ track param ...)
          (build-track-registration track param)]
-        ))))
+        [_ (sxmml-form-error form "invalid define-track form: expected (define-track track [option ...]) or (define-track (track ...) [option ...])")]))))
 
 ;; `(rename-track old-name new-name)` — トラックの登録名を変更する公開マクロ。
 ;; 構文・識別子違反は `<sxmml-form-syntax-error>`。展開先で `sxmml-track-rename!` を呼ぶ。
