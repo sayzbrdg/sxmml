@@ -701,17 +701,15 @@
         ;; -v / --version、-h、-- の後ろの - 始まりファイル名、Track/loop 表示、ソース内 (exit N)
         (let* ([pkgdir (work-file "pkg-root")]
                [gpd-dir (build-path pkgdir ".packages")]
-               [orig-load-path (or (sys-getenv "GAUCHE_LOAD_PATH") "")]
-               [env-load-path (if (string-null? orig-load-path)
-                                pkgdir
-                                (string-append pkgdir ":" orig-load-path))])
+               [rev-cmd (reverse sxlc-command)]
+               [version-cmd (reverse (cons* (car rev-cmd) (string-append "-I" pkgdir) (cdr rev-cmd)))])
           (make-directory* gpd-dir)
           (with-output-to-file (build-path gpd-dir "sxmml.gpd")
             (^[] (write '(define-gauche-package "sxmml" :version "0.9.0-test"))))
           (dolist [flag '("-v" "--version")]
             (let* ([status 0]
                    [lines (process-output->string-list
-                           `("env" ,#"GAUCHE_LOAD_PATH=~env-load-path" ,@sxlc-command ,flag)
+                           `(,@version-cmd ,flag)
                            :error :merge
                            :on-abnormal-exit (^p (set! status (process-exit-status p))))])
               (test* #"~flag はパッケージ版を表示して終了値 0 で終了する"

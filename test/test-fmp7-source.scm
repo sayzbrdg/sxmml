@@ -207,17 +207,23 @@
         (test* "FMP7 -O 1 の長休符は結合せず成功し -O 2 の結合65535超過はエラーになる"
                '(#t #t)
                (list (has (render 'opn "r%40000 r%40000" (^[] #f) 1) "r#40000r#40000")
-                     (guard (e [(sxmml-value-error? e) #t] [else #f])
+                     (guard (e [(sxmml-value-error? e)
+                                (boolean (string-contains (condition-message e) "invalid duration: 80000"))]
+                               [else #f])
                        (render 'opn "r%40000 r%40000" (^[] #f) 2) #f)))
         (test* "FMP7 -O 1 で隣接相対音量の合成値が±127を超えるとエラーになる"
                '(#t #t)
                (list (has (render 'opn "v*100 v*100 c8" (^[] #f) 0) ")100)100")
-                     (guard (e [(sxmml-value-error? e) #t] [else #f])
+                     (guard (e [(sxmml-value-error? e)
+                                (boolean (string-contains (condition-message e) "invalid : 200"))]
+                               [else #f])
                        (render 'opn "v*100 v*100 c8" (^[] #f) 1) #f)))
         (test* "FMP7 -O 1 で隣接相対移調の合成値が±96を超えるとエラーになる"
                '(#t #t)
                (list (has (render 'opn "K*60 K*60 c8" (^[] #f) 0) "K)60K)60")
-                     (guard (e [(sxmml-value-error? e) #t] [else #f])
+                     (guard (e [(sxmml-value-error? e)
+                                (boolean (string-contains (condition-message e) "invalid K: 120"))]
+                               [else #f])
                        (render 'opn "K*60 K*60 c8" (^[] #f) 1) #f))))
     (remove-directory* dir)))
 

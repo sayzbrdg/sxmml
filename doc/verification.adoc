@@ -40,7 +40,7 @@
 |`test/test-processor.scm` |`sxmml.processor` |`mml-repeat`・`mml-echo`・`mml-delay` の加工結果・再発音なし条件・端数処理、回数式・引数の 1 回評価と衛生性、名前検査・未登録トラック診断
 |`test/test-output.scm` |`sxmml.output` |cons 木平坦化、全トラック準備と集計確定、登録環境の非変更、パート検索、必須キーワード・`:jobs` 検査
 |`test/test-ir-meaning.scm` |`test.ir-meaning` |独立した参照解釈器の自己検証と、`match`・`mismatch`・`undecided` 判定の網羅確認
-|`test/test-optimizer.scm` |`sxmml.optimizer` |局所整理・状態追跡・休符結合・反復圧縮・`-O 9` 全幅圧縮、全 8 公開手続きの非破壊性、派生 IR・C 比較境界、PMD の R-03 水準別要素数削減、参照解釈器による意味保持 4 条件
+|`test/test-optimizer.scm` |`sxmml.optimizer` |局所整理・状態追跡・休符結合・反復圧縮・`-O 9` 全幅圧縮、単一 IR 向け公開最適化手続き（全 8 種）の非破壊性、派生 IR・C 比較境界、PMD の R-03 水準別要素数削減、参照解釈器による意味保持 4 条件
 |`test/test-native.scm` |`sxmml.native` |optimizer を読み込まずに必須 C 拡張の汎用入口だけで列を圧縮できること
 |`test/test-repeat-tree.scm` |`sxmml.repeat-tree` |設定検査、独立最小費用との一致、費用・窓幅・C 整数境界・汎用比較の例外処理
 |`test/test-util.scm` |`sxmml.util` |BPM から Timer B 値への正常換算および範囲外 `<sxmml-value-error>` の診断
@@ -55,7 +55,7 @@
 |`test/test-nsdlib.scm` |`sxmml.backend.nsdlib` |反復と曲末ループを経る NSD.Lib の LFO 有効状態・再開先解析（`sxmml.backend.nsdlib-source` 経由）
 |`test/test-nsdlib-source.scm` |`sxmml.backend.nsdlib-source` |NSD.Lib のトラック割当、UTF-8 出力、採番、波形・DPCM・`offsetpcm`・メタデータ・パターン境界検査、出力先 `#f`・直接 IR 複数 `L` 拒否、全最適化水準不変、失敗時の既存ファイル保持。nsc とプレイヤーは範囲外
 |`test/test-sxlc.scm` |なし |CLI の引数・`-m`・`-l`・`-v`・`-h`・`++--++`・`-o`・`-O`・`-j`・`-D`・`-c`・`-w`（`wslpath` なし環境での条件付き検査含む）・tick/`loop` 表示・`(exit)` 引継ぎ・診断・終了値・出力先決定
-|`test/test-integration.scm` |なし |pmd-source・pmd-binary・fmp7・mucom88・nsdlib の読み込み・生成・出力失敗、反復回数 0 における終了値・診断・既存ファイル保持、および PMD・MUCOM88 両対応ハードウェア LFO・FM3EX ソースの統合変換
+|`test/test-integration.scm` |なし |pmd-source・pmd-binary・fmp7・mucom88・nsdlib の読み込み・生成・出力失敗、反復回数 0 における終了値・診断・既存ファイル保持、および PMD・MUCOM88 両対応ハードウェア LFO ソースおよび PMD4 FM3EX ソースの統合変換
 |`tools/test-gen-internal-ref.scm` |なし |内部リファレンス自動生成ツール `tools/gen-internal-ref.scm` の 3 層抽出・特殊定義・異常系検査、および現行リポジトリに対する一時ディレクトリへの生成検証
 |`tools/test-measure-optimize.scm` |なし |計測ツールの既定設定・出力列・オブジェクト数集計・`E`/`W` 指定・失敗表示・後始末・使用法エラー
 |===
@@ -210,7 +210,7 @@ link:../README.md#最初の変換[README の導入手順] で配置した `sxlc`
 
 `-w` と後処理の組み合わせは、`wslpath` のある環境で Windows 形式のパスと引数個数、後処理の CP932 の出力が UTF-8 に変換されて表示されることを確認する。`make check` は引数をそのまま返すモック `wslpath` を用意して出力の変換だけを確かめ、実際のパスの変換は確かめない。生成物を実際の Windows ツールへ渡す確認は、パス変換の確認とは別に行う。
 
-[[未実装残る検証]]
+[[検証の制約と対象外]]
 == 検証の制約と対象外
 
 * 公開機能（xref:behavior-spec.adoc[外部動作仕様]・xref:sxmml-reference-manual.adoc[MML 記述者向けリファレンス] に明記された全公開入口とその契約）は、binding 検査に加えて代表条件・境界入力で動作検証する。全入力の組み合わせ網羅は対象外とし、個別の検証不足や不具合が見つかった場合は都度 GitHub の issue で管理する。

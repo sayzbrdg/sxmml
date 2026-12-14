@@ -403,7 +403,9 @@
                '(#t #t)
                (list (receive (text _) (render (^[] (mml G "v*10 v*10 c8")) :optimize 0)
                        (has text ")10)10"))
-                     (guard (e [(sxmml-value-error? e) #t] [else #f])
+                     (guard (e [(sxmml-value-error? e)
+                                (boolean (string-contains (condition-message e) "invalid relative volume: 20"))]
+                               [else #f])
                        (render (^[] (mml G "v*10 v*10 c8")) :optimize 1) #f)))
         (test* "MUCOM88 -O 1 で相対移調の合成値が127を超えるとエラーになる"
                '(#t #t)
