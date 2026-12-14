@@ -1079,4 +1079,21 @@
            '(#t ((50 0 0 0 0 0 0)))
            (list (has-repeat? nodes) (rvols nodes)))))
 
+;; R-03: MUCOM88 の最適化水準別（0〜4, 9）の平坦化 IR 要素数削減
+(let ()
+  (define (counts phrase)
+    (with-mucom-env
+     (^[]
+       (mml G phrase)
+       (let1 ir (sxmml-ir-flatten (slot-ref (sxmml-track-get 'G) 'compiled-data))
+         (map (^[lv] (length (sxmml-mucom88-ir-optimize ir lv))) '(0 1 2 3 4 9))))))
+  (dolist [case '(("v8v8c8r8r8"       (5 4 3 3 3 3))
+                  ("r8r8r8r8r8r8r8r8" (8 8 1 1 1 1))
+                  ("c8d8c8d8c8d8c8d8" (8 8 8 4 4 4))
+                  ("[c8c8c8c8c8c8]2"  (8 8 8 5 3 3))
+                  ("[c8c8c8c8]2"      (6 6 6 6 3 3))
+                  ("[v8c8]2"          (4 4 4 4 4 3)))]
+    (test* #"R-03 MUCOM88水準別要素数削減: ~(car case)"
+           (cadr case) (counts (car case)))))
+
 (test-end :exit-on-failure #t)

@@ -60,12 +60,24 @@
           ;; 3 行目の begin の中に form を置いた入力
                [in-begin (^[form] #"; processor\n(begin\n  ~form\n  1)\n")]
                [delay-line "G l%12o4cr%6)%2c%6(%2"]
-               [echo-line "G l%12o4c%6)%2g%6(%2d%6)%2c%6)d%6r%6(%3"])
+               [delay-neg-line "G l%12o4cr%6(%2c%6)%2"]
+               [echo-line "G l%12o4c%6)%2g%6(%2d%6)%2c%6)d%6r%6(%3"]
+               [echo-neg-line "G l%12o4c%6(%2g%6)%2d%6(%2c%6(d%6r%6)%3"])
         (test* "先行音に音符がないエコーは位置付きの値エラーになる"
                '(#t #t)
                (let1 r (load-error "echo-no-note" (in-begin "(mml-echo G (\"r\" 2 1) \"c8\")"))
                  (list (sxmml-value-error? (cdr r))
                        (equal? (sxmml-source-context-location (cdr r)) #"~(car r):3"))))
+        (test* "非文字列の先行音を指定したエコーは位置付きの値エラーになる"
+               '(#t "invalid MML input: 123 (expected a string)" #t value)
+               (let1 r (load-error "echo-non-string-first" (in-begin "(mml-echo G (123 -2 -1) \"c8\")"))
+                 (let1 rep (error-report r)
+                   (list (car rep) (cadr rep) (equal? (caddr rep) #"~(car r):3") (cadddr rep)))))
+        (test* "未登録トラックのエコーは位置付きの参照エラーになる"
+               '(#t "undefined track: X" #t reference)
+               (let1 r (load-error "echo-undefined-track" (in-begin "(mml-echo X (\"g\" -2 -1) \"c8\")"))
+                 (let1 rep (error-report r)
+                   (list (car rep) (cadr rep) (equal? (caddr rep) #"~(car r):3") (cadddr rep)))))
 
           (dolist [case `(("repeat" ((mml-repeat G 2 ((mml G "c8d8")))) ((mml G "[c8d8]2")))
                           ("repeat-2" ((mml-repeat G 3 ((mml G "c")) ((mml G "d")))) ((mml G "[c:d]3")))
@@ -84,10 +96,12 @@
                    (track-lines #"~(car case)-hand" (caddr case))
                    (track-lines (car case) (cadr case))))
           (dolist [case `(("delay" ((mml-delay G (6 2 1) "c8r8")) (,delay-line))
+                          ("delay-negative" ((mml-delay G (6 -2 -1) "c8r8")) (,delay-neg-line))
                           ("delay-tracks" ((mml-delay (A G) (6 2 1) "c8r8")) ("A l%12o4cr%6)%2c%6(%2" ,delay-line))
                           ("delay-evaluated" ((define %test-ticks 6) (mml-delay G (%test-ticks (+ 1 1) 1) "c8r8"))
                            (,delay-line))
                           ("echo" ((mml-echo G ("g" 2 1) "c8d8r8")) (,echo-line))
+                          ("echo-negative" ((mml-echo G ("g" -2 -1) "c8d8r8")) (,echo-neg-line))
                           ("echo-evaluated" ((define %test-note "g") (mml-echo G (%test-note (+ 1 1) 1) "c8d8r8"))
                            (,echo-line)))]
             (test* #"mml-delay and mml-echo take their values: ~(car case)"
@@ -166,6 +180,39 @@
                        (list (sxmml-reference-error? e) (condition-message e)
                              (equal? (sxmml-source-context-location e) #"~|source|:3")
                              (sxmml-track-context-track e) (delay-state 'A))))))
+          ;; mml-delay が再発音を追加しない条件と端数 tick の処理
+          (let ()
+            (define (delay-ir ticks voldown restdown text)
+              (parameterize ([sxmml-environment (make <sxmml-environment>)])
+                (sxmml-track-set! 'G)
+                (eval `(mml-delay G (,ticks ,voldown ,restdown) ,text) (interaction-environment))
+                (map (^[obj]
+                       (cond [(is-a? obj <sxmml-mml-note>)
+                              (list 'note (slot-ref obj 'value) (slot-ref obj 'ticks))]
+                             [(is-a? obj <sxmml-mml-rest>)
+                              (list 'rest (slot-ref obj 'ticks))]
+                             [(is-a? obj <sxmml-mml-volume-change>)
+                              (list 'vol (slot-ref obj 'value))]
+                             [else (class-name (class-of obj))]))
+                     (sxmml-ir-flatten (slot-ref (sxmml-track-get 'G) 'compiled-data)))))
+            (test* "D05 休符の長さが間隔と等しい場合は再発音を追加しない"
+                   '((note 48 12) (rest 12))
+                   (delay-ir 12 -2 -1 "c8r8"))
+            (test* "D06 休符の長さが間隔より短い場合は再発音を追加しない"
+                   '((note 48 12) (rest 6))
+                   (delay-ir 12 -2 -1 "c8r16"))
+            (test* "D07 先行する音符がない休符は再発音を追加しない"
+                   '((rest 24) (note 48 12))
+                   (delay-ir 6 -2 -1 "r4c8"))
+            (test* "D08 連続する休符の2つ目は直前の休符より後に音符がないためそのまま残す"
+                   '((note 48 12) (rest 6) (vol -2) (note 48 6) (vol -1) (vol 3) (rest 12))
+                   (delay-ir 6 -2 -1 "c8r8r8"))
+            (test* "D09 先行休符より後の音符を対象に後続休符を再発音する"
+                   '((note 48 12) (rest 6) (note 50 12) (rest 6) (vol -2) (note 50 6) (vol -1) (vol 3))
+                   (delay-ir 6 -2 -1 "c8r16d8r8"))
+            (test* "D10 間隔で割り切れない休符は端数tickの再発音を作り終端で音量を戻す"
+                   '((note 48 12) (rest 10) (vol -2) (note 48 10) (vol -1) (note 48 6) (vol -1) (vol 4))
+                   (delay-ir 10 -2 -1 "c8r%26")))
           (for-each
            (^[case]
              (test* #"利用者マクロのidentifierを受け取る: ~(car case)"

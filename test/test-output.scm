@@ -11,6 +11,15 @@
   (make-sxmml-output-environment env :output output :optimize optimize :source source))
 (test* "手動出力の既定は逐次" 1
        (slot-ref (prepare (make <sxmml-environment>)) 'jobs))
+(test* "正の整数:jobsを保持する" 4
+       (slot-ref (make-sxmml-output-environment (make <sxmml-environment>)
+                   :output #f :optimize 0 :jobs 4)
+                 'jobs))
+(dolist [bad '(0 -1 1.5 "2" #f)]
+  (test* #"不正な:jobsを拒否する: ~bad"
+         (test-error <sxmml-value-error> "jobs must be a positive integer")
+         (make-sxmml-output-environment (make <sxmml-environment>)
+           :output #f :optimize 0 :jobs bad)))
 (define (output-track env name)
   (hash-table-get (slot-ref env 'track) name))
 

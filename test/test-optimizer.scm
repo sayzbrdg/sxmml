@@ -168,7 +168,7 @@
               (list (equal? values (snapshot ir)) (every eq? objects ir)))))
    (list sxmml-ir-optimize-local sxmml-ir-remove-redundant-settings sxmml-ir-merge-rests
          sxmml-ir-compress-repeats sxmml-ir-optimize sxmml-ir-optimize-with-repeats
-         sxmml-ir-optimize-with-repeat-expansion))
+         sxmml-ir-optimize-with-repeat-expansion sxmml-ir-optimize-full-repeat))
   (let1 ir (list (make <sxmml-mml-volume> :value 8)
                 (make <sxmml-mml-rest> :value #f :ticks 12)
                 (make <sxmml-mml-volume> :value 8)
@@ -1133,5 +1133,22 @@
                  '((<sxmml-rhythm-volume> (value . 10) (bass . 8))
                    (<sxmml-rhythm-volume> (snare . 8))))
            (list (rhythm-summary ir) (length o9) (rhythm-summary (rhythm-settings o9))))))
+
+;; R-03: PMD の最適化水準別（0〜4, 9）の平坦化 IR 要素数削減
+(let ()
+  (define (counts phrase)
+    (parameterize ([sxmml-environment (make <sxmml-environment>)])
+      (define-track G)
+      (mml G phrase)
+      (let1 ir (sxmml-ir-flatten (slot-ref (sxmml-track-get 'G) 'compiled-data))
+        (map (^[lv] (length (sxmml-pmd-ir-optimize ir lv))) '(0 1 2 3 4 9)))))
+  (dolist [case '(("v8v8c8r8r8"       (5 4 3 3 3 3))
+                  ("r8r8r8r8r8r8r8r8" (8 8 1 1 1 1))
+                  ("c8d8c8d8c8d8c8d8" (8 8 8 4 4 4))
+                  ("[c8c8c8c8c8c8]2"  (8 8 8 5 3 3))
+                  ("[c8c8c8c8]2"      (6 6 6 6 3 3))
+                  ("[v8c8]2"          (4 4 4 4 4 3)))]
+    (test* #"R-03 PMD水準別要素数削減: ~(car case)"
+           (cadr case) (counts (car case)))))
 
 (test-end :exit-on-failure #t)

@@ -100,6 +100,82 @@
                  (guard (e [(sxmml-value-error? e) (equal? before (file->string path))])
                    (render 'pulse "M0Mf[Mt c8 Mf M1]2" (^[] (define-lfo 0 '(1)) (define-lfo 1 '(2)))) #f)))
         (test* "最適化レベルと出力" (render 'pulse "[c8]4")
-               (render 'pulse "[c8]4" (^[] #f) 4)))
+               (render 'pulse "[c8]4" (^[] #f) 4))
+        ;; R-03: NSD.Lib は全最適化水準（0〜4, 9）で最適化を行わず出力が変わらない
+        (let ([base-v (render 'pulse "v8v8c8r8r8" (^[] #f) 0)]
+              [base-r (render 'pulse "c8d8c8d8c8d8c8d8" (^[] #f) 0)])
+          (for-each (^[lv]
+                      (test* #"R-03 NSD.LibはO~|lv|でも最適化せずO0と一致する"
+                             (list base-v base-r)
+                             (list (render 'pulse "v8v8c8r8r8" (^[] #f) lv)
+                                   (render 'pulse "c8d8c8d8c8d8c8d8" (^[] #f) lv))))
+                    '(1 2 3 4 9)))
+        ;; 出力先未指定と直接 IR の複数 L 拒否
+        (test* "出力先未指定は値エラーになる"
+               (test-error <sxmml-value-error> "output file is not specified")
+               (parameterize ([sxmml-environment (make <sxmml-environment>)])
+                 (define-track lead :sound-source 'pulse)
+                 (mml lead "c8")
+                 (sxmml-nsdlib-source-output
+                  (make-sxmml-output-environment (sxmml-environment) :output #f :optimize 0))))
+        (test* "直接IRの複数Lを拒否する"
+               (test-error <sxmml-value-error> "invalid nsdlib loop position")
+               (render 'pulse "" (^[] (sxmml-ir-register!
+                                       (list (make <sxmml-mml-loop>)
+                                             (make <sxmml-mml-note> :value 48 :ticks 12)
+                                             (make <sxmml-mml-loop>))
+                                       'lead))))
+        ;; 波形・DPCM・offsetpcm・メタデータ・パターンの境界と異常系
+        (dolist [case (list (list "波形63点" (make-list 63 0))
+                            (list "波形65点" (make-list 65 0))
+                            (list "波形負値" (cons -1 (make-list 63 0)))
+                            (list "波形上限超過" (cons 64 (make-list 63 0)))
+                            (list "波形非整数" (cons 1.5 (make-list 63 0))))]
+          (test* #"不正なFDS波形を拒否する: ~(car case)"
+                 (test-error <sxmml-value-error>)
+                 (render 'fds "@{w}c8" (^[] (define-waveform w (cadr case))))))
+        (dolist [case '(("引用符入りファイル名" ("o4c" "bad\"file.dmc" 0 0))
+                        ("レート上限超過" ("o4c" "k.dmc" 16 0))
+                        ("レート負値" ("o4c" "k.dmc" -1 0))
+                        ("モード範囲外" ("o4c" "k.dmc" 0 2))
+                        ("初期出力下限外" ("o4c" "k.dmc" 0 0 -2))
+                        ("初期出力上限超過" ("o4c" "k.dmc" 0 0 128)))]
+          (test* #"不正なDPCM定義を拒否する: ~(car case)"
+                 (test-error <sxmml-value-error>)
+                 (render 'dpcm "r8" (^[] (define-pcm-voice k (cadr case))))))
+        (dolist [bad '(#xbffc #x10000)]
+          (test* #"範囲外のoffsetpcmを拒否する: ~bad"
+                 (test-error <sxmml-value-error>)
+                 (render 'dpcm "r8" (^[] (define-pcm-voice k '("o4c" "k.dmc" 0 0))
+                                         (define-metadata offsetpcm bad)))))
+        (let1 text (render 'pulse "c8"
+                           (^[] (define-metadata title "曲名")
+                                (define-metadata composer "作曲")
+                                (define-metadata creator "制作")
+                                (define-metadata copyright "2026")
+                                (define-metadata arranger "編曲")))
+          (test* "title/composer/creator/copyrightを出力しarrangerは出力しない"
+                 '(#t #f)
+                 (list (has text "#Title \"曲名\"\n" "#Composer \"作曲\"\n"
+                                 "#Maker \"制作\"\n" "#Copyright \"2026\"\n")
+                       (boolean (string-contains text "編曲")))))
+        (test* "非文字列のメタデータを拒否する"
+               (test-error <sxmml-value-error>)
+               (render 'pulse "c8" (^[] (define-metadata title 123))))
+        (dolist [case '(("未対応エンベロープ種別" pulse "E{x}c8" (define-envelope x triangle '(15)))
+                        ("空エンベロープ" pulse "E{x}c8" (define-envelope x '()))
+                        ("未対応LFO種別" pulse "M{x A}c8" (define-lfo x triangle '(0)))
+                        ("空LFO" pulse "M{x A}c8" (define-lfo x '()))
+                        ("補間長0" pulse "E{x}c8" (define-envelope x '((0 15 0))))
+                        ("補間長256" pulse "E{x}c8" (define-envelope x '((0 15 256))))
+                        ("pulse音量超過" pulse "E{x}c8" (define-envelope x '(16)))
+                        ("triangle音量超過" triangle "E{x}c8" (define-envelope x '(5)))
+                        ("fds音量超過" fds "E{x}c8" (define-envelope x '(64)))
+                        ("pitch上限超過" pulse "M{x A}c8" (define-lfo x '(64)))
+                        ("pitch下限外" pulse "M{x A}c8" (define-lfo x '(-65))))]
+          (test* #"不正なパターン定義を拒否する: ~(car case)"
+                 (test-error <sxmml-value-error>)
+                 (render (cadr case) (caddr case)
+                         (^[] (eval (cadddr case) (interaction-environment)))))))
     (remove-directory* dir)))
 (test-end :exit-on-failure #t)

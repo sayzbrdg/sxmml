@@ -1155,6 +1155,15 @@
                      (sxmml-pmd-binary-output
                       (make-sxmml-output-environment (sxmml-environment)
                         :output (work-file #"nonint-~|tr|.m") :optimize 0))))))
+
+        ;; -O 9 の反復展開後に隣接した相対音量の合成値が 1 命令上限（+127）を超えると変換エラーになる
+        (let ([forms '((mml A "[v*127]2c8"))])
+          (test* "pmd-binary -O 0 では [v*127]2c8 を生成できる"
+                 #t (> (u8vector-length (make-binary-data "relvol-o0" 'pmd-binary forms 0)) 0))
+          (test* "pmd-binary -O 9 では [v*127]2c8 の展開後相対音量合成(+254)が上限超過エラーになる"
+                 (test-error <sxmml-value-error>
+                             "invalid FM relative volume: 254 (expected an integer from -127 to 127)")
+                 (make-binary-data "relvol-o9" 'pmd-binary forms 9)))
       )
     (remove-directory* workdir)))
 

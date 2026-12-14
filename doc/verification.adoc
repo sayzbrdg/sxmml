@@ -10,7 +10,7 @@
 |層 |確認方法 |確認する内容
 |モジュール別 |`make check`、`test.log` |下表のモジュールごとの binding 検査と動作検査。配置先が単一モジュール名であっても、他モジュールや CLI を経由して観測する検査を含む
 |CLI（`sxlc`） |`make check`、`test.log`（`test/test-sxlc.scm`） |実際の CLI を使い、引数・モード・出力先・`-D`・`-O`・診断・終了値・後処理・入力保護・文字コードを確認する
-|製品全体の結合 |`make check`、`test.log`（`test/test-integration.scm`） |PMD（source・binary）、FMP7、MUCOM88 で失敗する入力に対し、0 以外の終了値・診断・既存ファイルやディレクトリ内容の保持を確認する
+|製品全体の結合 |`make check`、`test.log`（`test/test-integration.scm`） |PMD（source・binary）、FMP7、MUCOM88、NSD.Lib で失敗する入力に対し、0 以外の終了値・診断・既存ファイルやディレクトリ内容の保持を確認する
 |計測ツール |`make check`、`test.log`（`tools/test-measure-optimize.scm`、`tools/` があるときだけ） |`tools/measure-optimize.scm` の既定設定、列、オブジェクト数合計、E・W 指定、失敗表示、一時領域の後始末、使用法エラーの終了値 2
 |Emacs モード |`make check-emacs`（`test/test-sxmml-mode.el`、Emacs が必要） |`emacs/sxmml-mode.el` のバックエンド・最適化・タイプ選択、再生コマンド生成、font-lock、インデント、ElDoc、安全ローカル変数
 |意味保持（Q-01） |`make check`（`test/test-ir-meaning.scm`・`test/test-optimizer.scm`） |独立した参照解釈器で最適化前後の時間配置・音高・音量効果を比較する
@@ -37,10 +37,10 @@
 |`test/test-command.scm` |`sxmml.command` |明示的な文脈での設定・音高・音長計算、音符・休符・ポルタメント・リズム発音の IR 生成と集計、反復・`L` の使用規則
 |`test/test-mml.scm` |`sxmml.mml` |通常・リズムの反復回数・脱出・反復内 `L`・重複 `L`、未登録コマンド、音長境界（分母 0・付点・tick 0）
 |`test/test-compiler.scm` |`sxmml.compiler` |`$raise` へのトラック文脈付加、PEG 失敗・非文字列・未定義トラック診断、`#f` 非収集、複数トラックでの本文共有評価と指定順
-|`test/test-processor.scm` |`sxmml.processor` |`mml-repeat`・`mml-echo`・`mml-delay` の加工結果、回数式・引数の 1 回評価と衛生性、名前検査・未登録トラック診断
+|`test/test-processor.scm` |`sxmml.processor` |`mml-repeat`・`mml-echo`・`mml-delay` の加工結果・再発音なし条件・端数処理、回数式・引数の 1 回評価と衛生性、名前検査・未登録トラック診断
 |`test/test-output.scm` |`sxmml.output` |cons 木平坦化、全トラック準備と集計確定、登録環境の非変更、パート検索、必須キーワード・`:jobs` 検査
 |`test/test-ir-meaning.scm` |`test.ir-meaning` |独立した参照解釈器の自己検証と、`match`・`mismatch`・`undecided` 判定の網羅確認
-|`test/test-optimizer.scm` |`sxmml.optimizer` |局所整理・状態追跡・休符結合・反復圧縮・`-O 9` 全幅圧縮、公開手続きの非破壊性、派生 IR・C 比較境界、参照解釈器による意味保持 4 条件
+|`test/test-optimizer.scm` |`sxmml.optimizer` |局所整理・状態追跡・休符結合・反復圧縮・`-O 9` 全幅圧縮、単一 IR 向け公開最適化手続き（全 8 種）の非破壊性、派生 IR・C 比較境界、PMD の R-03 水準別要素数削減、参照解釈器による意味保持 4 条件
 |`test/test-native.scm` |`sxmml.native` |optimizer を読み込まずに必須 C 拡張の汎用入口だけで列を圧縮できること
 |`test/test-repeat-tree.scm` |`sxmml.repeat-tree` |設定検査、独立最小費用との一致、費用・窓幅・C 整数境界・汎用比較の例外処理
 |`test/test-util.scm` |`sxmml.util` |BPM から Timer B 値への正常換算および範囲外 `<sxmml-value-error>` の診断
@@ -48,19 +48,19 @@
 |`test/test-sxmml.scm` |`sxmml` |集約モジュール `sxmml` の binding 検査のみ（動作検査は各構成モジュールで実施）
 |`test/test-pmd.scm` |`sxmml.backend.pmd`、`sxmml.backend.pmd-source` |PMD4/PMD3 ソース出力、音色・ソフト／ハードウェア LFO（`#`・`H`・`#D`、到達状態解析、最適化）・エンベロープ・メタデータ・リズム・PPZ8、出力値検査、直接 IR での `L` 重複拒否、明示環境・出力先 `#f`。MC.EXE の受理や演奏は範囲外
 |`test/test-pmd-binary.scm` |`sxmml.backend.pmd-binary` |PMD4/PMD3 バイナリ出力、音色表・ハードウェア LFO（`0xE0`・`0xE1`・`0xE4`、PMD3 3 値拒否）・再現性・サイズ・tick 上限、直接 IR 検査、手作り音色の境界、明示環境・出力先 `#f`。固定期待値のうち MC.EXE / MC33.EXE と照合済みのものはテストコメントで区別する
-|`test/test-fmp7.scm` |`sxmml.backend.fmp7` |FMP7 のパート割当、反復構造検査・最適化、LFO 到達状態解析
-|`test/test-fmp7-source.scm` |`sxmml.backend.fmp7-source` |FMP7 の CP932・CRLF 出力、採番、LFO・エンベロープ・PCM 参照検査、値エラー、メタデータ・定義・本文の生成。FMC7 によるコンパイルや演奏は範囲外
-|`test/test-mucom88.scm` |`sxmml.backend.mucom88` |MUCOM88 の既定トラック・一括改名・パート選択、16 段入れ子上限と LFO 関連命令除外フィルタ付き最適化、曲全体発振器速度算出、FM `yTL`・移調・リズム 7 値音量・ソフト／ハードウェア LFO 状態解析と有限反復の不動点維持判定、FM 音色採番（1～32）・メタデータ・値域検査
-|`test/test-mucom88-source.scm` |`sxmml.backend.mucom88-source` |MUCOM88 の CP932・CRLF 出力、書式 1 音色・デフォルト音長・255 超分割・ポルタメント・不動点反復の維持出力・ハードウェア LFO（`y$22`・`H` 統合・ソフト LFO 併用・最適化等価性）・行折り返し・並列再現性・失敗時既存ファイル保持。Open MUCOM88 による演奏は範囲外
+|`test/test-fmp7.scm` |`sxmml.backend.fmp7` |FMP7 のパート割当、反復構造・複数 `L` 検査、R-03 水準別要素数削減、LFO 到達状態解析
+|`test/test-fmp7-source.scm` |`sxmml.backend.fmp7-source` |FMP7 の CP932・CRLF 出力、採番、LFO・エンベロープ・PCM 参照検査、値エラー、最適化による 1 命令上限超過、メタデータ・定義・本文の生成。FMC7 によるコンパイルや演奏は範囲外
+|`test/test-mucom88.scm` |`sxmml.backend.mucom88` |MUCOM88 の既定トラック・一括改名・パート選択、16 段入れ子上限と LFO 関連命令除外フィルタ付き最適化・R-03 水準別要素数削減、曲全体発振器速度算出、FM `yTL`・移調・リズム 7 値音量・ソフト／ハードウェア LFO 状態解析と有限反復の不動点維持判定、FM 音色採番（1～32）・メタデータ・値域検査
+|`test/test-mucom88-source.scm` |`sxmml.backend.mucom88-source` |MUCOM88 の CP932・CRLF 出力、書式 1 音色・デフォルト音長・255 超分割・ポルタメント・不動点反復の維持出力・ハードウェア LFO（`y$22`・`H` 統合・ソフト LFO 併用・最適化等価性）・最適化による相対合成上限超過・行折り返し・並列再現性・失敗時既存ファイル保持。Open MUCOM88 による演奏は範囲外
 |`test/test-nsdlib.scm` |`sxmml.backend.nsdlib` |反復と曲末ループを経る NSD.Lib の LFO 有効状態・再開先解析（`sxmml.backend.nsdlib-source` 経由）
-|`test/test-nsdlib-source.scm` |`sxmml.backend.nsdlib-source` |NSD.Lib のトラック割当、UTF-8 出力、採番、DPCM 割当表、値エラー、失敗時の既存ファイル保持。nsc とプレイヤーは範囲外
-|`test/test-sxlc.scm` |なし |CLI の引数・`-m`・`-l`・`-o`・`-O`・`-j`・`-D`・`-c`・`-w`（`wslpath` なし環境での条件付き検査含む）・診断・終了値・出力先決定
-|`test/test-integration.scm` |なし |pmd-source・pmd-binary・fmp7・mucom88 の読み込み・生成・出力失敗、反復回数 0 における終了値・診断・既存ファイル保持、および PMD・MUCOM88 両対応ハードウェア LFO ソースの統合変換
+|`test/test-nsdlib-source.scm` |`sxmml.backend.nsdlib-source` |NSD.Lib のトラック割当、UTF-8 出力、採番、波形・DPCM・`offsetpcm`・メタデータ・パターン境界検査、出力先 `#f`・直接 IR 複数 `L` 拒否、全最適化水準不変、失敗時の既存ファイル保持。nsc とプレイヤーは範囲外
+|`test/test-sxlc.scm` |なし |CLI の引数・`-m`・`-l`・`-v`・`-h`・`++--++`・`-o`・`-O`・`-j`・`-D`・`-c`・`-w`（`wslpath` なし環境での条件付き検査含む）・tick/`loop` 表示・`(exit)` 引継ぎ・診断・終了値・出力先決定
+|`test/test-integration.scm` |なし |pmd-source・pmd-binary・fmp7・mucom88・nsdlib の読み込み・生成・出力失敗、反復回数 0 における終了値・診断・既存ファイル保持、および PMD・MUCOM88 両対応ハードウェア LFO ソースおよび PMD4 FM3EX ソースの統合変換
 |`tools/test-gen-internal-ref.scm` |なし |内部リファレンス自動生成ツール `tools/gen-internal-ref.scm` の 3 層抽出・特殊定義・異常系検査、および現行リポジトリに対する一時ディレクトリへの生成検証
 |`tools/test-measure-optimize.scm` |なし |計測ツールの既定設定・出力列・オブジェクト数集計・`E`/`W` 指定・失敗表示・後始末・使用法エラー
 |===
 
-本体 24 モジュールすべてと比較器 `test.ir-meaning` の計 25 モジュールを `test-module` で binding 検査している。モジュール別ファイルへの配置だけで単体試験が充足したとは扱わず、保証の不足は link:https://github.com/sayzbrdg/sxmml/issues/9[issue #9] 等で管理する。
+本体 24 モジュールすべてと比較器 `test.ir-meaning` の計 25 モジュールを `test-module` で binding 検査している。モジュール別ファイルへの配置だけで単体試験が充足したとは扱わず、恒久的な保証範囲・制約・対象外は本書で管理し、個別の不足や不具合が見つかった場合は都度 GitHub の issue で扱う。
 
 [[要求と検証の対応]]
 == 要求と検証の対応
@@ -100,15 +100,15 @@
 
 基本組合せのテストは、再指定の除去後に休符を結合した値と音長を直接確認する。反復圧縮付きの組合せは、バックエンドから呼び出して生成される反復構造を確認するテストも持つ。`tools/test-measure-optimize.scm` には、同一入力の `O2`・`O3`・`O4` で最終 IR 数が `21`・`11`・`9` となる集計検査がある。
 
-[[pmdの要求値との対応]]
-=== PMD の要求値との対応
+[[各バックエンドの要求値との対応]]
+=== 各バックエンドの要求値との対応
 
-整数の最適化要求値から処理を選ぶのはバックエンドの責務である。PMD 両バックエンドは共通の `sxmml-pmd-ir-optimize` を使い、CLI の `-O` に次のように対応する。FMP7・MUCOM88 も同じ段階構成で最適化し、バックエンド固有の保護対象と制約は xref:behavior-spec.adoc#最適化で保護する範囲と割り切る範囲[外部動作仕様] に定める（NSD.Lib は最適化を行わない）。
+整数の最適化要求値から処理を選ぶのはバックエンドの責務である。PMD 両バックエンド（`sxmml-pmd-ir-optimize`）、FMP7（`sxmml-fmp7-ir-optimize`）、MUCOM88（`sxmml-mucom88-ir-optimize`）はいずれも共通の `sxmml-backend-ir-optimize` を用い、CLI の `-O` に次の段階構成で対応する。バックエンド固有の保護対象と反復入れ子上限の差（PMD は 32 段、FMP7 は圧縮生成 32 段、MUCOM88 は 16 段）は xref:behavior-spec.adoc#最適化で保護する範囲と割り切る範囲[外部動作仕様] に定める。NSD.Lib はどの最適化水準でも最適化器を呼び出さず、入力順のまま出力する（`test/test-nsdlib-source.scm` で `-O 0`～`-O 4`・`-O 9` の一致を確認）。
 
 [cols="1,3",options="header"]
 |===
-|PMD の要求値 |選択する処理
-|0 以下 |平坦化済みの IR 列をそのまま返す
+|要求値（PMD・FMP7・MUCOM88 共通） |選択する処理
+|0 以下 |平坦化済みの IR 列をそのまま返す（前処理による正規化・検証のみ）
 |1 |局所整理
 |2 |基本組合せ（局所整理・不要再指定の除去・休符結合）
 |3 |通常の反復圧縮付きの組合せ
@@ -116,11 +116,11 @@
 |9 を除く 4 以上 |小さい既存反復の展開を伴う反復圧縮付きの組合せ
 |===
 
-`test/test-optimizer.scm` は PMD の選択を通した IR 列や生成物も確認する。`test/test-sxlc.scm` では `-O 2`・`-O 3`・`-O 4`・`-O 8`・`-O 9`・`-O 10` について、CLI 表示と生成物への反映を確認する。`-O 9` の検査では休符の展開順で出力 IR 数が変わる入力、同数時の選択、展開を保留する反復、警告の境界、複数トラックの逐次・並列出力の一致を扱う。
+`test/test-optimizer.scm`（PMD）、`test/test-fmp7.scm`（FMP7）、`test/test-mucom88.scm`（MUCOM88）で、各バックエンドの最適化入口を通した水準別の要素数削減と固有保護を確認している。`test/test-sxlc.scm` では `-O 2`・`-O 3`・`-O 4`・`-O 8`・`-O 9`・`-O 10` について CLI 表示と生成物への反映を確認し、`-O 9` の検査では休符の展開順で出力 IR 数が変わる入力、同数時の選択、展開を保留する反復、警告の境界、複数トラックの逐次・並列出力の一致を扱う。
 
-同一入力を要求値ごとに独立した Gauche プロセスで評価し、平坦化と `sxmml-pmd-ir-optimize` の結果の要素数を `length` で数える。要求値 0 では平坦化だけを行い、最適化前の比較基準とする。
+同一入力を要求値ごとに独立した Gauche プロセスで評価し、平坦化と各バックエンドの最適化入口（例：`sxmml-pmd-ir-optimize`・`sxmml-fmp7-ir-optimize`・`sxmml-mucom88-ir-optimize`）の結果の要素数を `length` で数える。要求値 0 では最適化を行わず、比較基準とする。
 
-README の導入手順でインストールしたモジュールが読み込めるシェルで次を実行する。
+README の導入手順でインストールしたモジュールが読み込めるシェルで次を実行する（FMP7 では `sxmml.backend.fmp7` / `sxmml-fmp7-ir-optimize`、MUCOM88 では `sxmml.backend.mucom88` / `sxmml-mucom88-ir-optimize` へ読み替える）。
 
 [source,console]
 ----
@@ -129,14 +129,20 @@ gosh -e '(use sxmml)' -e '(use sxmml.backend.pmd)' -e '(define-track G)' -e '(mm
 gosh -e '(use sxmml)' -e '(use sxmml.backend.pmd)' -e '(define-track G)' -e '(mml G "v8v8c8r8r8")' -e '(print (length (sxmml-pmd-ir-optimize (sxmml-ir-flatten (slot-ref (sxmml-track-get (quote G)) (quote compiled-data))) 2)))' -E exit
 ----
 
-この例では順に `5`、`4`、`3` となる。要求値 1 の局所整理で重複音量指定を整理し、要求値 2 の基本組合せでは隣接する休符も結合する。その他の代表入力は次のとおりである。
+この例では順に `5`、`4`、`3` となる。要求値 1 の局所整理で重複音量指定を整理し、要求値 2 の基本組合せでは隣接する休符も結合する。PMD・FMP7・MUCOM88 共通の代表 6 入力に対する水準別の平坦化 IR 要素数は次のとおりであり、上記 3 テストスイートで固定検査している。
 
-* `r8r8r8r8r8r8r8r8`: 要求値 0・1 で `8`、要求値 2 で `1`
-* `c8d8c8d8c8d8c8d8`: 要求値 2 まで `8`、要求値 3・4 で `4`（`++[cd]4++`）
-* `++[c8c8c8c8c8c8]2++`: 要求値 2 まで `8`、要求値 3 で `5`（`++[[c]6]2++`）、要求値 4 で `3`（`++[c]12++`）
-* `++[c8c8c8c8]2++`: 要求値 3 まで `6`、要求値 4 で `3`（`++[c]8++`）
+[cols="3,1,1,1,1,1,1,3",options="header"]
+|===
+|入力 |`0` |`1` |`2` |`3` |`4` |`9` |主な削減内容
+|`v8v8c8r8r8` |5 |4 |3 |3 |3 |3 |`-O 1` で重複音量整理、`-O 2` で休符結合
+|`r8r8r8r8r8r8r8r8` |8 |8 |1 |1 |1 |1 |`-O 2` で連続休符を 1 要素へ結合
+|`c8d8c8d8c8d8c8d8` |8 |8 |8 |4 |4 |4 |`-O 3` 以上で `++[cd]4++` へ反復圧縮
+|`++[c8c8c8c8c8c8]2++` |8 |8 |8 |5 |3 |3 |`-O 3` で `++[[c]6]2++`、`-O 4` 以上で展開再圧縮し `++[c]12++`
+|`++[c8c8c8c8]2++` |6 |6 |6 |6 |3 |3 |`-O 4` 以上で小反復を展開再圧縮し `++[c]8++`
+|`++[v8c8]2++` |4 |4 |4 |4 |4 |3 |`-O 9` で展開後基本整理を選び `v8 c8 c8` の 3 要素へ削減
+|===
 
-最適化処理は link:../sxmml/optimizer.scm[`sxmml/optimizer.scm`]、`length` は link:https://practical-scheme.net/vault/Gauche-0.9.15-refe.pdf[Gauche 0.9.15 Users' Reference, 6.6.5 List accessors and modifiers] を参照する。
+最適化処理は link:../sxmml/optimizer.scm[`sxmml/optimizer.scm`]、バックエンド共通ディスパッチは link:../sxmml/backend-util.scm[`sxmml/backend-util.scm`]、`length` は link:https://practical-scheme.net/vault/Gauche-0.9.15-refe.pdf[Gauche 0.9.15 Users' Reference, 6.6.5 List accessors and modifiers] を参照する。
 
 [[q-01-音楽的な意味の保持]]
 == Q-01 音楽的な意味の保持
@@ -204,12 +210,12 @@ link:../README.md#最初の変換[README の導入手順] で配置した `sxlc`
 
 `-w` と後処理の組み合わせは、`wslpath` のある環境で Windows 形式のパスと引数個数、後処理の CP932 の出力が UTF-8 に変換されて表示されることを確認する。`make check` は引数をそのまま返すモック `wslpath` を用意して出力の変換だけを確かめ、実際のパスの変換は確かめない。生成物を実際の Windows ツールへ渡す確認は、パス変換の確認とは別に行う。
 
-[[未実装残る検証]]
-== 未実装・残る検証
+[[検証の制約と対象外]]
+== 検証の制約と対象外
 
-* 公開機能の境界入力は、binding 検査に加えて動作検証を行う。動作テストの対応状況は link:https://github.com/sayzbrdg/sxmml/issues/9[issue #9] を参照する。
-* `mml-echo` の複数トラック形の現在の動作と再現手順は link:https://github.com/sayzbrdg/sxmml/issues/6[issue #6] を参照する。
-* 配布アーカイブからの導入は `tools/distcheck.sh` で確認する。標準配置と man の参照、外部ツール・実機／実ドライバーとの接続は各環境で確認し、xref:release-guide.adoc#リリース確認のチェックリスト[リリース確認のチェックリスト] に記録する。
+* 公開機能（xref:behavior-spec.adoc[外部動作仕様]・xref:sxmml-reference-manual.adoc[MML 記述者向けリファレンス] に明記された全公開入口とその契約）は、binding 検査に加えて代表条件・境界入力で動作検証する。全入力の組み合わせ網羅は対象外とし、個別の検証不足や不具合が見つかった場合は都度 GitHub の issue で管理する。
+* 最適化の意味保持（Q-01）の残る対応範囲・制約は link:https://github.com/sayzbrdg/sxmml/issues/8[issue #8] で管理する。
+* 配布アーカイブからの導入は `tools/distcheck.sh` で確認する。標準配置と man の参照、外部ツール（MC.EXE / FMC7 / Open MUCOM88 / nsc 等）・実機／実ドライバーとの接続および演奏確認は自動テストの対象外とし、各環境で確認して xref:release-guide.adoc#リリース確認のチェックリスト[リリース確認のチェックリスト] に記録する。
 
 [[関連資料]]
 == 関連資料

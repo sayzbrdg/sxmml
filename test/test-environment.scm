@@ -388,10 +388,18 @@
                            [e (caught (^[] (eval '(define-track (B A) :sound-source (if (sxmml-track-get 'B) 17 'opn)) (interaction-environment))))])
                       (list (sxmml-value-error? e) (eq? ctx (sxmml-track-get 'melody))
                             (sxmml-track-get 'A) (and-let1 b (sxmml-track-get 'B) (slot-ref b 'sound-source))))))))
-        (test* "解像度0は値エラーになる"
-               (test-error <sxmml-value-error> "invalid resolution: 0 (expected a positive integer)")
+        (test* "解像度の初期値と設定後の取得ができる"
+               '(24 48)
                (parameterize ([sxmml-environment (make <sxmml-environment>)])
-                 (sxmml-resolution 0)))
+                 (let1 initial (sxmml-resolution-get)
+                   (sxmml-resolution-set! 48)
+                   (list initial (sxmml-resolution-get)))))
+        (dolist [bad '(0 -1 1.5 "24" #f)]
+          (test* #"不正な解像度は値エラーになる: ~bad"
+                 (test-error <sxmml-value-error>
+                             (format "invalid resolution: ~s (expected a positive integer)" bad))
+                 (parameterize ([sxmml-environment (make <sxmml-environment>)])
+                   (sxmml-resolution bad))))
         (test* "空のdefine-trackはフォーム構文エラーになる"
                (test-error <sxmml-form-syntax-error> "define-track requires at least one track name")
                (eval '(define-track ()) (interaction-environment)))
