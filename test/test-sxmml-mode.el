@@ -469,6 +469,14 @@
                  "(define-envelope E1 extended\n  '(1 2 3 4))"))
   (should (equal (sxmml-test-indent "(define-opn-voice 0 (4 7)\n(31 0 0 15 0 20 0 1 3)\n(31 0 0 15 0 20 0 1 3))")
                  "(define-opn-voice 0 (4 7)\n  (31 0 0 15 0 20 0 1 3)\n  (31 0 0 15 0 20 0 1 3))"))
+  ;; 新 6 行書式の define-opn-voice は indent-region で変化しない
+  (let ((voice6 (concat "(define-opn-voice lead-synthe  (004 007)   ; alg fbl\n"
+                        "  ;;  ar  dr  sr  rr  sl  tl  ks  ml  dt am\n"
+                        "  (  028 000 000 000 000 025 000 001 003 000)\n"
+                        "  (  022 009 001 007 001 004 000 005 007 000)\n"
+                        "  (  025 000 000 000 000 042 000 001 000 000)\n"
+                        "  (  025 009 001 007 001 000 001 001 000 000))\n")))
+    (should (equal (sxmml-test-indent voice6) voice6)))
   (should (equal (sxmml-test-indent "(sxmml-opm-voice-set! 'v '(4 7)\n'(31 0 0 15 0 20 0 1 3 0 0))")
                  "(sxmml-opm-voice-set! 'v '(4 7)\n  '(31 0 0 15 0 20 0 1 3 0 0))"))
   (should (equal (sxmml-test-indent "(sxmml-pcm-voice-set! 'kick\n'(1 0))")
@@ -570,4 +578,12 @@
     (pcase-let ((`(,ret ,captured) (sxmml-test-eldoc-at (nth 0 case) (nth 1 case))))
       (should-not ret)
       (should-not captured))))
+
+(ert-deftest sxmml-mode-voice-keybindings ()
+  (with-temp-buffer
+    (sxmml-mode)
+    (should (eq (key-binding (kbd "C-c C-v v")) #'sxmml-voice-browse))
+    (should (eq (key-binding (kbd "C-c C-v C-v")) #'sxmml-voice-browse))
+    (should (eq (key-binding (kbd "C-c C-v l")) #'sxmml-voice-insert-lfo))
+    (should (eq (key-binding (kbd "C-c C-v e")) #'sxmml-voice-export))))
 

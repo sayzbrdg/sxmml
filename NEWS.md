@@ -2,6 +2,10 @@
 
 ## 未リリース
 
+### 追加・変更
+
+- Emacs 用 `sxmml-mode` に OPN 音色・LFO カタログ（`.sxd`）連携機能（`emacs/sxmml-voice.el`）を追加した。`sxmml-voice-library-files` に指定したカタログファイルを都度読み込み（複数時後勝ち、`utf-8-unix`）、2 ペインの音色ブラウザ（`C-c C-v v` / `C-c C-v C-v`）でパラメータ値・プリセット・参照 LFO のバックエンド別値を確認しながら、プリセット変数（カーソル位置）と `define-opn-voice` 本体（`Local Variables:` 直前またはバッファ末尾）の一括挿入（`atomic-change-group` 対応）、LFO の手動挿入（`C-c C-v l` / ブラウザ内 `l`）、および曲ソースの `define-opn-voice` を確認バッファ経由で `.sxd` へ書き戻す機能（`C-c C-v e`、同名 ID のインプレース置換・字句／範囲検証付き）を利用できる（#277）。
+
 ### 内部実装・文書の整理
 
 - `sxmml-resolution-set!`（`sxmml-resolution`）が正の正確な整数のみを受理するよう `exact-integer?` 検査へ統一し、`24.0` などの不正確な整数を `<sxmml-value-error>` で拒否するようにした。あわせて引数なしの `(define-track)` で他の定義マクロと同じくフォーム位置付きの `<sxmml-form-syntax-error>` を送出するようにした（#274）。
