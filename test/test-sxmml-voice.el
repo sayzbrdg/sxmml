@@ -489,3 +489,226 @@
         (let ((text (buffer-string)))
           (should-not (string-match-p "(define !" text))
           (should (string-match-p "(mml A \"c8\")\n\n(define-opn-voice lead-synthe" text)))))))
+
+(ert-deftest sxmml-voice-case-sensitivity-and-boundaries ()
+  ;; 大文字 ID は拒否される (case-fold-search が t でも)
+  (let ((case-fold-search t))
+    (should-not (sxmml-voice--valid-id-p 'Lead-1))
+    (should-not (sxmml-voice--valid-id-p 'A))
+    (should (sxmml-voice--valid-id-p 'lead-1))
+    ;; M{...} / H{...} は大文字のみ抽出（小文字 m/h は無視）
+    (should (equal (sxmml-voice--extract-lfo-refs '((default . "m{bad A} h{bad2} M{vib A} H{osc1}")))
+                   '(vib osc1)))
+    ;; 数値トークン末尾 1 文字が消えないこと・大文字小文字を区別すること
+    (should (equal (sxmml-voice--match-and-strip-voice-token "@8c" 8) "c"))
+    (should (equal (sxmml-voice--match-and-strip-voice-token "v110 @8x" 8) "v110 x"))
+    (should (equal (sxmml-voice--match-and-strip-voice-token "@8" 8) ""))
+    (should-not (sxmml-voice--match-and-strip-voice-token "@{LEAD} v100" 'lead))
+    ;; !nil / !t から禁止キーを生成しない
+    (should (eq (sxmml-voice--derive-preset-key "!nil" "foo" '("!" . "")) 'default))
+    (should (eq (sxmml-voice--derive-preset-key "!t" "foo" '("!" . "")) 'default)))
+  ;; 未知トップレベル要素内の大文字 T / NIL は禁止リテラルと誤認されない
+  (sxmml-voice-test-with-temp-dir dir
+    (let* ((f (expand-file-name "upper.sxd" dir))
+           (sxmml-voice-library-files (list f)))
+      (sxmml-voice-test-write-file
+       f
+       "(other-form T NIL)\n(opn-voice valid-tone (voice (0 7) (0 0 0 0 0 0 0 0 0 0) (0 0 0 0 0 0 0 0 0 0) (0 0 0 0 0 0 0 0 0 0) (0 0 0 0 0 0 0 0 0 0)))\n")
+      (should (= 1 (length (plist-get (sxmml-voice--load-catalog) :voices))))
+      ;; 一方で大文字 ID の opn-voice は拒否される
+      (sxmml-voice-test-write-file
+       f
+       "(opn-voice Bad-ID (voice (0 7) (0 0 0 0 0 0 0 0 0 0) (0 0 0 0 0 0 0 0 0 0) (0 0 0 0 0 0 0 0 0 0) (0 0 0 0 0 0 0 0 0 0)))\n")
+      (should-error (sxmml-voice--load-catalog) :type 'user-error))))
+
+(ert-deftest sxmml-voice-insert-spacing-line-number-and-edge-positions ()
+  (sxmml-voice-test-with-temp-dir dir
+    (let* ((f (expand-file-name "lib.sxd" dir))
+           (sxmml-voice-library-files (list f))
+           (sxmml-voice-preset-name-format "!%s"))
+      (sxmml-voice-test-write-file f sxmml-voice-test-sample-sxd)
+      ;; 小文字 Local variables: でも case-fold-search nil 環境下で検出でき、空行が増殖しない
+      (with-temp-buffer
+        (sxmml-mode)
+        (setq-local case-fold-search nil)
+        (insert "(mml A \"c8\")\n\n"
+                (concat ";; Local " "variables:\n")
+                ";; coding: utf-8\n"
+                ";; End:\n")
+        (goto-char (point-min))
+        (sxmml-voice--insert-into-buffer (current-buffer) 'lead-synthe '(default) nil)
+        (let ((text (buffer-string)))
+          (should-not (string-match-p "\n\n\n" text))
+          (should (string-match-p
+                   (concat "))\n\n;; Local " "variables:\n")
+                   text))))
+      ;; バッファ末尾 (point-max) にカーソルがある状態で挿入しても前行に連結せず、報告行番号も正確
+      (with-temp-buffer
+        (sxmml-mode)
+        (insert "(mml A \"c8\")\n")
+        (goto-char (point-max))
+        (let (last-msg)
+          (cl-letf (((symbol-function 'message)
+                     (lambda (fmt &rest args) (setq last-msg (apply #'format fmt args)))))
+            (sxmml-voice--insert-into-buffer (current-buffer) 'lead-synthe '(default) nil))
+          (should (string-prefix-p "(mml A \"c8\")\n(define !lead-synthe " (buffer-string)))
+          (should (string-match-p "定義: L4" last-msg))))
+      ;; 空バッファでもプリセットと音色定義の間に空行が入る
+      (with-temp-buffer
+        (sxmml-mode)
+        (sxmml-voice--insert-into-buffer (current-buffer) 'lead-synthe '(default) nil)
+        (should (string-match-p "(define !lead-synthe [^\n]+\n\n(define-opn-voice lead-synthe" (buffer-string)))))))
+
+(ert-deftest sxmml-voice-export-validation-and-resource-safety ()
+  (sxmml-voice-test-with-temp-dir dir
+    (let* ((f1 (expand-file-name "first.sxd" dir))
+           (f2 (expand-file-name "second.sxd" dir))
+           (sxmml-voice-library-files (list f1 f2))
+           (sxmml-voice-library-export-file f1))
+      (sxmml-voice-test-write-file f1 sxmml-voice-test-sample-sxd)
+      (sxmml-voice-test-write-file f2 ";; -*- mode: scheme; coding: utf-8-unix -*-\n")
+      ;; AL/FB に Scheme 式を含んでもクラッシュせず警告付きで確認バッファへ渡る
+      (with-temp-buffer
+        (sxmml-mode)
+        (insert "(define-opn-voice expr-alfb ((+ 2 2) 7)\n"
+                "  (28 0 0 0 0 25 0 1 3 0)\n"
+                "  (22 9 1 7 1 4 0 5 7 0)\n"
+                "  (25 0 0 0 0 42 0 1 0 0)\n"
+                "  (25 9 1 7 1 0 1 1 0 0))\n")
+        (goto-char (point-min))
+        (sxmml-voice-export)
+        (should (string-match-p (regexp-quote "((+ 2 2) 007)") (buffer-string)))
+        (should (string-match-p "Scheme 式" (buffer-string)))
+        (sxmml-voice-export-cancel))
+      ;; 12 値 (dt2=2, seg=0, am=1) と 10 値が混在したとき全 4 OP が 12 値列へ揃う
+      (with-temp-buffer
+        (sxmml-mode)
+        (insert "(define-opn-voice dt2-tone (4 7)\n"
+                "  (28 0 0 0 0 25 0 1 3 2 0 1)\n"
+                "  (22 9 1 7 1 4 0 5 7 0)\n"
+                "  (25 0 0 0 0 42 0 1 0 0)\n"
+                "  (25 9 1 7 1 0 1 1 0 1))\n")
+        (goto-char (point-min))
+        (sxmml-voice-export)
+        (let ((draft (buffer-string)))
+          (should (string-match-p "dt2 seg  am" draft))
+          (should (string-match-p "(  028 000 000 000 000 025 000 001 003 002 000 001)" draft))
+          (should (string-match-p "(  025 009 001 007 001 000 001 001 000 000 000 001)" draft)))
+        (sxmml-voice-export-cancel))
+      ;; ドット対・空リスト ()・未知フィールド・重複プリセットキーを user-error で拒否
+      (with-temp-buffer
+        (sxmml-mode)
+        (insert "(define-opn-voice lead-synthe (4 7)\n"
+                "  (28 0 0 0 0 25 0 1 3 0)\n"
+                "  (22 9 1 7 1 4 0 5 7 0)\n"
+                "  (25 0 0 0 0 42 0 1 0 0)\n"
+                "  (25 9 1 7 1 0 1 1 0 0))\n")
+        (goto-char (point-min))
+        (sxmml-voice-export)
+        (let ((orig (buffer-string)))
+          (dolist (bad-edit '(("(tags)" . "(tags a . b)")
+                              ("(tags)" . "()")
+                              ("(category)" . "(categry lead)")
+                              ("(presets)" . "(presets (default \"v100\") (default \"v110\"))")))
+            (erase-buffer)
+            (insert orig)
+            (goto-char (point-min))
+            (search-forward (car bad-edit))
+            (replace-match (cdr bad-edit) t t)
+            (should-error (sxmml-voice-export-commit) :type 'user-error))
+          ;; 正しい内容に戻し、上書き確認で n を押したとき tbuf がリークしないこと
+          (erase-buffer)
+          (insert orig)
+          (should-not (find-buffer-visiting f1))
+          (cl-letf (((symbol-function 'y-or-n-p) (lambda (_) nil)))
+            (should-not (sxmml-voice-export-commit)))
+          (should-not (find-buffer-visiting f1))
+          ;; narrow-to-region 中の既存バッファに対しても重複させずインプレース置換できること
+          (let ((tbuf (find-file-noselect f1)))
+            (unwind-protect
+                (progn
+                  (with-current-buffer tbuf
+                    (goto-char (point-min))
+                    (narrow-to-region (point-min) (+ (point-min) 40)))
+                  (cl-letf (((symbol-function 'y-or-n-p) (lambda (_) t)))
+                    (should (sxmml-voice-export-commit))))
+              (when (buffer-live-p tbuf)
+                (kill-buffer tbuf))))
+          (let ((f1-text (sxmml-voice-test-read-file f1)))
+            (should (= 1 (with-temp-buffer
+                           (insert f1-text)
+                           (how-many "(opn-voice lead-synthe\\_>" (point-min) (point-max))))))))
+      ;; C-u 付き sxmml-voice-export で保存先ファイルを選択できる
+      (with-temp-buffer
+        (sxmml-mode)
+        (insert "(define-opn-voice custom-dest (4 7)\n"
+                "  (28 0 0 0 0 25 0 1 3 0)\n"
+                "  (22 9 1 7 1 4 0 5 7 0)\n"
+                "  (25 0 0 0 0 42 0 1 0 0)\n"
+                "  (25 9 1 7 1 0 1 1 0 0))\n")
+        (goto-char (point-min))
+        (cl-letf (((symbol-function 'completing-read) (lambda (&rest _) f2)))
+          (sxmml-voice-export t))
+        (should (equal sxmml-voice--export-target-file f2))
+        (sxmml-voice-export-cancel)))))
+
+(ert-deftest sxmml-voice-browser-edge-cases ()
+  (sxmml-voice-test-with-temp-dir dir
+    (let* ((f (expand-file-name "edge.sxd" dir))
+           (sxmml-voice-library-files (list f)))
+      (sxmml-voice-test-write-file
+       f
+       "(lfo-preset vib-std (backends (pmd 12 1 7 3) (mucom88 12 2 9 3)))
+        (opn-voice alt-only
+          (presets (bright \"v110 M{missing-lfo A} Mt\"))
+          (voice (0 7) (0 0 0 0 0 0 0 0 0 0) (0 0 0 0 0 0 0 0 0 0) (0 0 0 0 0 0 0 0 0 0) (0 0 0 0 0 0 0 0 0 0)))
+        (opn-voice no-preset
+          (voice (0 7) (0 0 0 0 0 0 0 0 0 0) (0 0 0 0 0 0 0 0 0 0) (0 0 0 0 0 0 0 0 0 0) (0 0 0 0 0 0 0 0 0 0)))
+        (opn-voice with-vib
+          (presets (default \"v110 M{vib-std A} Mt\"))
+          (voice (0 7) (0 0 0 0 0 0 0 0 0 0) (0 0 0 0 0 0 0 0 0 0) (0 0 0 0 0 0 0 0 0 0) (0 0 0 0 0 0 0 0 0 0)))")
+      (with-temp-buffer
+        (sxmml-mode)
+        (setq-local sxmml-default-mode "mucom88")
+        (let ((orig-buf (current-buffer)))
+          (sxmml-voice-browse)
+          ;; ブラウザ上で再起動しても source-buffer が壊れない
+          (sxmml-voice-browse)
+          (should (eq sxmml-voice--source-buffer orig-buf))
+          ;; alt-only で未登録 LFO 挿入 -> user-error かつブラウザは閉じない
+          (goto-char (point-min))
+          (while (and (not (eobp)) (not (eq (tabulated-list-get-id) 'alt-only)))
+            (forward-line 1))
+          (should-error (sxmml-voice-browser-insert-lfo) :type 'user-error)
+          (should (eq major-mode 'sxmml-voice-browser-mode))
+          ;; P で空選択 -> user-error かつブラウザは閉じない
+          (cl-letf (((symbol-function 'completing-read-multiple) (lambda (&rest _) nil)))
+            (should-error (sxmml-voice-browser-insert-presets) :type 'user-error))
+          (should (eq major-mode 'sxmml-voice-browser-mode))
+          ;; with-vib で l -> target-buffer の sxmml-default-mode ("mucom88") が既定候補になる
+          (goto-char (point-min))
+          (while (and (not (eobp)) (not (eq (tabulated-list-get-id) 'with-vib)))
+            (forward-line 1))
+          (let (captured-default)
+            (cl-letf (((symbol-function 'completing-read)
+                       (lambda (_p _c &optional _pr _rm _ii _h def)
+                         (setq captured-default def)
+                         (or def "pmd"))))
+              (sxmml-voice-browser-insert-lfo))
+            (should (equal captured-default "mucom88")))
+          (should (eq (current-buffer) orig-buf))
+          (should (string-match-p "(define-lfo vib-std '(12 2 9 3))" (buffer-string)))
+          ;; default なし音色 alt-only の RET -> 先頭プリセット bright が選ばれる
+          (sxmml-voice-browse)
+          (goto-char (point-min))
+          (while (and (not (eobp)) (not (eq (tabulated-list-get-id) 'alt-only)))
+            (forward-line 1))
+          (sxmml-voice-browser-insert-default)
+          (should (string-match-p "(define !alt-only-bright \"@{alt-only} v110 M{missing-lfo A} Mt\")" (buffer-string)))
+          ;; プリセットなし音色 no-preset の RET -> 音色のみ末尾挿入
+          (sxmml-voice-browse)
+          (goto-char (point-min))
+          (while (and (not (eobp)) (not (eq (tabulated-list-get-id) 'no-preset)))
+            (forward-line 1))
+          (sxmml-voice-browser-insert-default)
+          (should (string-match-p "(define-opn-voice no-preset" (buffer-string))))))))

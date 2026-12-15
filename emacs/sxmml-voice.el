@@ -86,9 +86,10 @@ nil の場合はプリセット変数定義の自動生成・自動抽出を行�
 
 (defun sxmml-voice--valid-id-p (sym)
   "SYM がカタログ ID 規約に適合するシンボルであれば非 nil を返す。"
-  (and (symbolp sym)
-       (not (memq sym '(nil t)))
-       (string-match-p sxmml-voice--id-regexp (symbol-name sym))))
+  (let ((case-fold-search nil))
+    (and (symbolp sym)
+         (not (memq sym '(nil t)))
+         (string-match-p sxmml-voice--id-regexp (symbol-name sym)))))
 
 (defun sxmml-voice--operator-ranges (len)
   "オペレータ要素数 LEN (9〜12) に対応する範囲定義リストを返す。"
@@ -103,7 +104,7 @@ nil の場合はプリセット変数定義の自動生成・自動抽出を行�
   "OP (9〜12 個の整数リスト) を検査し、負 DT 正規化・10 値化を行ったリストを返す。
 11 値で SEG=0、12 値で DT2=0 かつ SEG=0 の場合は末尾 AM を保ったまま 10 値へ正規化する。
 それ以外の 11/12 値は末尾 AM の並びを保ったまま返す。違反時は `user-error'。"
-  (unless (listp op)
+  (unless (proper-list-p op)
     (user-error "%s: オペレータはリストで指定してください: %S" (or label "voice") op))
   (let* ((len (length op))
          (ranges (sxmml-voice--operator-ranges len)))
@@ -136,9 +137,31 @@ nil の場合はプリセット変数定義の自動生成・自動抽出を行�
                   (append (cl-subseq checked 0 9) (list am))
                 checked)))))))
 
+(defun sxmml-voice--align-operators (ops)
+  "4 オペレータ OPS の長さが 11/12 値と 10 値で混在するとき、最大長へ列位置を揃えて返す。"
+  (let ((max-len (apply #'max (mapcar #'length ops))))
+    (if (<= max-len 10)
+        ops
+      (mapcar
+       (lambda (op)
+         (let ((len (length op)))
+           (cond
+            ((= len max-len) op)
+            ((and (= max-len 11) (= len 10))
+             ;; 10 値 (.. dt am) -> 11 値 (.. dt 0 am)
+             (append (cl-subseq op 0 9) (list 0 (nth 9 op))))
+            ((and (= max-len 12) (= len 10))
+             ;; 10 値 (.. dt am) -> 12 値 (.. dt 0 0 am)
+             (append (cl-subseq op 0 9) (list 0 0 (nth 9 op))))
+            ((and (= max-len 12) (= len 11))
+             ;; 11 値 (.. dt seg am) -> 12 値 (.. dt 0 seg am)
+             (append (cl-subseq op 0 9) (list 0 (nth 9 op) (nth 10 op))))
+            (t op))))
+       ops))))
+
 (defun sxmml-voice--check-alfb (alfb &optional label)
   "ALFB (2 個の整数リスト) を検査して返す。違反時は `user-error'。"
-  (unless (and (listp alfb) (= (length alfb) 2))
+  (unless (and (proper-list-p alfb) (= (length alfb) 2))
     (user-error "%s: (al fb) は 2 要素のリストで指定してください: %S" (or label "voice") alfb))
   (cl-mapcar
    (lambda (v r)
@@ -154,16 +177,17 @@ nil の場合はプリセット変数定義の自動生成・自動抽出を行�
 Elisp の `read' は `nil' と `()' を区別できないため、字句レベルで検査する。"
   (save-excursion
     (with-syntax-table scheme-mode-syntax-table
-      (goto-char (point-min))
-      (while (re-search-forward "\\(?:\\_<\\(?:nil\\|t\\)\\_>\\|[]#[]\\)" nil t)
-        (let ((pos (match-beginning 0))
-              (tok (match-string-no-properties 0)))
-          (let ((ppss (save-excursion (syntax-ppss pos))))
-            (unless (or (nth 3 ppss) (nth 4 ppss))
-              (user-error "%s:%d: .sxd では `%s' を使用できません"
-                          (or source-name (buffer-name))
-                          (line-number-at-pos pos)
-                          tok))))))))
+      (let ((case-fold-search nil))
+        (goto-char (point-min))
+        (while (re-search-forward "\\(?:\\_<\\(?:nil\\|t\\)\\_>\\|[]#[]\\)" nil t)
+          (let ((pos (match-beginning 0))
+                (tok (match-string-no-properties 0)))
+            (let ((ppss (save-excursion (syntax-ppss pos))))
+              (unless (or (nth 3 ppss) (nth 4 ppss))
+                (user-error "%s:%d: .sxd では `%s' を使用できません"
+                            (or source-name (buffer-name))
+                            (line-number-at-pos pos)
+                            tok)))))))))
 
 (defun sxmml-voice--escape-string (str)
   "STR を Gauche (R7RS) と Emacs Lisp 双方の `read' で読める文字列リテラルへ変換する。"
@@ -184,7 +208,8 @@ Elisp の `read' は `nil' と `()' を区別できないため、字句レベ�
 (defun sxmml-voice--extract-lfo-refs (presets)
   "PRESETS (連想リスト) の MML 文字列群から参照 LFO 名シンボルの重複なしリストを返す。
 `M{<id> <ch>}' の第 1 トークンおよび `H{<id>}' を対象とする。"
-  (let (refs)
+  (let ((case-fold-search nil)
+        refs)
     (dolist (pair presets)
       (let ((mml (cdr pair))
             (pos 0))
@@ -210,20 +235,26 @@ Elisp の `read' は `nil' と `()' を区別できないため、字句レベ�
       (12 "  ;;  ar  dr  sr  rr  sl  tl  ks  ml  dt dt2 seg  am\n")
       (_  "  ;;  ar  dr  sr  rr  sl  tl  ks  ml  dt am\n"))))
 
+(defun sxmml-voice--format-value-cell (v)
+  "OPN 音色の 1 パラメータ値 V を 3 桁ゼロ埋めまたは文字列へ整形する。"
+  (if (integerp v) (format "%03d" v) (format "%s" v)))
+
 (defun sxmml-voice--format-opn-voice-body (alfb ops &optional indent)
   "ALFB と OPS を標準 6 行レイアウトの文字列へ整形する。"
-  (let ((pad (or indent "")))
+  (let ((pad (or indent ""))
+        (aligned-ops (if (cl-every (lambda (op) (cl-every #'integerp op)) ops)
+                         (sxmml-voice--align-operators ops)
+                       ops)))
     (concat
-     (format "(%03d %03d)   ; alg fbl\n" (nth 0 alfb) (nth 1 alfb))
-     pad (sxmml-voice--op-header-comment ops)
+     (format "(%s)   ; alg fbl\n"
+             (mapconcat #'sxmml-voice--format-value-cell alfb " "))
+     pad (sxmml-voice--op-header-comment aligned-ops)
      (mapconcat
       (lambda (op)
         (concat pad "  (  "
-                (mapconcat (lambda (v)
-                             (if (integerp v) (format "%03d" v) (format "%s" v)))
-                           op " ")
+                (mapconcat #'sxmml-voice--format-value-cell op " ")
                 ")"))
-      ops
+      aligned-ops
       "\n"))))
 
 (defun sxmml-voice--format-define-opn-voice (id alfb ops)
@@ -281,92 +312,107 @@ INCLUDE-EMPTY が非 nil のときは編集テンプレート用に空の catego
 
 (defun sxmml-voice--parse-lfo-preset (form file line)
   "トップレベル `(lfo-preset ...)' FORM を検証して plist を返す。"
-  (let ((loc (format "%s:%d" file line))
-        (id (nth 1 form))
-        (fields (nthcdr 2 form))
-        (type 'default)
-        (note "")
-        backends)
-    (unless (sxmml-voice--valid-id-p id)
-      (user-error "%s: 不正な lfo-preset ID です: %S" loc id))
-    (dolist (field fields)
-      (unless (and (listp field) (symbolp (car field)))
-        (user-error "%s: 不正な lfo-preset フィールドです: %S" loc field))
-      (pcase (car field)
-        ('type
-         (unless (and (= (length field) 2) (symbolp (cadr field))
-                      (not (memq (cadr field) '(nil t))))
-           (user-error "%s: 不正な type 指定です: %S" loc field))
-         (setq type (cadr field)))
-        ('note
-         (unless (and (= (length field) 2) (stringp (cadr field)))
-           (user-error "%s: note は文字列で指定してください: %S" loc field))
-         (setq note (cadr field)))
-        ('backends
-         (dolist (b (cdr field))
-           (unless (and (listp b) (>= (length b) 2)
-                        (sxmml-voice--valid-id-p (car b))
-                        (cl-every #'integerp (cdr b)))
-             (user-error "%s: 不正な backends エントリです: %S" loc b))
-           (push (cons (car b) (cdr b)) backends)))
-        (_ nil)))
-    (unless backends
-      (user-error "%s: lfo-preset %s に backends がありません" loc id))
-    (list :id id :type type :note note :backends (nreverse backends) :file file)))
-
-(defun sxmml-voice--parse-opn-voice (form file line)
-  "トップレベル `(opn-voice ...)' FORM を検証して plist を返す。"
-  (let ((loc (format "%s:%d" file line))
-        (id (nth 1 form))
-        (fields (nthcdr 2 form))
-        cat tags (note "") presets alfb ops)
-    (unless (sxmml-voice--valid-id-p id)
-      (user-error "%s: 不正な opn-voice ID です: %S" loc id))
-    (dolist (field fields)
-      (unless (and (listp field) (symbolp (car field)))
-        (user-error "%s: 不正な opn-voice フィールドです: %S" loc field))
-      (pcase (car field)
-        ('category
-         (when (cdr field)
-           (unless (and (= (length field) 2) (sxmml-voice--valid-id-p (cadr field)))
-             (user-error "%s: 不正な category です: %S" loc field))
-           (setq cat (cadr field))))
-        ('tags
-         (dolist (tg (cdr field))
-           (unless (sxmml-voice--valid-id-p tg)
-             (user-error "%s: 不正な tag です: %S" loc tg)))
-         (setq tags (cdr field)))
-        ('note
-         (when (cdr field)
+  (let ((loc (format "%s:%d" file line)))
+    (unless (and (proper-list-p form) (>= (length form) 2))
+      (user-error "%s: 不正な lfo-preset フォームです" loc))
+    (let ((id (nth 1 form))
+          (fields (nthcdr 2 form))
+          (type 'default)
+          (note "")
+          backends)
+      (unless (sxmml-voice--valid-id-p id)
+        (user-error "%s: 不正な lfo-preset ID です: %S" loc id))
+      (dolist (field fields)
+        (unless (and (consp field) (proper-list-p field) (symbolp (car field)))
+          (user-error "%s: 不正な lfo-preset フィールドです: %S" loc field))
+        (pcase (car field)
+          ('type
+           (unless (and (= (length field) 2) (symbolp (cadr field))
+                        (not (memq (cadr field) '(nil t))))
+             (user-error "%s: 不正な type 指定です: %S" loc field))
+           (setq type (cadr field)))
+          ('note
            (unless (and (= (length field) 2) (stringp (cadr field)))
              (user-error "%s: note は文字列で指定してください: %S" loc field))
-           (setq note (cadr field))))
-        ('presets
-         (dolist (pr (cdr field))
-           (unless (and (listp pr) (= (length pr) 2)
-                        (sxmml-voice--valid-id-p (car pr))
-                        (stringp (cadr pr)))
-             (user-error "%s: 不正な preset エントリです: %S" loc pr))
-           (push (cons (car pr) (cadr pr)) presets)))
-        ('voice
-         (unless (= (length (cdr field)) 5)
-           (user-error "%s: voice には (al fb) と 4 オペレータが必要です" loc))
-         (setq alfb (sxmml-voice--check-alfb (nth 1 field) (format "%s (%s)" loc id)))
-         (setq ops (cl-loop for op in (nthcdr 2 field)
-                            for idx from 1
-                            collect (sxmml-voice--normalize-operator
-                                     op (format "%s (%s op%d)" loc id idx)))))
-        (_ nil)))
-    (unless (and alfb ops)
-      (user-error "%s: opn-voice %s に voice 定義がありません" loc id))
-    (list :id id
-          :category cat
-          :tags tags
-          :note note
-          :presets (nreverse presets)
-          :alfb alfb
-          :ops ops
-          :file file)))
+           (setq note (cadr field)))
+          ('backends
+           (dolist (b (cdr field))
+             (unless (and (consp b) (proper-list-p b) (>= (length b) 2)
+                          (sxmml-voice--valid-id-p (car b))
+                          (cl-every #'integerp (cdr b)))
+               (user-error "%s: 不正な backends エントリです: %S" loc b))
+             (when (assoc (car b) backends)
+               (user-error "%s: lfo-preset %s の backend `%s' が重複しています" loc id (car b)))
+             (push (cons (car b) (cdr b)) backends)))
+          (_ nil)))
+      (unless backends
+        (user-error "%s: lfo-preset %s に backends がありません" loc id))
+      (list :id id :type type :note note :backends (nreverse backends) :file file))))
+
+(defun sxmml-voice--parse-opn-voice (form file line &optional strict)
+  "トップレベル `(opn-voice ...)' FORM を検証して plist を返す。
+STRICT が非 nil のときは未知フィールドやフィールド重複もエラーにする。"
+  (let ((loc (format "%s:%d" file line)))
+    (unless (and (proper-list-p form) (>= (length form) 2))
+      (user-error "%s: 不正な opn-voice フォームです" loc))
+    (let ((id (nth 1 form))
+          (fields (nthcdr 2 form))
+          seen-fields cat tags (note "") presets alfb ops)
+      (unless (sxmml-voice--valid-id-p id)
+        (user-error "%s: 不正な opn-voice ID です: %S" loc id))
+      (dolist (field fields)
+        (unless (and (consp field) (proper-list-p field) (symbolp (car field)))
+          (user-error "%s: 不正な opn-voice フィールドです: %S" loc field))
+        (let ((key (car field)))
+          (when (and strict (memq key seen-fields))
+            (user-error "%s: フィールド `%s' が重複しています" loc key))
+          (push key seen-fields)
+          (pcase key
+            ('category
+             (when (cdr field)
+               (unless (and (= (length field) 2) (sxmml-voice--valid-id-p (cadr field)))
+                 (user-error "%s: 不正な category です: %S" loc field))
+               (setq cat (cadr field))))
+            ('tags
+             (dolist (tg (cdr field))
+               (unless (sxmml-voice--valid-id-p tg)
+                 (user-error "%s: 不正な tag です: %S" loc tg)))
+             (setq tags (cdr field)))
+            ('note
+             (when (cdr field)
+               (unless (and (= (length field) 2) (stringp (cadr field)))
+                 (user-error "%s: note は文字列で指定してください: %S" loc field))
+               (setq note (cadr field))))
+            ('presets
+             (dolist (pr (cdr field))
+               (unless (and (consp pr) (proper-list-p pr) (= (length pr) 2)
+                            (sxmml-voice--valid-id-p (car pr))
+                            (stringp (cadr pr)))
+                 (user-error "%s: 不正な preset エントリです: %S" loc pr))
+               (when (assoc (car pr) presets)
+                 (user-error "%s: opn-voice %s の preset `%s' が重複しています" loc id (car pr)))
+               (push (cons (car pr) (cadr pr)) presets)))
+            ('voice
+             (unless (= (length (cdr field)) 5)
+               (user-error "%s: voice には (al fb) と 4 オペレータが必要です" loc))
+             (setq alfb (sxmml-voice--check-alfb (nth 1 field) (format "%s (%s)" loc id)))
+             (setq ops (cl-loop for op in (nthcdr 2 field)
+                                for idx from 1
+                                collect (sxmml-voice--normalize-operator
+                                         op (format "%s (%s op%d)" loc id idx)))))
+            (_
+             (when strict
+               (user-error "%s: 未知の opn-voice フィールドです: `%s'" loc key))))))
+      (unless (and alfb ops)
+        (user-error "%s: opn-voice %s に voice 定義がありません" loc id))
+      (list :id id
+            :category cat
+            :tags tags
+            :note note
+            :presets (nreverse presets)
+            :alfb alfb
+            :ops (sxmml-voice--align-operators ops)
+            :file file))))
 
 (defun sxmml-voice--load-file (path)
   "単一の .sxd ファイル PATH を読み込み `(:voices ... :lfos ...)' を返す。"
@@ -406,13 +452,13 @@ INCLUDE-EMPTY が非 nil のときは編集テンプレート用に空の catego
     (list :voices (nreverse voices) :lfos (nreverse lfos))))
 
 (defun sxmml-voice--merge-alist (base additions)
-  "連想リスト BASE に ADDITIONS を後勝ちでマージして返す（既存キーの位置は維持）。"
+  "連想リスト BASE に ADDITIONS を後勝ちでマージして返す（既存キーの位置は維持、入力非破壊）。"
   (let ((result (copy-alist base)))
     (dolist (pair additions)
       (let ((existing (assoc (car pair) result)))
         (if existing
             (setcdr existing (cdr pair))
-          (setq result (append result (list pair))))))
+          (setq result (append result (list (cons (car pair) (cdr pair))))))))
     result))
 
 (defun sxmml-voice--load-catalog (&optional files)
@@ -435,7 +481,8 @@ INCLUDE-EMPTY が非 nil のときは編集テンプレート用に空の catego
   "現在バッファ末尾 3,000 文字以内にある `Local Variables:' ブロックの開始位置を返す。
 該当がなければ nil を返す。"
   (save-excursion
-    (let* ((limit (max (point-min) (- (point-max) 3000)))
+    (let* ((case-fold-search t)
+           (limit (max (point-min) (- (point-max) 3000)))
            (page-start (progn
                          (goto-char (point-max))
                          (if (search-backward "\f" limit t) (point) limit))))
@@ -461,17 +508,13 @@ INCLUDE-EMPTY が非 nil のときは編集テンプレート用に空の catego
 (defun sxmml-voice--insert-opn-voice-at-end (voice-text)
   "現在バッファの `Local Variables:' 直前またはバッファ末尾へ VOICE-TEXT を挿入し、開始行番号を返す。"
   (save-excursion
-    (let ((lv-pos (sxmml-voice--local-variables-start)))
-      (goto-char (or lv-pos (point-max)))
-      (when lv-pos
-        (skip-chars-backward " \t\n")
-        (unless (bobp)
-          (insert "\n\n")))
-      (unless lv-pos
-        (skip-chars-backward " \t\n")
-        (delete-region (point) (point-max))
-        (unless (bobp)
-          (insert "\n\n")))
+    (let* ((lv-pos (sxmml-voice--local-variables-start))
+           (tail-end (or lv-pos (point-max))))
+      (goto-char tail-end)
+      (skip-chars-backward " \t\n")
+      (delete-region (point) tail-end)
+      (unless (bobp)
+        (insert "\n\n"))
       (let ((start-line (line-number-at-pos (point))))
         (insert voice-text)
         (if lv-pos
@@ -497,9 +540,9 @@ VOICE-ONLY が非 nil ならカーソル位置へ `(define-opn-voice ...)' の�
               (let ((start (point)))
                 (insert voice-text "\n")
                 (indent-region start (point))
-                (message "Inserted voice '%s' at point" id))
-            (let* ((voice-line (sxmml-voice--insert-opn-voice-at-end voice-text))
-                   (inserted-vars nil))
+                (message "音色 '%s' をカーソル位置へ挿入しました" id))
+            (let ((inserted-vars nil))
+              ;; 末尾の削除処理でカーソル行を巻き込まないよう、プリセットを先に挿入する
               (when (and sxmml-voice-preset-name-format preset-keys)
                 (let ((pstart (point))
                       (lines nil))
@@ -515,10 +558,11 @@ VOICE-ONLY が非 nil ならカーソル位置へ `(define-opn-voice ...)' の�
                   (when lines
                     (insert (string-join (nreverse lines) "\n") "\n")
                     (indent-region pstart (point)))))
-              (if inserted-vars
-                  (message "Inserted '%s' (voice: L%d, presets: %s)"
-                           id voice-line (string-join (nreverse inserted-vars) ", "))
-                (message "Inserted '%s' (voice: L%d)" id voice-line)))))))))
+              (let ((voice-line (sxmml-voice--insert-opn-voice-at-end voice-text)))
+                (if inserted-vars
+                    (message "音色 '%s' を挿入しました（定義: L%d、プリセット: %s）"
+                             id voice-line (string-join (nreverse inserted-vars) ", "))
+                  (message "音色 '%s' を挿入しました（定義: L%d）" id voice-line))))))))))
 
 (defun sxmml-voice--guess-default-backend (backends)
   "バッファの `sxmml-default-mode' から BACKENDS 中の既定候補名を推測する。"
@@ -532,13 +576,9 @@ VOICE-ONLY が非 nil ならカーソル位置へ `(define-opn-voice ...)' の�
         (when (assoc (intern base) backends)
           base)))))
 
-;;;###autoload
-(defun sxmml-voice-insert-lfo (&optional candidate-ids catalog target-buffer)
-  "カタログから LFO とバックエンドを選び、カーソル位置へ `(define-lfo ...)' を挿入する。
-CANDIDATE-IDS が指定された場合はその中から選択する（1 件のみなら自動選択）。"
-  (interactive)
-  (let* ((cat (or catalog (sxmml-voice--load-catalog)))
-         (all-lfos (plist-get cat :lfos))
+(defun sxmml-voice--select-lfo-spec (candidate-ids catalog target-buffer)
+  "CATALOG から挿入対象の `(LFO名 バックエンド名 定義文字列)' を選択して返す。"
+  (let* ((all-lfos (plist-get catalog :lfos))
          (pool (if candidate-ids
                    (cl-loop for cid in candidate-ids
                             for pair = (assoc cid all-lfos)
@@ -553,7 +593,8 @@ CANDIDATE-IDS が指定された場合はその中から選択する（1 件の�
            (entry (cdr (assoc (intern chosen-name) pool)))
            (backends (plist-get entry :backends))
            (backend-names (mapcar (lambda (b) (symbol-name (car b))) backends))
-           (default-be (sxmml-voice--guess-default-backend backends))
+           (default-be (with-current-buffer (or target-buffer (current-buffer))
+                         (sxmml-voice--guess-default-backend backends)))
            (chosen-be (if (= (length backend-names) 1)
                           (car backend-names)
                         (completing-read
@@ -564,13 +605,24 @@ CANDIDATE-IDS が指定された場合はその中から選択する（1 件の�
            (values (cdr (assoc (intern chosen-be) backends)))
            (form-str (sxmml-voice--format-define-lfo
                       (plist-get entry :id) (plist-get entry :type) values)))
-      (with-current-buffer (or target-buffer (current-buffer))
+      (list chosen-name chosen-be form-str))))
+
+;;;###autoload
+(defun sxmml-voice-insert-lfo (&optional candidate-ids catalog target-buffer)
+  "カタログから LFO とバックエンドを選び、カーソル位置へ `(define-lfo ...)' を挿入する。
+CANDIDATE-IDS が指定された場合はその中から選択する（1 件のみなら自動選択）。"
+  (interactive)
+  (let* ((cat (or catalog (sxmml-voice--load-catalog)))
+         (buf (or target-buffer (current-buffer)))
+         (spec (sxmml-voice--select-lfo-spec candidate-ids cat buf)))
+    (pcase-let ((`(,chosen-name ,chosen-be ,form-str) spec))
+      (with-current-buffer buf
         (let ((start (point)))
           (insert form-str "\n")
           (save-excursion
             (goto-char start)
             (indent-according-to-mode)))
-        (message "Inserted LFO '%s' (%s)" chosen-name chosen-be)))))
+        (message "LFO '%s' (%s) を挿入しました" chosen-name chosen-be)))))
 
 ;;;
 ;;; 音色ブラウザ UI (tabulated-list-mode 2 ペイン)
@@ -716,7 +768,8 @@ CANDIDATE-IDS が指定された場合はその中から選択する（1 件の�
               (insert (sxmml-voice--render-preview-text entry lfos))
             (insert "(該当する音色がありません)\n"))
           (goto-char (point-min))
-          (special-mode)))
+          (unless (derived-mode-p 'special-mode)
+            (special-mode))))
       (display-buffer
        pbuf
        '((display-buffer-in-side-window)
@@ -798,10 +851,12 @@ CANDIDATE-IDS が指定された場合はその中から選択する（1 件の�
     (let* ((names (mapcar (lambda (p) (symbol-name (car p))) presets))
            (chosen (completing-read-multiple
                     (format "Presets for %s (comma-separated): " id)
-                    names nil t))
-           (keys (mapcar #'intern chosen)))
-      (sxmml-voice--close-browser-and-restore)
-      (sxmml-voice--insert-into-buffer src id keys nil cat))))
+                    names nil t)))
+      (unless chosen
+        (user-error "プリセットが選択されていません"))
+      (let ((keys (mapcar #'intern chosen)))
+        (sxmml-voice--close-browser-and-restore)
+        (sxmml-voice--insert-into-buffer src id keys nil cat)))))
 
 (defun sxmml-voice-browser-insert-voice-only ()
   "選択中の音色定義 `(define-opn-voice ...)' のみを元バッファのカーソル位置へ挿入する。"
@@ -826,17 +881,27 @@ CANDIDATE-IDS が指定された場合はその中から選択する（1 件の�
       (user-error "挿入先のバッファが閉じられています"))
     (unless refs
       (user-error "音色 `%s' のプリセットに参照 LFO がありません" id))
-    (sxmml-voice--close-browser-and-restore)
-    (sxmml-voice-insert-lfo refs cat src)))
+    ;; キャンセルや未登録エラー時にブラウザを閉じないよう、選択を先に確定する
+    (let ((spec (sxmml-voice--select-lfo-spec refs cat src)))
+      (sxmml-voice--close-browser-and-restore)
+      (pcase-let ((`(,chosen-name ,chosen-be ,form-str) spec))
+        (with-current-buffer src
+          (let ((start (point)))
+            (insert form-str "\n")
+            (save-excursion
+              (goto-char start)
+              (indent-according-to-mode)))
+          (message "LFO '%s' (%s) を挿入しました" chosen-name chosen-be))))))
 
 ;;;###autoload
 (defun sxmml-voice-browse ()
   "OPN 音色・LFO カタログの 2 ペインブラウザを開く。"
   (interactive)
-  (let ((cat (sxmml-voice--load-catalog))
-        (src (current-buffer))
-        (wconf (current-window-configuration))
-        (buf (get-buffer-create sxmml-voice--browser-buffer-name)))
+  (let* ((cat (sxmml-voice--load-catalog))
+         (in-browser (eq major-mode 'sxmml-voice-browser-mode))
+         (src (if in-browser sxmml-voice--source-buffer (current-buffer)))
+         (wconf (if in-browser sxmml-voice--saved-window-config (current-window-configuration)))
+         (buf (get-buffer-create sxmml-voice--browser-buffer-name)))
     (pop-to-buffer-same-window buf)
     (sxmml-voice-browser-mode)
     (setq sxmml-voice--source-buffer src
@@ -897,7 +962,8 @@ CANDIDATE-IDS が指定された場合はその中から選択する（1 件の�
 (defun sxmml-voice--find-enclosing-define-opn-voice ()
   "カーソルを含む（または直後の）`(define-opn-voice ...)' フォームの開始位置を返す。"
   (save-excursion
-    (let* ((ppss (syntax-ppss))
+    (let* ((case-fold-search nil)
+           (ppss (syntax-ppss))
            (opens (reverse (nth 9 ppss)))
            found)
       ;; 内側から外側へ辿って define-opn-voice を探す
@@ -932,11 +998,18 @@ CANDIDATE-IDS が指定された場合はその中から選択する（1 件の�
           (user-error "define-opn-voice の ID を読み取れません: %s" (cdr raw-id)))
         (sxmml-voice--skip-ws-and-comments)
         (setq alfb-raw (sxmml-voice--read-flat-list-elements))
-        (dotimes (_ 4)
+        (unless (= (length alfb-raw) 2)
+          (user-error "define-opn-voice の (al fb) は 2 要素である必要があります (実際: %d)"
+                      (length alfb-raw)))
+        (dotimes (idx 4)
           (sxmml-voice--skip-ws-and-comments)
           (when (>= (point) (1- form-end))
             (user-error "define-opn-voice に 4 つのオペレータが必要です"))
-          (push (sxmml-voice--read-flat-list-elements) ops-raw))
+          (let ((op (sxmml-voice--read-flat-list-elements)))
+            (unless (<= 9 (length op) 12)
+              (user-error "define-opn-voice の op%d は 9〜12 要素である必要があります (実際: %d)"
+                          (1+ idx) (length op)))
+            (push op ops-raw)))
         (setq ops-raw (nreverse ops-raw))
         (let* ((has-expr (or (cl-some (lambda (x) (not (integerp x))) alfb-raw)
                              (cl-some (lambda (op)
@@ -953,10 +1026,11 @@ CANDIDATE-IDS が指定された場合はその中から選択する（1 件の�
                                             (if (and (consp x) (eq (car x) :raw)) (cdr x) x))
                                           op))
                                 ops-raw)
-                      (cl-loop for op in ops-raw
-                               for idx from 1
-                               collect (sxmml-voice--normalize-operator
-                                        op (format "op%d" idx))))))
+                      (sxmml-voice--align-operators
+                       (cl-loop for op in ops-raw
+                                for idx from 1
+                                collect (sxmml-voice--normalize-operator
+                                         op (format "op%d" idx)))))))
           (when has-expr
             (push "Scheme 式を含むため自動正規化をスキップしました。整数値へ編集してください。" warnings))
           (list :raw-id raw-id
@@ -974,33 +1048,34 @@ CANDIDATE-IDS が指定された場合はその中から選択する（1 件の�
 (defun sxmml-voice--match-and-strip-voice-token (mml raw-id)
   "MML 文字列から RAW-ID に対応する音色指定トークンを探し、除去した文字列を返す。
 見つからなければ nil を返す。数値 ID の場合 `@8' が `@86' に誤一致しないよう境界を検査する。"
-  (let* ((id-str (if (integerp raw-id) (number-to-string raw-id) (symbol-name raw-id)))
+  (let* ((case-fold-search nil)
+         (id-str (if (integerp raw-id) (number-to-string raw-id) (symbol-name raw-id)))
          (numeric-p (string-match-p "\\`[0-9]+\\'" id-str))
          (braced-re (concat "@[ \t\n]*{[ \t\n]*" (regexp-quote id-str) "[ \t\n]*}"))
          (bare-re (and numeric-p
                        (concat "@[ \t\n]*0*" (regexp-quote (number-to-string (string-to-number id-str)))
-                               "\\(?:[^0-9]\\|\\'\\)"))))
+                               "\\(?:\\([^0-9]\\)\\|\\'\\)"))))
     (cond
      ((string-match braced-re mml)
       (string-trim
-       (concat (substring mml 0 (match-beginning 0))
-               " "
-               (substring mml (match-end 0)))))
+       (replace-regexp-in-string
+        "[ \t]+" " "
+        (concat (substring mml 0 (match-beginning 0))
+                " "
+                (substring mml (match-end 0))))))
      ((and bare-re (string-match bare-re mml))
-      (let* ((mstart (match-beginning 0))
-             (mend (match-end 0))
-             (tail-char (and (< mstart mend)
-                             (not (= mend (length mml)))
-                             (not (string-match-p "[0-9]" (substring mml (1- mend) mend)))))
-             (cut-end (if tail-char (1- mend) mend)))
+      (let ((mstart (match-beginning 0))
+            (cut-end (or (match-beginning 1) (match-end 0))))
         (string-trim
-         (concat (substring mml 0 mstart)
-                 " "
-                 (substring mml cut-end)))))
+         (replace-regexp-in-string
+          "[ \t]+" " "
+          (concat (substring mml 0 mstart)
+                  " "
+                  (substring mml cut-end))))))
      (t nil))))
 
 (defun sxmml-voice--derive-preset-key (var-name id-str affixes)
-  "変数名 VAR-NAME から接頭辞・接尾辞 AFFIXES と ID-STR を基にプリセットキー文字列を推定する。"
+  "変数名 VAR-NAME から接頭辞・接尾辞 AFFIXES と ID-STR を基にプリセットキーシンボルを推定する。"
   (let* ((prefix (car affixes))
          (suffix (cdr affixes))
          (stem (substring var-name (length prefix) (- (length var-name) (length suffix))))
@@ -1011,10 +1086,12 @@ CANDIDATE-IDS が指定された場合はその中から選択する（1 件の�
                    ((string-prefix-p (concat id-str "_") stem)
                     (substring stem (1+ (length id-str))))
                    (t stem)))
-         (norm (downcase (replace-regexp-in-string "[^a-zA-Z0-9-]+" "-" raw-key))))
-    (setq norm (string-trim norm "-" "-"))
-    (if (string-match-p sxmml-voice--id-regexp norm)
-        (intern norm)
+         (norm (string-trim
+                (downcase (replace-regexp-in-string "[^a-zA-Z0-9-]+" "-" raw-key))
+                "-" "-"))
+         (sym (and (not (string-empty-p norm)) (intern norm))))
+    (if (and sym (sxmml-voice--valid-id-p sym))
+        sym
       'default)))
 
 (defun sxmml-voice--collect-preset-candidates (raw-id)
@@ -1022,7 +1099,8 @@ CANDIDATE-IDS が指定された場合はその中から選択する（1 件の�
 Gauche 固有構文での失敗を避けるため、フォーム丸ごとの `read' は行わず段階走査する。"
   (let ((affixes (sxmml-voice--preset-format-affixes)))
     (when affixes
-      (let* ((prefix (car affixes))
+      (let* ((case-fold-search nil)
+             (prefix (car affixes))
              (suffix (cdr affixes))
              (id-str (if (integerp raw-id) (number-to-string raw-id) (symbol-name raw-id)))
              candidates)
@@ -1104,16 +1182,23 @@ Gauche 固有構文での失敗を避けるため、フォーム丸ごとの `re
   "現在バッファからトップレベル `(opn-voice ID ...)' の `(開始 . 終了)' 位置を返す。"
   (save-excursion
     (with-syntax-table scheme-mode-syntax-table
-      (goto-char (point-min))
-      (let (found)
+      (let ((case-fold-search nil)
+            found)
+        (goto-char (point-min))
         (while (and (not found) (not (eobp)))
           (skip-chars-forward " \t\n\r\f")
           (while (looking-at ";")
             (forward-line 1)
             (skip-chars-forward " \t\n\r\f"))
           (unless (eobp)
-            (let ((start (point))
-                  (end (save-excursion (forward-sexp 1) (point))))
+            (let* ((start (point))
+                   (line (line-number-at-pos start))
+                   (end (condition-case err
+                            (save-excursion (forward-sexp 1) (point))
+                          (scan-error
+                           (user-error "%s:%d: 保存先 .sxd の括弧が対応していません: %s"
+                                       (or buffer-file-name (buffer-name))
+                                       line (error-message-string err))))))
               (when (looking-at
                      (concat "([ \t\n]*opn-voice[ \t\n]+"
                              (regexp-quote (symbol-name id))
@@ -1177,60 +1262,64 @@ Gauche 固有構文での失敗を避けるため、フォーム丸ごとの `re
                   (length forms)))
     (let* ((line (caar forms))
            (form (cdar forms)))
-      (unless (and (listp form) (eq (car form) 'opn-voice))
+      (unless (and (consp form) (proper-list-p form) (eq (car form) 'opn-voice))
         (user-error "トップレベルフォームは (opn-voice ...) である必要があります"))
-      (let* ((entry (sxmml-voice--parse-opn-voice form (buffer-name) line))
+      (let* ((entry (sxmml-voice--parse-opn-voice form (buffer-name) line t))
              (id (plist-get entry :id))
              (target sxmml-voice--export-target-file)
              (formatted (sxmml-voice--format-sxd-entry entry))
-             (shadowing (sxmml-voice--check-shadowing-files target id)))
-        (when (or (not shadowing)
-                  (y-or-n-p
-                   (format "'%s' は後続ファイル (%s) で上書きされます。このまま保存しますか? "
-                           id (string-join (mapcar #'file-name-nondirectory shadowing) ", "))))
-          (let* ((already-open (find-buffer-visiting target))
-                 (tbuf (find-file-noselect target)))
-            (when (or (not (and already-open (buffer-modified-p already-open)))
-                      (y-or-n-p
-                       (format "%s は未保存の変更があります。そのまま書き戻して保存しますか? "
-                               (file-name-nondirectory target))))
-              (let ((saved nil))
+             (shadowing (sxmml-voice--check-shadowing-files target id))
+             (already-open (find-buffer-visiting target)))
+        (when (and (or (not shadowing)
+                       (y-or-n-p
+                        (format "'%s' は後続ファイル (%s) で上書きされます。このまま保存しますか? "
+                                id (string-join (mapcar #'file-name-nondirectory shadowing) ", "))))
+                   (or (not (and already-open (buffer-modified-p already-open)))
+                       (y-or-n-p
+                        (format "%s は未保存の変更があります。そのまま書き戻して保存しますか? "
+                                (file-name-nondirectory target)))))
+          (let ((tbuf (or already-open
+                          (let ((coding-system-for-read 'utf-8))
+                            (find-file-noselect target))))
+                (saved nil))
+            (unwind-protect
                 (with-current-buffer tbuf
-                  (let ((region (sxmml-voice--find-top-level-opn-voice-region id)))
-                    (cond
-                     ((and region
-                           (not (y-or-n-p
-                                 (format "%s の既存音色 '%s' を上書きしますか? "
-                                         (file-name-nondirectory target) id))))
-                      (setq saved nil))
-                     (region
-                      (delete-region (car region) (cdr region))
-                      (goto-char (car region))
-                      (insert formatted)
-                      (setq saved t))
-                     (t
-                      (goto-char (point-max))
-                      (skip-chars-backward " \t\n")
-                      (delete-region (point) (point-max))
-                      (unless (bobp)
-                        (insert "\n\n"))
-                      (insert formatted "\n")
-                      (setq saved t))))
-                  (when saved
-                    (let ((coding-system-for-write 'utf-8-unix))
-                      (set-buffer-file-coding-system 'utf-8-unix t t)
-                      (save-buffer))))
-                (when (and saved (not already-open) (buffer-live-p tbuf))
-                  (kill-buffer tbuf))
-                (when saved
-                  (let ((wconf sxmml-voice--export-saved-wconf)
-                        (cbuf (current-buffer)))
-                    (when (buffer-live-p cbuf)
-                      (kill-buffer cbuf))
-                    (when (window-configuration-p wconf)
-                      (set-window-configuration wconf)))
-                  (message "音色 '%s' を %s へ保存しました" id target)
-                  t)))))))))
+                  (save-restriction
+                    (widen)
+                    (let ((region (sxmml-voice--find-top-level-opn-voice-region id)))
+                      (unless (and region
+                                   (not (y-or-n-p
+                                         (format "%s の既存音色 '%s' を上書きしますか? "
+                                                 (file-name-nondirectory target) id))))
+                        (atomic-change-group
+                          (if region
+                              (progn
+                                (delete-region (car region) (cdr region))
+                                (goto-char (car region))
+                                (insert formatted))
+                            (goto-char (point-max))
+                            (skip-chars-backward " \t\n")
+                            (delete-region (point) (point-max))
+                            (unless (bobp)
+                              (insert "\n\n"))
+                            (insert formatted "\n"))
+                          (let ((coding-system-for-write 'utf-8-unix))
+                            (set-buffer-file-coding-system 'utf-8-unix t t)
+                            (save-buffer))
+                          (setq saved t))))))
+              (when (and (not already-open) (buffer-live-p tbuf))
+                (with-current-buffer tbuf
+                  (set-buffer-modified-p nil))
+                (kill-buffer tbuf)))
+            (when saved
+              (let ((wconf sxmml-voice--export-saved-wconf)
+                    (cbuf (current-buffer)))
+                (when (buffer-live-p cbuf)
+                  (kill-buffer cbuf))
+                (when (window-configuration-p wconf)
+                  (set-window-configuration wconf)))
+              (message "音色 '%s' を %s へ保存しました" id target)
+              t)))))))
 
 ;;;###autoload
 (defun sxmml-voice-export (&optional choose-file)
@@ -1244,13 +1333,15 @@ Gauche 固有構文での失敗を避けるため、フォーム丸ごとの `re
            (parsed (sxmml-voice--parse-buffer-define-opn-voice pos))
            (raw-id (plist-get parsed :raw-id))
            (presets (sxmml-voice--collect-preset-candidates raw-id))
-           (warnings (plist-get parsed :warnings))
+           (warnings (copy-sequence (plist-get parsed :warnings)))
            (suggested-id (if (sxmml-voice--valid-id-p raw-id)
                              raw-id
                            (progn
-                             (push (format "元の ID (%s) を仮名にしました。英小文字始まりの ID (^[a-z][a-z0-9-]*$) へ変更してください。"
-                                           raw-id)
-                                   warnings)
+                             (setq warnings
+                                   (append
+                                    warnings
+                                    (list (format "元の ID (%s) を仮名にしました。英小文字始まりの ID (^[a-z][a-z0-9-]*$) へ変更してください。"
+                                                  raw-id))))
                              (intern (format "voice-%s"
                                              (downcase
                                               (replace-regexp-in-string
@@ -1274,7 +1365,7 @@ Gauche 固有構文での失敗を避けるため、フォーム丸ごとの `re
               sxmml-voice--export-saved-wconf wconf)
         (insert (format ";; Export target: %s\n" target))
         (insert ";; Press C-c C-c to save, C-c C-k to cancel.\n")
-        (dolist (w (nreverse warnings))
+        (dolist (w warnings)
           (insert (format ";; Note: %s\n" w)))
         (insert "\n")
         (insert (sxmml-voice--format-sxd-entry entry t))
