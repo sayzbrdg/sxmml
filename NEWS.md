@@ -8,6 +8,7 @@
 
 ### 内部実装・文書の整理
 
+- `README.md` の Emacs メジャーモードに関する詳細説明を独立した利用者向け文書 `doc/emacs-mode.adoc` へ分離し、`README.md` 側には最小限の導入例とリンクのみを残した（#279）。
 - `sxmml-resolution-set!`（`sxmml-resolution`）が正の正確な整数のみを受理するよう `exact-integer?` 検査へ統一し、`24.0` などの不正確な整数を `<sxmml-value-error>` で拒否するようにした。あわせて引数なしの `(define-track)` で他の定義マクロと同じくフォーム位置付きの `<sxmml-form-syntax-error>` を送出するようにした（#274）。
 - 公開機能の保証範囲と R-03（最適化の要素数削減）の検証を最新実装に合わせて確定・補完した。`doc/requirements.adoc` の未決事項を解消し、公開仕様と既存テストの棚卸しで特定した境界・異常系（`mml-delay` 再発音なし条件・端数処理、`mml-echo` の未登録・非文字列・負音量、NSD.Lib の CLI 経由 Q-02・出力先 `#f`・直接 IR 複数 `L`・波形／DPCM／`offsetpcm`／メタデータ／パターン境界、FMP7 直接 IR 複数 `L`、MML ゼロ埋め・0 tick 境界・`@x8`、`make-sxmml-output-environment` の `:jobs` 検査、`sxmml-resolution-get`・範囲外、`define-opm-voice`・`define-pcm-voice`・`define-waveform`・`sxmml-voice-set!`・`sxmml-waveform-set!` の構文・型違反、`sxmml-ir-optimize-full-repeat` 非破壊性、各バックエンドの最適化上限超過、`sxlc` の `-v`/`-h`/`--`/loop 表示/`(exit)`）をテストへ追加した。あわせて PMD・FMP7・MUCOM88・NSD.Lib 全バックエンドの R-03 水準別要素数確認をテストと `doc/verification.adoc` に揃え、`doc/` 内のクローズ済み issue 参照を整理した（#9）。
 - `sxmml.backend.pmd-binary` に残っていた 1/2 バイト命令・ポルタメント・出力切替・リズム・相対音量の範囲検査を `sxmml-backend-bounded-integer` へ統一して非整数入力も `<sxmml-value-error>` で明示拒否するようにし、未使用の `(use sxmml.output)` を削除した。あわせて `sxmml.backend-util` の `-O 9` 大探索警告出力の単体テストを追加した。

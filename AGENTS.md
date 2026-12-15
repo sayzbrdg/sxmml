@@ -4,7 +4,7 @@
 - 日本語で記載するとは、文章を日本語で書くという意味であり、あらゆる単語を日本語に置き換えることではない。型名・関数名・API名・ファイル名・コマンド・エラーメッセージ等の識別子や定着した技術用語は原語のまま用いてよい
 
 ## 開発資料
-- 利用者向け文書は `doc/` 配下に配置されている（`sxmml-reference-manual.adoc`・`sxmml-mml-manual.adoc`・`getting-started.adoc`・`sxlc.1.md`）
+- 利用者向け文書は `doc/` 配下に配置されている（`sxmml-reference-manual.adoc`・`sxmml-mml-manual.adoc`・`getting-started.adoc`・`emacs-mode.adoc`・`sxlc.1.md`）
 - 開発・保守向けガイドも `doc/` 配下に配置されている
   - `architecture.adoc`（全体構成・変更時の調査先）
   - `behavior-spec.adoc`（外部動作仕様・最適化で保護する範囲と割り切る範囲）

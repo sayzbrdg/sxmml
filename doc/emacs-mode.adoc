@@ -1,0 +1,212 @@
+= Emacs 用 sxmml-mode マニュアル
+:toc: left
+
+本書は、sxmml に同梱している Emacs 用メジャーモード（`emacs/sxmml-mode.el` および `emacs/sxmml-voice.el`）の設定方法と操作手順を説明します。`sxlc` 自体の導入は link:../README.md#最初の変換[README の導入手順]、MML・Scheme マクロの仕様は xref:sxmml-reference-manual.adoc[MML 記述者向けリファレンス] と xref:sxmml-mml-manual.adoc[MML コマンドマニュアル] を参照してください。
+
+`sxmml-mode` は `scheme-mode` を継承しており、拡張子 `.sxl`（および `.sxlpmd` のように `.sxl` に英数字が続く拡張子、`++\\.sxl\\w*\\'++`）のファイルを自動で開きます。主な機能は次のとおりです。
+
+* sxmml のマクロ・手続き・キーワード引数に対する構文強調（font-lock）、`scheme-indent-function` によるインデント設定、および ElDoc によるミニバッファでの書式・要約表示（`M-x eldoc-doc-buffer` で詳細表示）。
+* バッファごと・コンパイルごとのバックエンド・最適化レベル・`-D` タイプ値（`sxmml-type-settings`）の切り替えと、変換結果のプレイヤー再生。
+* 外部カタログファイル（`.sxd`）を用いた OPN FM 音色・LFO の 2 ペインブラウザ、値プレビュー、インライン挿入、および書き戻し。
+
+[[導入と基本設定]]
+== 導入と基本設定
+
+配布物の `emacs/` ディレクトリを `load-path` へ追加し、`sxmml-mode` を読み込みます。次は FMP7 を通常使い、PMD バイナリも確認する設定例です。ディレクトリとプログラム名は使用環境に合わせてください。
+
+[source,elisp]
+----
+(add-to-list 'load-path "/path/to/sxmml/emacs")
+(require 'sxmml-mode)
+(setq sxmml-default-mode "fmp7"
+      sxmml-default-optimization 1
+      sxmml-mode-settings
+      '(("fmp7" :compile-options ("-c" "fmp7-compile")
+                :player ("fmp7-play") :play-extension ".bin" :play-after-compile nil)
+        ("pmd-source" :compile-options ("-c" "pmd-compile")
+                      :player ("pmd-play") :play-extension ".M" :play-after-compile t)
+        ("pmd-binary" :player ("pmd-play") :play-after-compile t)))
+----
+
+`fmp7-compile` 等は例示用の名前です。`-c` で起動するコマンドには、変換したファイルのパスを `sxlc` が渡します。`:player` はプログラム名と引数のリストで、再生ファイルはその末尾に渡します。
+
+`:play-extension` は外部コンパイラが生成する拡張子（先頭の点を含む）に合わせます。省略すると `sxlc` の出力を直接再生します。設定表のキーには `sxlc -l` に表示されるモードの正式名を使います。
+
+[[キーバインド]]
+== キーバインド
+
+[cols="1,3",options="header"]
+|===
+|キー |操作
+
+|`C-c C-m`
+|この曲の通常のバックエンドを選ぶ。候補以外のモード名も入力できる。
+
+|`C-c C-o`
+|この曲の通常の最適化レベルを選ぶ。
+
+|`C-c C-t`
+|この曲の通常のタイプ（`-D` に渡す値）を選ぶ。候補以外の文字列も入力できる。
+
+|`C-c C-c`
+|保存して通常の設定でコンパイルする。`C-u C-c C-c` は今回だけバックエンド・最適化レベル（またはその両方）・タイプのいずれかを変更する。
+
+|`C-c C-a`
+|このバッファの自動再生を切り替える。`C-u C-c C-a` で上書きを解除する。
+
+|`C-c C-p`
+|この曲で最後に成功したコンパイル結果を再生する。
+
+|`C-c C-v v` / `C-c C-v C-v`
+|OPN 音色・LFO カタログ（`.sxd`）の 2 ペインブラウザを開く。
+
+|`C-c C-v l`
+|カタログから LFO とバックエンドを選び、カーソル位置へ `define-lfo` を挿入する。
+
+|`C-c C-v e`
+|カーソル位置の `define-opn-voice` を確認バッファ経由で `.sxd` へ書き戻す（`C-u` で保存先を選択）。
+|===
+
+バッファを開き直すと通常の選択は全体の既定値に戻ります。`none`（既定値の `nil`）では既存の引数に従います。`0` は明示的な `-O 0` です。全モード共通の引数は `sxmml-compile-program-options` に設定します。Emacs でモードを選んだ場合、そのモードの `:compile-options` も使用します。
+
+[[タイプ設定と優先順位]]
+== タイプ設定・ローカル変数・自動再生
+
+`sxlc -D` に渡す値ごとにモード・最適化レベル・出力ファイル名（`-o`）を切り替えるには、`sxmml-type-settings` を設定します。`-D` の変数名は `sxmml-type-option-name`（既定値 `"type"`）で変えられます。
+
+[source,elisp]
+----
+(setq sxmml-type-option-name "type"
+      sxmml-default-type nil
+      sxmml-type-settings
+      '(("dev-pcm1"  :mode "pmd-binary" :optimization 1
+                     :output-filename-function
+                     (lambda (path) (concat (file-name-sans-extension path) "-dev.m")))
+        ("prod-pcm1" :mode "pmd-source" :optimization 4
+                     :output-filename-function
+                     (lambda (path) (concat (file-name-sans-extension path) "-pcm1.mml")))))
+----
+
+`:output-filename-function` は `sxmml-compile-filename-function` 適用後の入力絶対パスを受け取り、`-o` に渡す出力パス文字列または `nil` を返す関数です（拡張子は関数側で付けます）。モードは `C-u C-c C-c` での一時指定、タイプ設定、バッファ選択・全体既定値、`sxmml-compile-program-options` の順に優先します。最適化レベルは `C-u C-c C-c` での一時指定、タイプ設定、バッファ選択・全体既定値、`sxmml-mode-settings` の `:compile-options`、`sxmml-compile-program-options` の順に優先します。
+
+`sxmml-default-type`（`sxmml-type-settings` に登録済みのキーと `nil`）・`sxmml-default-mode`・`sxmml-default-optimization` は安全なローカル変数として定義されており、曲ファイル先頭（例：`;;;{empty} ++-*- sxmml-default-type: "dev-pcm1" -*-++`）や `.dir-locals.el` で曲ごと・ディレクトリごとに自動選択できます。
+
+自動再生はバッファの上書き、変換結果のモードに設定した `:play-after-compile`、全体の `sxmml-play-after-compile` の順に決まります。基本設定の例では PMD の変換後は自動再生し、FMP7 は手動で再生します。`:player` を省略したモードでは変換だけを行います。
+
+`C-c C-a` はバッファで選択中のタイプ設定の `:mode` または選択中のモードの設定を反転します。モードを選んでいなければ直近の変換結果のモードを、結果もなければ全体の設定を基準にします。
+
+再生先は変換結果の出力パスに基づくため、`-D` に応じてソース側で出力名を変えた場合も反映されます。コンパイルが失敗した場合、手動再生の対象は前回の成功結果です。
+
+[[wsl-との連携]]
+== Windows の Emacs から WSL の `sxlc` を使う
+
+Windows の Emacs から WSL の `sxlc` を使う場合は、入力ファイルの絶対パスを WSL 側の絶対パスに変換する関数を設定します。次は `archlinux` でコンパイルし、Windows のプレイヤーで再生するための Emacs 設定例です。
+
+[source,elisp]
+----
+(defun my-sxmml-wslpath (option path)
+  (with-temp-buffer
+    (unless (zerop (call-process "wsl" nil t nil "-d" "archlinux" "--exec"
+                                 "wslpath" option path))
+      (error "WSL のパス変換に失敗しました: %s" path))
+    (string-trim-right (buffer-string) "[\r\n]+")))
+
+(setq sxmml-compile-program-name "wsl"
+      sxmml-compile-program-options
+      '("-d" "archlinux" "--exec" "gosh" "-I"
+        "/home/sayz/.local/share/gauche-0.98/site/lib/"
+        "/home/sayz/.local/bin/sxlc")
+      sxmml-compile-filename-function (apply-partially #'my-sxmml-wslpath "-u")
+      sxmml-normalize-filename-function (apply-partially #'my-sxmml-wslpath "-w"))
+----
+
+[[opn-音色-lfo-カタログ]]
+== OPN 音色・LFO カタログ（`.sxd`）を使う
+
+外部の OPN 音色・LFO カタログファイル（`.sxd`、`utf-8-unix` の純粋 S 式）を設定すると、Emacs 上でパラメータ値を確認しながら必要な音色・プリセット・LFO だけを曲ソースへ展開でき、曲中で調整した音色を書き戻せます。複数ファイルを指定した場合は後勝ちでマージします（Emacs 自身が直接読み書きするため `sxmml-compile-filename-function` は適用しません）。
+
+[source,elisp]
+----
+(setq sxmml-voice-library-files '("~/music/opn-voices.sxd")
+      ;; 省略（nil）時は sxmml-voice-library-files の末尾ファイルへ書き戻す
+      sxmml-voice-library-export-file nil
+      ;; 挿入時のプリセット変数名書式および書き戻し時の検出規則（nil で無効）
+      sxmml-voice-preset-name-format "!%s")
+----
+
+[[ブラウザ操作と挿入]]
+=== ブラウザ操作と挿入
+
+ブラウザ（`C-c C-v v` / `C-c C-v C-v`）では一覧と下部の値プレビューを見ながら操作できます。音色と LFO はバックエンドごとのパラメータ差に備えて疎結合に扱います（音色挿入時に `define-lfo` を自動挿入せず、必要な箇所へ `C-c C-v l` またはブラウザの `l` で手動挿入します）。
+
+[cols="1,3",options="header"]
+|===
+|キー（ブラウザ内） |操作
+
+|`RET`
+|`default` プリセット（なければ先頭）をカーソル位置へ、`define-opn-voice` 本体を `Local Variables:` 直前またはバッファ末尾へ挿入する（`C-/` 1 回で一括 Undo 可能）。
+
+|`P`
+|プリセットを複数選択して同様に挿入する。
+
+|`v`
+|`define-opn-voice` 本体のみをカーソル位置へ挿入する。
+
+|`l`
+|選択中音色が参照する LFO（とバックエンド）をカーソル位置へ挿入する。
+
+|`/` / `g` / `q`
+|スペース区切り AND 絞り込み / 絞り込み解除と再読込 / 閉じて元の画面へ戻る。
+|===
+
+[[カタログの書き戻し]]
+=== カタログの書き戻し
+
+曲バッファ内の `++(define-opn-voice ...)++` 上で `C-c C-v e`（`C-u C-c C-v e` で保存先ファイルを選択）を実行すると、パラメータを正規化し、`sxmml-voice-preset-name-format` の規則および対象音色指定に一致する `++(define ... "...")++` をプリセット候補として収集したうえで、編集可能な確認バッファ（`++*sxmml-voice-export*++`）を開きます。
+
+確認バッファ上でメタデータ・プリセット・ID を調整し、`C-c C-c` で保存（`C-c C-k` で中止）します。保存先に同名 ID が既にある場合は確認のうえインプレース置換し、新規 ID は末尾へ追記します。
+
+[[sxd-ファイル書式]]
+=== `.sxd` ファイル書式
+
+`.sxd` ファイルは `lfo-preset` と `opn-voice` をトップレベルに並べます。Emacs Lisp と Gauche 0.9.15 双方の `read` で解釈できる純粋 S 式とし、次の規約に従います。
+
+* 文字コード・改行は `utf-8-unix` とする。
+* 文字列・コメント外での `nil`・`t`・`#`・`[`・`]` は禁止（空要素は省略するか `(tags)` のように 0 引数タグ付きリストで表す）。
+* 音色 ID・LFO ID・`category`・`tags` 各要素・プリセットキー・`backends` のバックエンド名（プロファイル名）は `++^[a-z][a-z0-9-]*$++` に従う。
+* 未知のトップレベル要素はエラーにせず読み飛ばす。
+
+[source,scheme]
+----
+;; -*- mode: scheme; coding: utf-8-unix -*-
+
+(lfo-preset vib-std
+  (note "標準ビブラート")
+  (backends
+   (pmd     12 1 7 3)
+   (mucom88 12 2 9 3)))
+
+(opn-voice lead-synthe
+  (category lead)
+  (tags synthe vibrato)
+  (note "標準リード音色")
+  (presets
+   (default "v112 q3 o6 M{vib-std A} Mt")
+   (dry     "v112 q3 o6 Mf"))
+  (voice (004 007)   ; alg fbl
+    ;;  ar  dr  sr  rr  sl  tl  ks  ml  dt am
+    (  028 000 000 000 000 025 000 001 003 000)
+    (  022 009 001 007 001 004 000 005 007 000)
+    (  025 000 000 000 000 042 000 001 000 000)
+    (  025 009 001 007 001 000 001 001 000 000)))
+----
+
+[[テストの実行]]
+== メジャーモードの試験
+
+リポジトリのルートで `make check-emacs` または次のコマンドを実行します。
+
+[source,sh]
+----
+emacs -Q --batch -L emacs -l test/test-sxmml-mode.el -l test/test-sxmml-voice.el -f ert-run-tests-batch-and-exit
+----
