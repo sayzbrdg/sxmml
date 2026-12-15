@@ -160,6 +160,9 @@ sxlc -m pmd --define variant hard variant.sxl
 | `C-c C-c` | 保存して通常の設定でコンパイルする。`C-u C-c C-c` は今回だけバックエンド・最適化レベル（またはその両方）・タイプのいずれかを変更する。 |
 | `C-c C-a` | このバッファの自動再生を切り替える。`C-u C-c C-a` で上書きを解除する。 |
 | `C-c C-p` | この曲で最後に成功したコンパイル結果を再生する。 |
+| `C-c C-v v` / `C-c C-v C-v` | OPN 音色・LFO カタログ（`.sxd`）の 2 ペインブラウザを開く。 |
+| `C-c C-v l` | カタログから LFO とバックエンドを選び、カーソル位置へ `define-lfo` を挿入する。 |
+| `C-c C-v e` | カーソル位置の `define-opn-voice` を確認バッファ経由で `.sxd` へ書き戻す（`C-u` で保存先を選択）。 |
 
 バッファを開き直すと通常の選択は全体の既定値に戻ります。`none`（既定値の `nil`）では既存の引数に従います。`0` は明示的な `-O 0` です。全モード共通の引数は `sxmml-compile-program-options` に設定します。Emacs でモードを選んだ場合、そのモードの `:compile-options` も使用します。
 
@@ -206,10 +209,58 @@ Windows の Emacs から WSL の `sxlc` を使う場合は、入力ファイル�
       sxmml-normalize-filename-function (apply-partially #'my-sxmml-wslpath "-w"))
 ```
 
-メジャーモードの試験は、リポジトリのルートで次のように実行します。
+### OPN 音色・LFO カタログ（`.sxd`）を使う
+
+外部の OPN 音色・LFO カタログファイル（`.sxd`、`utf-8-unix` の純粋 S 式）を設定すると、Emacs 上でパラメータ値を確認しながら必要な音色・プリセット・LFO だけを曲ソースへ展開でき、曲中で調整した音色を書き戻せます。複数ファイルを指定した場合は後勝ちでマージします（Emacs 自身が直接読み書きするため `sxmml-compile-filename-function` は適用しません）。
+
+```elisp
+(setq sxmml-voice-library-files '("~/music/opn-voices.sxd")
+      ;; 省略（nil）時は sxmml-voice-library-files の末尾ファイルへ書き戻す
+      sxmml-voice-library-export-file nil
+      ;; 挿入時のプリセット変数名書式および書き戻し時の検出規則（nil で無効）
+      sxmml-voice-preset-name-format "!%s")
+```
+
+ブラウザ（`C-c C-v v` / `C-c C-v C-v`）では一覧と下部の値プレビューを見ながら操作できます。音色と LFO はバックエンド差に備えて疎結合に扱います（音色挿入時に `define-lfo` を自動挿入せず、必要な箇所へ `C-c C-v l` またはブラウザの `l` で手動挿入します）。
+
+| キー（ブラウザ内） | 操作 |
+|---|---|
+| `RET` | `default` プリセット（なければ先頭）をカーソル位置へ、`define-opn-voice` 本体を `Local Variables:` 直前またはバッファ末尾へ挿入する（`C-/` 1 回で一括 Undo 可能）。 |
+| `P` | プリセットを複数選択して同様に挿入する。 |
+| `v` | `define-opn-voice` 本体のみをカーソル位置へ挿入する。 |
+| `l` | 選択中音色が参照する LFO（とバックエンド）をカーソル位置へ挿入する。 |
+| `/` / `g` / `q` | スペース区切り AND 絞り込み / 絞り込み解除と再読込 / 閉じて元の画面へ戻る。 |
+
+`.sxd` ファイルは `lfo-preset` と `opn-voice` をトップレベルに並べます（`nil`・`t`・`#`・`[`・`]` は禁止、ID・キー・プロファイル名は `^[a-z][a-z0-9-]*$`、未知のトップレベル要素は読み飛ばします）。
+
+```scheme
+;; -*- mode: scheme; coding: utf-8-unix -*-
+
+(lfo-preset vib-std
+  (note "標準ビブラート")
+  (backends
+   (pmd     12 1 7 3)
+   (mucom88 12 2 9 3)))
+
+(opn-voice lead-synthe
+  (category lead)
+  (tags synthe vibrato)
+  (note "標準リード音色")
+  (presets
+   (default "v112 q3 o6 M{vib-std A} Mt")
+   (dry     "v112 q3 o6 Mf"))
+  (voice (004 007)   ; alg fbl
+    ;;  ar  dr  sr  rr  sl  tl  ks  ml  dt am
+    (  028 000 000 000 000 025 000 001 003 000)
+    (  022 009 001 007 001 004 000 005 007 000)
+    (  025 000 000 000 000 042 000 001 000 000)
+    (  025 009 001 007 001 000 001 001 000 000)))
+```
+
+メジャーモードの試験は、リポジトリのルートで次のように実行します（`make check-emacs` と同じです）。
 
 ```sh
-emacs -Q --batch -L emacs -l test/test-sxmml-mode.el -f ert-run-tests-batch-and-exit
+emacs -Q --batch -L emacs -l test/test-sxmml-mode.el -l test/test-sxmml-voice.el -f ert-run-tests-batch-and-exit
 ```
 
 ## 導入と詳しい資料

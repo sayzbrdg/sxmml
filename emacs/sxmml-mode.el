@@ -647,10 +647,27 @@ Processing Mode: \\(.+\\)$")
         (message "sxlc によるコンパイルに失敗しました (%s)" status)
         nil))))
 
+(autoload 'sxmml-voice-browse "sxmml-voice"
+  "OPN 音色・LFO カタログの 2 ペインブラウザを開く。" t)
+(autoload 'sxmml-voice-insert-lfo "sxmml-voice"
+  "カタログから LFO とバックエンドを選び、カーソル位置へ `(define-lfo ...)' を挿入する。" t)
+(autoload 'sxmml-voice-export "sxmml-voice"
+  "カーソル位置の `(define-opn-voice ...)' を確認バッファ経由で .sxd へ書き戻す。" t)
+
+(defvar sxmml-voice-command-map
+  (let ((map (make-sparse-keymap)))
+    (define-key map (kbd "v") #'sxmml-voice-browse)
+    (define-key map (kbd "C-v") #'sxmml-voice-browse)
+    (define-key map (kbd "l") #'sxmml-voice-insert-lfo)
+    (define-key map (kbd "e") #'sxmml-voice-export)
+    map)
+  "音色・LFO カタログ操作用のプレフィックスキーマップ。")
+
 (define-key sxmml-mode-map (kbd "C-c C-c") #'sxmml-save-and-compile-buffer)
 (define-key sxmml-mode-map (kbd "C-c C-m") #'sxmml-select-backend)
 (define-key sxmml-mode-map (kbd "C-c C-o") #'sxmml-select-optimization)
 (define-key sxmml-mode-map (kbd "C-c C-t") #'sxmml-select-type)
 (define-key sxmml-mode-map (kbd "C-c C-p") #'sxmml-play-file)
 (define-key sxmml-mode-map (kbd "C-c C-a") #'sxmml-toggle-play-after-compile)
+(define-key sxmml-mode-map (kbd "C-c C-v") sxmml-voice-command-map)
 (provide 'sxmml-mode)

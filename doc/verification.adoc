@@ -12,7 +12,7 @@
 |CLI（`sxlc`） |`make check`、`test.log`（`test/test-sxlc.scm`） |実際の CLI を使い、引数・モード・出力先・`-D`・`-O`・診断・終了値・後処理・入力保護・文字コードを確認する
 |製品全体の結合 |`make check`、`test.log`（`test/test-integration.scm`） |PMD（source・binary）、FMP7、MUCOM88、NSD.Lib で失敗する入力に対し、0 以外の終了値・診断・既存ファイルやディレクトリ内容の保持を確認する
 |計測ツール |`make check`、`test.log`（`tools/test-measure-optimize.scm`、`tools/` があるときだけ） |`tools/measure-optimize.scm` の既定設定、列、オブジェクト数合計、E・W 指定、失敗表示、一時領域の後始末、使用法エラーの終了値 2
-|Emacs モード |`make check-emacs`（`test/test-sxmml-mode.el`、Emacs が必要） |`emacs/sxmml-mode.el` のバックエンド・最適化・タイプ選択、再生コマンド生成、font-lock、インデント、ElDoc、安全ローカル変数
+|Emacs モード |`make check-emacs`（`test/test-sxmml-mode.el`・`test/test-sxmml-voice.el`、Emacs が必要） |`emacs/sxmml-mode.el`・`emacs/sxmml-voice.el` のバックエンド・最適化・タイプ選択、再生コマンド生成、font-lock、インデント、ElDoc、安全ローカル変数、OPN 音色・LFO カタログ（`.sxd`）の読み込み・ブラウザ・挿入・書き戻し
 |意味保持（Q-01） |`make check`（`test/test-ir-meaning.scm`・`test/test-optimizer.scm`） |独立した参照解釈器で最適化前後の時間配置・音高・音量効果を比較する
 |配布・配置 |`tools/distcheck.sh` |アーカイブ作成・展開・ビルド・`make check`・`DESTDIR` ステージング・配置物での変換・man 表示・削除を一貫確認する
 |文書例 |README・入門・両マニュアルの例を実行 |各例の期待結果・終了値・出力内容を確認する
