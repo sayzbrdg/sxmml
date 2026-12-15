@@ -3,7 +3,7 @@
 
 本書は、sxmml に同梱している Emacs 用メジャーモード（`emacs/sxmml-mode.el` および `emacs/sxmml-voice.el`）の設定方法と操作手順を説明します。`sxlc` 自体の導入は link:../README.md#最初の変換[README の導入手順]、MML・Scheme マクロの仕様は xref:sxmml-reference-manual.adoc[MML 記述者向けリファレンス] と xref:sxmml-mml-manual.adoc[MML コマンドマニュアル] を参照してください。
 
-`sxmml-mode` は `scheme-mode` を継承しており、拡張子 `++.sxl*++` のファイルを自動で開きます。主な機能は次のとおりです。
+`sxmml-mode` は `scheme-mode` を継承しており、拡張子 `.sxl`（および `.sxlpmd` のように `.sxl` に英数字が続く拡張子、`++\\.sxl\\w*\\'++`）のファイルを自動で開きます。主な機能は次のとおりです。
 
 * sxmml のマクロ・手続き・キーワード引数に対する構文強調（font-lock）、`scheme-indent-function` によるインデント設定、および ElDoc によるミニバッファでの書式・要約表示（`M-x eldoc-doc-buffer` で詳細表示）。
 * バッファごと・コンパイルごとのバックエンド・最適化レベル・`-D` タイプ値（`sxmml-type-settings`）の切り替えと、変換結果のプレイヤー再生。
@@ -89,7 +89,7 @@
 
 `:output-filename-function` は `sxmml-compile-filename-function` 適用後の入力絶対パスを受け取り、`-o` に渡す出力パス文字列または `nil` を返す関数です（拡張子は関数側で付けます）。モードは `C-u C-c C-c` での一時指定、タイプ設定、バッファ選択・全体既定値、`sxmml-compile-program-options` の順に優先します。最適化レベルは `C-u C-c C-c` での一時指定、タイプ設定、バッファ選択・全体既定値、`sxmml-mode-settings` の `:compile-options`、`sxmml-compile-program-options` の順に優先します。
 
-`sxmml-default-type`（`sxmml-type-settings` に登録済みのキーと `nil`）・`sxmml-default-mode`・`sxmml-default-optimization` は安全なローカル変数として定義されており、曲ファイル先頭（例：`++;;; -*- sxmml-default-type: "dev-pcm1" -*-++`）や `.dir-locals.el` で曲ごと・ディレクトリごとに自動選択できます。
+`sxmml-default-type`（`sxmml-type-settings` に登録済みのキーと `nil`）・`sxmml-default-mode`・`sxmml-default-optimization` は安全なローカル変数として定義されており、曲ファイル先頭（例：`;;;{empty} ++-*- sxmml-default-type: "dev-pcm1" -*-++`）や `.dir-locals.el` で曲ごと・ディレクトリごとに自動選択できます。
 
 自動再生はバッファの上書き、変換結果のモードに設定した `:play-after-compile`、全体の `sxmml-play-after-compile` の順に決まります。基本設定の例では PMD の変換後は自動再生し、FMP7 は手動で再生します。`:player` を省略したモードでは変換だけを行います。
 
@@ -134,6 +134,7 @@ Windows の Emacs から WSL の `sxlc` を使う場合は、入力ファイル�
       sxmml-voice-preset-name-format "!%s")
 ----
 
+[[ブラウザ操作と挿入]]
 === ブラウザ操作と挿入
 
 ブラウザ（`C-c C-v v` / `C-c C-v C-v`）では一覧と下部の値プレビューを見ながら操作できます。音色と LFO はバックエンドごとのパラメータ差に備えて疎結合に扱います（音色挿入時に `define-lfo` を自動挿入せず、必要な箇所へ `C-c C-v l` またはブラウザの `l` で手動挿入します）。
@@ -158,19 +159,21 @@ Windows の Emacs から WSL の `sxlc` を使う場合は、入力ファイル�
 |スペース区切り AND 絞り込み / 絞り込み解除と再読込 / 閉じて元の画面へ戻る。
 |===
 
+[[カタログの書き戻し]]
 === カタログの書き戻し
 
 曲バッファ内の `++(define-opn-voice ...)++` 上で `C-c C-v e`（`C-u C-c C-v e` で保存先ファイルを選択）を実行すると、パラメータを正規化し、`sxmml-voice-preset-name-format` の規則および対象音色指定に一致する `++(define ... "...")++` をプリセット候補として収集したうえで、編集可能な確認バッファ（`++*sxmml-voice-export*++`）を開きます。
 
 確認バッファ上でメタデータ・プリセット・ID を調整し、`C-c C-c` で保存（`C-c C-k` で中止）します。保存先に同名 ID が既にある場合は確認のうえインプレース置換し、新規 ID は末尾へ追記します。
 
+[[sxd-ファイル書式]]
 === `.sxd` ファイル書式
 
 `.sxd` ファイルは `lfo-preset` と `opn-voice` をトップレベルに並べます。Emacs Lisp と Gauche 0.9.15 双方の `read` で解釈できる純粋 S 式とし、次の規約に従います。
 
 * 文字コード・改行は `utf-8-unix` とする。
 * 文字列・コメント外での `nil`・`t`・`#`・`[`・`]` は禁止（空要素は省略するか `(tags)` のように 0 引数タグ付きリストで表す）。
-* 音色 ID・LFO ID・プリセットキー・プロファイル名は `++^[a-z][a-z0-9-]*$++` に従う。
+* 音色 ID・LFO ID・`category`・`tags` 各要素・プリセットキー・`backends` のバックエンド名（プロファイル名）は `++^[a-z][a-z0-9-]*$++` に従う。
 * 未知のトップレベル要素はエラーにせず読み飛ばす。
 
 [source,scheme]
