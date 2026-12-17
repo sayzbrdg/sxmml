@@ -3,11 +3,11 @@
 
 本書は、sxmml に同梱している Emacs 用メジャーモード（`emacs/sxmml-mode.el` および `emacs/sxmml-voice.el`）の設定方法と操作手順を説明します。`sxlc` 自体の導入は link:../README.md#最初の変換[README の導入手順]、MML・Scheme マクロの仕様は xref:sxmml-reference-manual.adoc[MML 記述者向けリファレンス] と xref:sxmml-mml-manual.adoc[MML コマンドマニュアル] を参照してください。
 
-`sxmml-mode` は `scheme-mode` を継承しており、拡張子 `.sxl`（および `.sxlpmd` のように `.sxl` に英数字が続く拡張子、`++\\.sxl\\w*\\'++`）のファイルを自動で開きます。主な機能は次のとおりです。
+`sxmml-mode` は `scheme-mode` を継承しており、拡張子 `.sxl`（および `.sxlpmd` のように `.sxl` に英数字が続く拡張子、`++\\.sxl\\w*\\'++`）のファイルを自動で開きます。また、OPN 音色・LFO カタログファイル（`.sxv`）は `lisp-data-mode`（未定義環境では `emacs-lisp-mode`）で自動的に開きます。主な機能は次のとおりです。
 
 * sxmml のマクロ・手続き・キーワード引数に対する構文強調（font-lock）、`scheme-indent-function` によるインデント設定、および ElDoc によるミニバッファでの書式・要約表示（`M-x eldoc-doc-buffer` で詳細表示）。
 * バッファごと・コンパイルごとのバックエンド・最適化レベル・`-D` タイプ値（`sxmml-type-settings`）の切り替えと、変換結果のプレイヤー再生。
-* 外部カタログファイル（`.sxd`）を用いた OPN FM 音色・LFO の 2 ペインブラウザ、値プレビュー、インライン挿入、および書き戻し。
+* 外部カタログファイル（`.sxv`）を用いた OPN FM 音色・LFO の 2 ペインブラウザ、値プレビュー、インライン挿入、および書き戻し。
 
 [[導入と基本設定]]
 == 導入と基本設定
@@ -58,13 +58,13 @@
 |この曲で最後に成功したコンパイル結果を再生する。
 
 |`C-c C-v v` / `C-c C-v C-v`
-|OPN 音色・LFO カタログ（`.sxd`）の 2 ペインブラウザを開く。
+|OPN 音色・LFO カタログ（`.sxv`）の 2 ペインブラウザを開く。
 
 |`C-c C-v l`
 |カタログから LFO とバックエンドを選び、カーソル位置へ `define-lfo` を挿入する。
 
 |`C-c C-v e`
-|カーソル位置の `define-opn-voice` を確認バッファ経由で `.sxd` へ書き戻す（`C-u` で保存先を選択）。
+|カーソル位置の `define-opn-voice` を確認バッファ経由で `.sxv` へ書き戻す（`C-u` で保存先を選択）。
 |===
 
 バッファを開き直すと通常の選択は全体の既定値に戻ります。`none`（既定値の `nil`）では既存の引数に従います。`0` は明示的な `-O 0` です。全モード共通の引数は `sxmml-compile-program-options` に設定します。Emacs でモードを選んだ場合、そのモードの `:compile-options` も使用します。
@@ -121,13 +121,13 @@ Windows の Emacs から WSL の `sxlc` を使う場合は、入力ファイル�
 ----
 
 [[opn-音色-lfo-カタログ]]
-== OPN 音色・LFO カタログ（`.sxd`）を使う
+== OPN 音色・LFO カタログ（`.sxv`）を使う
 
-外部の OPN 音色・LFO カタログファイル（`.sxd`、`utf-8-unix` の純粋 S 式）を設定すると、Emacs 上でパラメータ値を確認しながら必要な音色・プリセット・LFO だけを曲ソースへ展開でき、曲中で調整した音色を書き戻せます。複数ファイルを指定した場合は後勝ちでマージします（Emacs 自身が直接読み書きするため `sxmml-compile-filename-function` は適用しません）。
+外部の OPN 音色・LFO カタログファイル（`.sxv`、`utf-8-unix` の純粋 S 式）を設定すると、Emacs 上でパラメータ値を確認しながら必要な音色・プリセット・LFO だけを曲ソースへ展開でき、曲中で調整した音色を書き戻せます。複数ファイルを指定した場合は後勝ちでマージします（Emacs 自身が直接読み書きするため `sxmml-compile-filename-function` は適用しません）。
 
 [source,elisp]
 ----
-(setq sxmml-voice-library-files '("~/music/opn-voices.sxd")
+(setq sxmml-voice-library-files '("~/music/opn-voices.sxv")
       ;; 省略（nil）時は sxmml-voice-library-files の末尾ファイルへ書き戻す
       sxmml-voice-library-export-file nil
       ;; 挿入時のプリセット変数名書式および書き戻し時の検出規則（nil で無効）
@@ -166,19 +166,19 @@ Windows の Emacs から WSL の `sxlc` を使う場合は、入力ファイル�
 
 確認バッファ上でメタデータ・プリセット・ID を調整し、`C-c C-c` で保存（`C-c C-k` で中止）します。保存先に同名 ID が既にある場合は確認のうえインプレース置換し、新規 ID は末尾へ追記します。
 
-[[sxd-ファイル書式]]
-=== `.sxd` ファイル書式
+[[sxv-ファイル書式]]
+=== `.sxv` ファイル書式
 
-`.sxd` ファイルは `lfo-preset` と `opn-voice` をトップレベルに並べます。Emacs Lisp と Gauche 0.9.15 双方の `read` で解釈できる純粋 S 式とし、次の規約に従います。
+`.sxv` ファイルは `lfo-preset` と `opn-voice` をトップレベルに並べます。Emacs Lisp と Gauche 0.9.15 双方の `read` で解釈できる純粋 S 式とし、次の規約に従います。
 
 * 文字コード・改行は `utf-8-unix` とする。
 * 文字列・コメント外での `nil`・`t`・`#`・`[`・`]` は禁止（空要素は省略するか `(tags)` のように 0 引数タグ付きリストで表す）。
 * 音色 ID・LFO ID・`category`・`tags` 各要素・プリセットキー・`backends` のバックエンド名（プロファイル名）は `++^[a-z][a-z0-9-]*$++` に従う。
 * 未知のトップレベル要素はエラーにせず読み飛ばす。
 
-[source,scheme]
+[source,lisp]
 ----
-;; -*- mode: scheme; coding: utf-8-unix -*-
+;; -*- coding: utf-8-unix -*-
 
 (lfo-preset vib-std
   (note "標準ビブラート")

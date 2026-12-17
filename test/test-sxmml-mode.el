@@ -587,3 +587,11 @@
     (should (eq (key-binding (kbd "C-c C-v l")) #'sxmml-voice-insert-lfo))
     (should (eq (key-binding (kbd "C-c C-v e")) #'sxmml-voice-export))))
 
+(ert-deftest sxmml-mode-auto-mode-alist ()
+  (let ((expected-sxv (if (fboundp 'lisp-data-mode)
+                          'lisp-data-mode
+                        'emacs-lisp-mode)))
+    (should (eq (assoc-default "song.sxl" auto-mode-alist #'string-match) 'sxmml-mode))
+    (should (eq (assoc-default "song.sxlpmd" auto-mode-alist #'string-match) 'sxmml-mode))
+    (should (eq (assoc-default "opn-voices.sxv" auto-mode-alist #'string-match) expected-sxv))))
+
