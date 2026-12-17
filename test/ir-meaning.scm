@@ -39,26 +39,23 @@
 (define %rhythm-instrument-slots '(bass snare tom cymbal hihat rimshot))
 (define %rhythm-all-slots '(value bass snare tom cymbal hihat rimshot))
 
-(define (%atom->sort-string x)
-  (cond [(not x) ""]
-        [(symbol? x) (symbol->string x)]
-        [else (write-to-string x)]))
+(define (%value-rank x)
+  (cond [(not x) 0]
+        [(symbol? x) 1]
+        [(pair? x) 2]
+        [else 3]))
 
 (define (%key<? a b)
-  (cond [(and (symbol? a) (symbol? b))
-         (string<? (symbol->string a) (symbol->string b))]
-        [(symbol? a) #t]
-        [(symbol? b) #f]
-        [(and (pair? a) (pair? b))
-         (let ([ca (symbol->string (car a))]
-               [cb (symbol->string (car b))])
-           (cond [(string<? ca cb) #t]
-                 [(string<? cb ca) #f]
-                 [(and (not (cdr a)) (cdr b)) #t]
-                 [(and (cdr a) (not (cdr b))) #f]
-                 [else (string<? (%atom->sort-string (cdr a))
-                                 (%atom->sort-string (cdr b)))]))]
-        [else (string<? (%atom->sort-string a) (%atom->sort-string b))]))
+  (let ([ra (%value-rank a)] [rb (%value-rank b)])
+    (cond [(< ra rb) #t]
+          [(> ra rb) #f]
+          [(= ra 0) #f]
+          [(= ra 1) (string<? (symbol->string a) (symbol->string b))]
+          [(= ra 2)
+           (cond [(%key<? (car a) (car b)) #t]
+                 [(%key<? (car b) (car a)) #f]
+                 [else (%key<? (cdr a) (cdr b))])]
+          [else (string<? (write-to-string a) (write-to-string b))])))
 
 (define (%alist-set alist key val)
   (let loop ([rest alist] [acc '()])
@@ -91,7 +88,9 @@
 (define (%relative-key? key)
   (or (eq? key 'volume)
       (eq? key 'transpose)
-      (and (pair? key) (eq? (car key) 'rhythm-volume))))
+      (and (pair? key)
+           (eq? (car key) 'rhythm-volume)
+           (not (eq? (cdr key) 'value)))))
 
 (define (%default-state-value key)
   (if (%relative-key? key) '(initial 0) 'initial))

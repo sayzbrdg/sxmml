@@ -153,7 +153,13 @@
     ("Lの後ろが空でも2巡終了できる"
      ((note 0 12) (loop))
      (((note 0 0 12 ()))
-      12 () #f (12 0 ())))))
+      12 () #f (12 0 ())))
+    ("L直前の共有設定はL境界で1回のみ確定する"
+     ((tempo 120) (loop) (note 0 12))
+     (((shared-setting 0 tempo (bpm . 120))
+       (note 0 0 12 ())
+       (note 12 0 12 ()))
+      24 () #f (0 12 ())))))
 
 ;;;
 ;;; compare-ir-meaning の match / mismatch / undecided 検査
@@ -182,6 +188,14 @@
     ("チャンネル違いのLFO設定とスイッチの独立"
      ((lfo L1 A) (lfo L2 B) (lfo-switch #t A) (lfo L1 A) (note 48 12))
      ((lfo L2 B) (lfo L1 A) (lfo-switch #t A) (note 48 12))
+     (match #f))
+    ("LFO省略チャンネル#fと明示チャンネルAおよび異型チャンネルの独立"
+     ((lfo L0 #f) (lfo L1 A) (lfo L2 |1|) (lfo L3 1) (note 48 12))
+     ((lfo L3 1) (lfo L2 |1|) (lfo L1 A) (lfo L0 #f) (note 48 12))
+     (match #f))
+    ("相対変更の0復帰と無指定の一致"
+     ((change 2) (change -2) (change 0) (note 0 12))
+     ((note 0 12))
      (match #f))
     ("共有設定の同一時刻後勝ち上書き"
      ((tempo 120) (volume 8) (tempo-abs 180) (tempo 150) (note 48 12))
@@ -228,6 +242,13 @@
      (mismatch (note 1 volume (initial 1) 8)))
     ("絶対0と初期状態の区別" ((volume 0) (note 0 12)) ((note 0 12))
      (mismatch (note 1 volume 0 (initial 0))))
+    ("全体リズム絶対音量と初期状態の区別"
+     ((rhythm-vol :value 0) (rhythm-emit :value #t :bass #t :ticks 12))
+     ((rhythm-emit :value #t :bass #t :ticks 12))
+     (mismatch (rhythm-emit 1 (rhythm-volume . value) 0 initial)))
+    ("相対0復帰と絶対0の区別"
+     ((change 1) (change -1) (note 0 12)) ((volume 0) (note 0 12))
+     (mismatch (note 1 volume (initial 0) 0)))
     ("完了した列への追加音符" () ((note 0 12))
      (mismatch (note 1 presence #f #t)))
     ("タイの有無の相違"
@@ -275,6 +296,9 @@
     ("Lの1周長の相違"
      ((rest 12) (loop) (rest 12)) ((rest 12) (loop) (rest 24))
      (mismatch (loop ticks 12 24)))
+    ("L直前とL直後の共有設定位置の相違を検出"
+     ((tempo 120) (loop)) ((loop) (tempo 120))
+     (mismatch (shared-setting 2 presence #f #t)))
     ("未対応IRより前の確定した相違"
      ((volume 8) (note 0 12) (unsupported)) ((volume 9) (note 0 12) (unsupported))
      (mismatch (note 1 volume 8 9)))
