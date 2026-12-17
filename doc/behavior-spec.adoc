@@ -272,7 +272,7 @@ PMD は、明示した音源が未対応のトラックごとに標準エラー�
 `/tmp/sxmml-examples/pmd-output/source-mode.sxl` に `(sxmml-mode pmd3)` と `(mml G "c8")` を保存し、`sxlc -m pmd /tmp/sxmml-examples/pmd-output/source-mode.sxl` を実行すると、ソース中の指定は無視されて `Processing Mode: pmd-source` と表示され、生成物のモード行は
 `;; mode: PMDver4.8` となる。`-m` を省くと、ソース中の指定により `Processing Mode: pmd3-source`、`;; mode: PMDver3.3` となる。
 
-`-O` の水準によって生成行は変わる。例えば、`-O 0` の `G l%12v8v8o4crr`、`-O 1` の `G l%12v8o4crr`、`-O 2` の `G l%12v8o4cr%24` となる入力がある。通常の最適化を避けるには `-O 0` を指定する。品質上の制約は link:https://github.com/sayzbrdg/sxmml/issues/8[issue #8]を参照する。
+`-O` の水準によって生成行は変わる。例えば、`-O 0` の `G l%12v8v8o4crr`、`-O 1` の `G l%12v8o4crr`、`-O 2` の `G l%12v8o4cr%24` となる入力がある。通常の最適化を避けるには `-O 0` を指定する。品質上の制約と検証範囲は xref:requirements.adoc#境界品質互換性[要求仕様] および xref:verification.adoc#q-01-音楽的な意味の保持[検証方針] を参照する。
 
 空白を含む `space name.sxl` を変換して `-c "printf '%s\\n'"` を指定すると、生成先 `space name.mml` は一引数として渡る。`semi;name.sxl` の生成先 `semi;name.mml` も同様に一引数として渡る。`-w` の有無にかかわらず、`shell-tokenize-string` で分割するのは `COMMAND` だけであり、生成名は分割しない。
 

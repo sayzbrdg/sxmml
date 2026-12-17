@@ -24,6 +24,7 @@
 
 (use test.ir-meaning)
 (use srfi.1)
+(use srfi.27)
 
 (define-class <test-volume> (<sxmml-mml-volume>)
   ([marker :init-value 'default :init-keyword :marker] [extra]))
@@ -1150,5 +1151,329 @@
                   ("[v8c8]2"          (4 4 4 4 4 3)))]
     (test* #"R-03 PMD水準別要素数削減: ~(car case)"
            (cadr case) (counts (car case)))))
+
+;; Q-01: 全公開最適化手続き（8種）× 代表ケース・固定シードランダム IR の意味保持検査
+(let ()
+  (define public-optimizers
+    (list (cons "optimize-local" sxmml-ir-optimize-local)
+          (cons "remove-redundant-settings" sxmml-ir-remove-redundant-settings)
+          (cons "merge-rests" sxmml-ir-merge-rests)
+          (cons "compress-repeats" sxmml-ir-compress-repeats)
+          (cons "optimize(-O2)" sxmml-ir-optimize)
+          (cons "optimize-with-repeats(-O3)" sxmml-ir-optimize-with-repeats)
+          (cons "optimize-with-repeat-expansion(-O4)" sxmml-ir-optimize-with-repeat-expansion)
+          (cons "optimize-full-repeat(-O9)" sxmml-ir-optimize-full-repeat)))
+
+  (define (note p t) (make <sxmml-mml-note> :value p :ticks t))
+  (define (rest t) (make <sxmml-mml-rest> :value #f :ticks t))
+  (define (porta a b t) (make <sxmml-mml-portamento> :value (cons a b) :ticks t))
+  (define (tie) (make <sxmml-mml-tie>))
+  (define (vol v) (make <sxmml-mml-volume> :value v))
+  (define (vchg d) (make <sxmml-mml-volume-change> :value d))
+  (define (tr v) (make <sxmml-mml-transpose> :value v))
+  (define (tchg d) (make <sxmml-mml-transpose-change> :value d))
+  (define (gt v) (make <sxmml-mml-gate-time> :value v))
+  (define (det v) (make <sxmml-mml-detune> :value v))
+  (define (voi v) (make <sxmml-mml-voice> :value v))
+  (define (pan v) (make <sxmml-mml-pan> :value v))
+  (define (lfo v ch) (make <sxmml-mml-lfo> :value v :channel ch))
+  (define (lfosw v ch) (make <sxmml-mml-lfo-switch> :value v :channel ch))
+  (define (env v) (make <sxmml-mml-envelope> :value v))
+  (define (outsw v) (make <sxmml-mml-output-switch> :value v))
+  (define (tempo v) (make <sxmml-mml-tempo> :value v))
+  (define (tabs v) (make <sxmml-mml-tempo-absolute> :value v))
+  (define (noise v) (make <sxmml-mml-noise-frequency> :value v))
+  (define (hwlfo v) (make <sxmml-mml-hardware-lfo> :value v))
+  (define (rstart) (make <sxmml-mml-repeat-start>))
+  (define (rbreak) (make <sxmml-mml-repeat-break>))
+  (define (rend n) (make <sxmml-mml-repeat-end> :value n))
+  (define (lp) (make <sxmml-mml-loop>))
+
+  ;; 1. 代表ケース（全 29 具象 IR・制御構造 × 全 8 公開最適化手続き）
+  (define representative-cases
+    (list
+     (cons "通常設定・相対変更・休符結合"
+           (^[] (list (vol 80) (vchg 10) (vchg -5) (tr 1) (tchg 2) (voi 'V1) (pan 3)
+                      (det -2) (gt 6) (env 'E1) (outsw 2)
+                      (note 48 12) (rest 12) (rest 12)
+                      (vol 85) (tr 3) (voi 'V1) (pan 3) (det -2) (gt 6) (env 'E1) (outsw 2)
+                      (note 50 12) (tchg -1) (note 52 12) (tr 2) (note 53 12))))
+     (cons "複数チャンネルLFOとスイッチ"
+           (^[] (list (lfo 'L1 'A) (lfo 'L2 'B) (lfo 'L3 #f)
+                      (lfosw #t 'A) (lfosw #f 'B) (lfosw #t #f)
+                      (note 48 12) (lfo 'L1 'A) (lfosw #t 'A) (note 50 12)
+                      (lfo 'L1 'A) (lfosw #t 'A) (note 48 12) (note 50 12)
+                      (note 48 12) (note 50 12) (lfosw #f 'A) (note 52 12))))
+     (cons "共有設定の同一時刻上書きと時間跨ぎ保持"
+           (^[] (list (tempo 120) (tabs 180) (tempo 140) (noise 8) (noise 12) (hwlfo 'H1) (hwlfo 'H2)
+                      (note 48 12) (tempo 140) (noise 12) (hwlfo 'H2) (rest 12) (rest 12)
+                      (tabs 200) (note 50 12) (tabs 200) (note 52 12))))
+     (cons "ポルタメント・タイと反復圧縮"
+           (^[] (list (porta 48 52 12) (tie) (note 52 12)
+                      (porta 48 52 12) (tie) (note 52 12)
+                      (porta 48 52 12) (tie) (note 52 12)
+                      (note 55 12) (tie) (note 55 12))))
+     (cons "入れ子反復と途中脱出・回数1・展開先行比較"
+           (^[] (list (vol 90) (tr 0)
+                      (rstart) (vol 90) (vchg 2)
+                        (rstart) (note 48 12) (rbreak) (note 50 12) (rend 3)
+                      (rbreak) (tchg 1) (note 52 12) (rend 2)
+                      (rstart) (note 55 12) (rbreak) (note 57 12) (rend 1)
+                      (vol 94) (note 60 12))))
+     (cons "L跨ぎの状態追跡と反復圧縮"
+           (^[] (list (vol 100) (voi 'V0) (tempo 128) (note 48 12)
+                      (lp) (vol 100) (voi 'V0) (note 50 12) (note 50 12) (note 50 12)
+                      (vchg -4) (note 52 12) (vol 100) (rest 12) (rest 12))))
+     (cons "Lの末尾空ループ"
+           (^[] (list (vol 80) (note 48 12) (note 48 12) (note 48 12) (note 48 12) (lp))))
+     (cons "リズム一式（発音・ダンプ・音量・パン・反復・L）"
+           (^[] (list (make <sxmml-rhythm-volume> :value 48 :bass 20 :snare 18)
+                      (make <sxmml-rhythm-volume-change> :bass 2 :hihat -1)
+                      (make <sxmml-rhythm-pan> :bass 3 :snare 1 :hihat 2)
+                      (make <sxmml-rhythm-emit> :value #t :bass #t :hihat #t :ticks 12)
+                      (lp)
+                      (rstart)
+                        (make <sxmml-rhythm-volume> :bass 22 :snare 18)
+                        (make <sxmml-rhythm-pan> :bass 3)
+                        (make <sxmml-rhythm-emit> :value #t :bass #t :ticks 12)
+                        (make <sxmml-rhythm-dump> :bass #t)
+                        (rest 12) (rest 12)
+                      (rbreak)
+                        (make <sxmml-rhythm-volume-change> :snare 1)
+                        (make <sxmml-rhythm-emit> :value #t :snare #t :ticks 12)
+                      (rend 2)
+                      (make <sxmml-rhythm-volume> :snare 18)
+                      (make <sxmml-rhythm-emit> :value #t :cymbal #t :ticks 12))))
+     (cons "未知初期状態のまま反復とLを跨ぐ相対変更と絶対設定"
+           (^[] (list (vchg 2) (tchg 1)
+                      (rstart) (vchg 1) (note 48 12) (rbreak) (tchg -1) (note 50 12) (rend 2)
+                      (lp) (vchg -1) (note 52 12) (vchg 1) (note 52 12)
+                      (vol 90) (tr 0) (note 55 12) (vol 90) (tr 0) (note 55 12))))))
+
+  (for-each
+   (^[case]
+     (let ([cname (car case)] [builder (cdr case)])
+       (for-each
+        (^[opt]
+          (let* ([oname (car opt)] [proc (cdr opt)]
+                 [before (builder)]
+                 [after (proc (builder))])
+            (test* #"Q-01 代表ケース[~|cname| / ~|oname|]"
+                   '(match #f)
+                   (call-with-values (^[] (compare-ir-meaning before after)) list))))
+        public-optimizers)))
+   representative-cases)
+
+  ;; 1b. 実運用オプション経路（target?・expand-small・max-depth・バッチ並列圧縮）
+  (let ()
+    (define non-lfo? (^[o] (not (is-a? o <sxmml-mml-lfo-command>))))
+    (define non-voice? (^[o] (not (is-a? o <sxmml-mml-voice>))))
+    (define (filter-case)
+      (list (voi 'V0) (lfo 'L1 'A) (lfosw #t 'A) (vol 80) (vchg 5)
+            (note 48 12) (voi 'V0) (lfo 'L1 'A) (lfosw #t 'A) (vol 85)
+            (note 50 12) (rest 12) (rest 12)
+            (note 48 12) (note 50 12) (note 48 12) (note 50 12)))
+    (define (depth-case)
+      ;; 既存 2 段入れ子＋さらに圧縮可能な繰り返しを含み、max-depth=1/2 で深さ超過フォールバックを踏む
+      (list (rstart)
+              (rstart) (note 48 12) (note 48 12) (note 48 12) (note 48 12) (rend 2)
+              (note 50 12) (note 50 12) (note 50 12) (note 50 12)
+            (rend 2)
+            (note 52 12) (note 53 12) (note 52 12) (note 53 12)
+            (note 52 12) (note 53 12) (note 52 12) (note 53 12)))
+    (for-each
+     (^[spec]
+       (let* ([label (car spec)] [builder (cadr spec)] [proc (caddr spec)]
+              [before (builder)] [after (proc (builder))])
+         (test* #"Q-01 オプション経路[~|label|]"
+                '(match #f)
+                (call-with-values (^[] (compare-ir-meaning before after)) list))))
+     (list
+      (list "optimize-local :target? non-lfo" filter-case
+            (cut sxmml-ir-optimize-local <> :target? non-lfo?))
+      (list "remove-redundant-settings :target? non-voice" filter-case
+            (cut sxmml-ir-remove-redundant-settings <> :target? non-voice?))
+      (list "optimize :local-target?/:state-target?" filter-case
+            (cut sxmml-ir-optimize <> :local-target? non-lfo? :state-target? non-voice?))
+      (list "optimize-with-repeats :local-target?/:state-target? :max-depth 1" filter-case
+            (cut sxmml-ir-optimize-with-repeats <> :max-depth 1
+                 :local-target? non-lfo? :state-target? non-voice?))
+      (list "optimize-with-repeat-expansion :local-target?/:state-target? :max-depth 2" depth-case
+            (cut sxmml-ir-optimize-with-repeat-expansion <> :max-depth 2
+                 :local-target? non-lfo? :state-target? non-voice?))
+      (list "optimize-full-repeat max-depth=1 + target filters" depth-case
+            (^[ir] (sxmml-ir-optimize-full-repeat ir #f 1 non-lfo? non-voice?)))
+      (list "compress-repeats :expand-small #t" depth-case
+            (cut sxmml-ir-compress-repeats <> :expand-small #t))
+      (list "compress-repeats :expand-small #t :max-depth 1" depth-case
+            (cut sxmml-ir-compress-repeats <> :expand-small #t :max-depth 1))))
+    ;; バッチ並列圧縮（空列混在・:jobs 2・:expand-small #t・:max-depth 2）
+    (let* ([inputs (list (filter-case) '() (depth-case))]
+           [outputs (sxmml-ir-compress-repeats-batch
+                     (list (filter-case) '() (depth-case))
+                     :jobs 2 :expand-small #t :max-depth 2)])
+      (test* "Q-01 オプション経路[compress-repeats-batch :jobs 2]"
+             '((match #f) (match #f) (match #f))
+             (map (^[b a] (call-with-values (^[] (compare-ir-meaning b a)) list))
+                  inputs outputs))))
+
+  ;; 2. 固定シードのランダム IR 検査（通常 25 本 + L 付き 20 本 + リズム 15 本 = 計 60 本 × 8 手続き）
+  (let* ([src (make-random-source)]
+         [_ (random-source-pseudo-randomize! src 20261218 8)]
+         [rand-int (random-source-make-integers src)])
+    (define (pick vec) (vector-ref vec (rand-int (vector-length vec))))
+    (define pitches '#(48 50 52 53 55 57))
+    (define durations '#(6 12 24))
+    (define channels '#(A B #f))
+    (define lfo-ids '#(L1 L2))
+    (define voices '#(V0 V1))
+    (define envs '#(E0 E1))
+    (define hw-ids '#(H0 H1))
+    (define rhythm-slots '#(bass snare tom cymbal hihat rimshot))
+
+    (define (random-melody-atom)
+      (case (rand-int 18)
+        [(0 1 2 3) (note (pick pitches) (pick durations))]
+        [(4 5)     (rest (pick durations))]
+        [(6)       (porta (pick pitches) (pick pitches) (pick durations))]
+        [(7)       (vol (+ 70 (* 5 (rand-int 5))))]
+        [(8)       (vchg (- (rand-int 5) 2))]
+        [(9)       (tr (- (rand-int 5) 2))]
+        [(10)      (tchg (- (rand-int 3) 1))]
+        [(11)      (voi (pick voices))]
+        [(12)      (pan (+ 1 (rand-int 3)))]
+        [(13)      (case (rand-int 4)
+                     [(0) (gt (+ 1 (rand-int 8)))]
+                     [(1) (det (- (rand-int 5) 2))]
+                     [(2) (env (pick envs))]
+                     [else (outsw (+ 1 (rand-int 3)))])]
+        [(14)      (lfo (pick lfo-ids) (pick channels))]
+        [(15)      (lfosw (zero? (rand-int 2)) (pick channels))]
+        [(16)      (case (rand-int 4)
+                     [(0) (tempo (+ 100 (* 10 (rand-int 5))))]
+                     [(1) (tabs (+ 180 (* 5 (rand-int 5))))]
+                     [(2) (noise (rand-int 16))]
+                     [else (hwlfo (pick hw-ids))])]
+        [else      (note (pick pitches) (pick durations))]))
+
+    (define (random-rhythm-initargs make-val)
+      (let* ([k (+ 1 (rand-int 3))]
+             [chosen (let loop ([i 0] [acc '()])
+                       (if (= i k) acc
+                           (let1 s (pick rhythm-slots)
+                             (if (memq s acc) (loop (+ i 1) acc) (loop (+ i 1) (cons s acc))))))])
+        (fold (^[s acc] (cons* (make-keyword s) (make-val) acc)) '() chosen)))
+
+    (define (random-rhythm-atom)
+      (case (rand-int 10)
+        [(0 1 2)
+         (apply make <sxmml-rhythm-emit> :value #t :ticks (pick durations)
+                (random-rhythm-initargs (^[] #t)))]
+        [(3 4) (rest (pick durations))]
+        [(5) (apply make <sxmml-rhythm-dump> (random-rhythm-initargs (^[] #t)))]
+        [(6 7)
+         (let1 args (random-rhythm-initargs (^[] (+ 10 (* 2 (rand-int 6)))))
+           (if (zero? (rand-int 3))
+             (apply make <sxmml-rhythm-volume> :value (+ 40 (* 4 (rand-int 4))) args)
+             (apply make <sxmml-rhythm-volume> args)))]
+        [(8)
+         (apply make <sxmml-rhythm-volume-change>
+                (random-rhythm-initargs (^[] (- (rand-int 5) 2))))]
+        [else
+         (apply make <sxmml-rhythm-pan>
+                (random-rhythm-initargs (^[] (+ 1 (rand-int 3)))))]))
+
+    (define (random-seq atom-gen melody? len depth)
+      (let loop ([n len] [acc '()])
+        (if (<= n 0)
+          (reverse! acc)
+          (let1 kind (rand-int 10)
+            (cond
+             ;; 既存反復ブロック（入れ子・途中脱出あり）
+             [(and (> depth 0) (>= n 4) (< kind 2))
+              (let* ([count (+ 1 (rand-int 3))]
+                     [front-len (+ 1 (rand-int 4))]
+                     [front (random-seq atom-gen melody? front-len (- depth 1))]
+                     [has-break? (zero? (rand-int 2))]
+                     [back (if has-break?
+                             (random-seq atom-gen melody? (+ 1 (rand-int 3)) (- depth 1))
+                             '())]
+                     [block (append (list (rstart)) front
+                                    (if has-break? (cons (rbreak) back) '())
+                                    (list (rend count)))])
+                (loop (- n 4) (append (reverse block) acc)))]
+             ;; 反復圧縮を誘発する短いモチーフの連続繰り返し（一部は途中脱出形 A B A B A）
+             [(and (>= n 6) (= kind 2))
+              (let* ([motif-len (+ 2 (rand-int 3))]
+                     [motif (random-seq atom-gen melody? motif-len 0)]
+                     [reps (+ 3 (rand-int 3))]
+                     [repeated (append-map (^_ (clone-ir motif)) (iota reps))]
+                     [chunk (if (zero? (rand-int 2))
+                              (append repeated (take (clone-ir motif) 1))
+                              repeated)])
+                (loop (- n 6) (append (reverse chunk) acc)))]
+             ;; 休符結合を誘発する連続休符
+             [(and (>= n 2) (= kind 3))
+              (loop (- n 2) (cons (rest (pick durations)) (cons (rest (pick durations)) acc)))]
+             ;; 単一命令（通常音符・ポルタメント直後は一定確率でタイを付加）
+             [else
+              (let1 obj (atom-gen)
+                (if (and melody?
+                         (or (is-a? obj <sxmml-mml-note>) (is-a? obj <sxmml-mml-portamento>))
+                         (zero? (rand-int 5)))
+                  (loop (- n 1) (cons (tie) (cons obj acc)))
+                  (loop (- n 1) (cons obj acc))))])))))
+
+    (define (clone-ir ir)
+      (map (^[obj]
+             (rlet1 copy (allocate-instance (class-of obj) '())
+               (for-each (^[def]
+                           (let1 s (slot-definition-name def)
+                             (when (and (eq? (slot-definition-allocation def) :instance)
+                                        (slot-bound? obj s))
+                               (slot-set! copy s (slot-ref obj s)))))
+                         (class-slots (class-of obj)))))
+           ir))
+
+    (define transformed-counts (make-hash-table string-comparator))
+
+    (define (verify-batch label count gen)
+      (let1 failures
+          (let loop ([i 1] [acc '()])
+            (if (> i count)
+              (reverse acc)
+              (let1 base (gen)
+                (let inner ([opts public-optimizers] [acc acc])
+                  (if (null? opts)
+                    (loop (+ i 1) acc)
+                    (let* ([oname (caar opts)] [proc (cdar opts)]
+                           [before (clone-ir base)]
+                           [after (proc (clone-ir base))])
+                      (when (not (= (length before) (length after)))
+                        (hash-table-update! transformed-counts oname (cut + 1 <>) 0))
+                      (receive (status detail) (compare-ir-meaning before after)
+                        (inner (cdr opts)
+                               (if (eq? status 'match)
+                                 acc
+                                 (cons (list label i oname status detail) acc))))))))))
+        (test* #"Q-01 固定シードランダムIR検査: ~|label| (~|count|本×8手続き)"
+               '() failures)))
+
+    (verify-batch "通常トラック" 25
+                  (^[] (random-seq random-melody-atom #t (+ 12 (rand-int 18)) 2)))
+    (verify-batch "L付き通常トラック" 20
+                  (^[] (append (random-seq random-melody-atom #t (rand-int 10) 1)
+                               (list (lp))
+                               (random-seq random-melody-atom #t (rand-int 14) 2))))
+    (verify-batch "リズムトラック" 15
+                  (^[] (if (zero? (rand-int 2))
+                         (append (random-seq random-rhythm-atom #f (rand-int 8) 1)
+                                 (list (lp))
+                                 (random-seq random-rhythm-atom #f (+ 4 (rand-int 12)) 2))
+                         (random-seq random-rhythm-atom #f (+ 10 (rand-int 16)) 2))))
+    (test* "Q-01 固定シードランダムIR検査で全8手続きの変形が十分に発動する"
+           (make-list (length public-optimizers) #t)
+           (map (^[opt] (>= (hash-table-get transformed-counts (car opt) 0) 10))
+                public-optimizers))))
 
 (test-end :exit-on-failure #t)
