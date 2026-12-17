@@ -46,6 +46,7 @@
            [(loop) (make <sxmml-mml-loop>)]
            [(unsupported) (make <unsupported-note> :value 0 :ticks 12)]
            [(unsupported-end) (make <unsupported-repeat-end> :value (cadr spec))]
+           [(unsupported-end-unbound) (allocate-instance <unsupported-repeat-end> '())]
            [else (error "unknown test IR spec:" spec)]))
        specs))
 
@@ -326,6 +327,14 @@
      (undecided (unsupported-ir left 2 <unsupported-note>)))
     ("派生反復終端はクラッシュせず到達時に未対応として停止"
      ((start) (note 0 12) (unsupported-end 2))
+     ((start) (note 0 12) (end 2))
+     (undecided (unsupported-ir left 3 <unsupported-repeat-end>)))
+    ("派生反復終端がbreakで読み飛ばされず未対応として停止"
+     ((start) (note 0 12) (break) (note 2 12) (unsupported-end 1))
+     ((start) (note 0 12) (break) (note 2 12) (end 1))
+     (undecided (unsupported-ir left 5 <unsupported-repeat-end>)))
+    ("value未束縛の派生反復終端でもクラッシュせず未対応として停止"
+     ((start) (note 0 12) (unsupported-end-unbound))
      ((start) (note 0 12) (end 2))
      (undecided (unsupported-ir left 3 <unsupported-repeat-end>)))
     ("全体相対リズム音量は未対応として停止"

@@ -292,19 +292,30 @@
 
                 ;; 制御構造（反復・ループ）
                 [(eq? class <sxmml-mml-repeat-start>)
-                 (let1 end (vector-ref ends position)
+                 (let* ([end (vector-ref ends position)]
+                        [end-obj (vector-ref code end)]
+                        [count (and (eq? (class-of end-obj) <sxmml-mml-repeat-end>)
+                                    (slot-ref end-obj 'value))])
                    (loop next-pos next-steps ticks state pending
-                         (cons (list next-pos end (slot-ref (vector-ref code end) 'value)) stack)
+                         (cons (list next-pos end count) stack)
                          events lap loop-pos loop-start-tick loop-ticks lap1-state
                          prelude-events lap1-events))]
                 [(eq? class <sxmml-mml-repeat-break>)
-                 (if (= (caddar stack) 1)
-                   (loop (+ (cadar stack) 1) next-steps ticks state pending (cdr stack)
-                         events lap loop-pos loop-start-tick loop-ticks lap1-state
-                         prelude-events lap1-events)
-                   (loop next-pos next-steps ticks state pending stack
-                         events lap loop-pos loop-start-tick loop-ticks lap1-state
-                         prelude-events lap1-events))]
+                 (let* ([frame (car stack)]
+                        [remaining (caddr frame)])
+                   (cond [(not remaining)
+                          (let1 end (cadr frame)
+                            (finish (list 'unsupported-ir (+ end 1)
+                                          (class-name (class-of (vector-ref code end))))
+                                    events))]
+                         [(= remaining 1)
+                          (loop (+ (cadr frame) 1) next-steps ticks state pending (cdr stack)
+                                events lap loop-pos loop-start-tick loop-ticks lap1-state
+                                prelude-events lap1-events)]
+                         [else
+                          (loop next-pos next-steps ticks state pending stack
+                                events lap loop-pos loop-start-tick loop-ticks lap1-state
+                                prelude-events lap1-events)]))]
                 [(eq? class <sxmml-mml-repeat-end>)
                  (let1 frame (car stack)
                    (if (> (caddr frame) 1)
