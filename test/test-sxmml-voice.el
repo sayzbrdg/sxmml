@@ -25,8 +25,8 @@
       (insert-file-contents path)
       (buffer-string))))
 
-(defconst sxmml-voice-test-sample-sxd
-  ";; -*- mode: scheme; coding: utf-8-unix -*-
+(defconst sxmml-voice-test-sample-sxv
+  ";; -*- coding: utf-8-unix -*-
 
 (lfo-preset vib-std
   (note \"標準ビブラート\")
@@ -71,11 +71,11 @@
 
 (ert-deftest sxmml-voice-load-and-merge-catalog ()
   (sxmml-voice-test-with-temp-dir dir
-    (let* ((f1 (expand-file-name "base.sxd" dir))
-           (f2 (expand-file-name "user.sxd" dir))
+    (let* ((f1 (expand-file-name "base.sxv" dir))
+           (f2 (expand-file-name "user.sxv" dir))
            (sxmml-compile-filename-function (lambda (_p) (error "compile-filename-function must not be called")))
            (sxmml-voice-library-files (list f1 f2)))
-      (sxmml-voice-test-write-file f1 sxmml-voice-test-sample-sxd)
+      (sxmml-voice-test-write-file f1 sxmml-voice-test-sample-sxv)
       (sxmml-voice-test-write-file
        f2
        "(lfo-preset vib-std
@@ -126,11 +126,12 @@
 
 (ert-deftest sxmml-voice-load-errors-with-location ()
   (sxmml-voice-test-with-temp-dir dir
-    (let* ((broken (expand-file-name "broken.sxd" dir))
+    (let* ((broken (expand-file-name "broken.sxv" dir))
            (sxmml-voice-library-files (list broken)))
       (sxmml-voice-test-write-file broken "(opn-voice bad\n  (voice (000 007)\n")
       (let ((err (should-error (sxmml-voice--load-catalog) :type 'user-error)))
-        (should (string-match-p "broken\\.sxd" (error-message-string err)))))))
+        (should (string-match-p "broken\\.sxv" (error-message-string err)))
+        (should (string-match-p "\\.sxv の構文エラー" (error-message-string err)))))))
 
 (ert-deftest sxmml-voice-format-and-roundtrip ()
   (let* ((entry (list :id 'test-tone
@@ -144,18 +145,18 @@
                              (22 9 1 7 1 4 0 5 7 0)
                              (25 0 0 0 0 42 0 1 0 0)
                              (25 9 1 7 1 0 1 1 0 0))))
-         (sxd-text (sxmml-voice--format-sxd-entry entry))
+         (sxv-text (sxmml-voice--format-sxv-entry entry))
          (define-text (sxmml-voice--format-define-opn-voice
                        'test-tone '(4 7) (plist-get entry :ops))))
     ;; nil や t が出力されないこと、R7RS エスケープされること
-    (should-not (string-match-p "\\_<nil\\_>" sxd-text))
-    (should (string-match-p "quote \\\\\"a\\\\\" and \\\\\\\\ slash" sxd-text))
+    (should-not (string-match-p "\\_<nil\\_>" sxv-text))
+    (should (string-match-p "quote \\\\\"a\\\\\" and \\\\\\\\ slash" sxv-text))
     (should (string-prefix-p "(define-opn-voice test-tone  (004 007)   ; alg fbl\n" define-text))
-    ;; .sxd を再読込してラウンドトリップ確認
+    ;; .sxv を再読込してラウンドトリップ確認
     (sxmml-voice-test-with-temp-dir dir
-      (let* ((f (expand-file-name "rt.sxd" dir))
+      (let* ((f (expand-file-name "rt.sxv" dir))
              (sxmml-voice-library-files (list f)))
-        (sxmml-voice-test-write-file f sxd-text)
+        (sxmml-voice-test-write-file f sxv-text)
         (let* ((catalog (sxmml-voice--load-catalog))
                (loaded (cdr (assoc 'test-tone (plist-get catalog :voices)))))
           (should (equal (plist-get loaded :category) 'lead))
@@ -167,9 +168,9 @@
 
 (ert-deftest sxmml-voice-browse-preview-filter-and-quit ()
   (sxmml-voice-test-with-temp-dir dir
-    (let* ((f (expand-file-name "lib.sxd" dir))
+    (let* ((f (expand-file-name "lib.sxv" dir))
            (sxmml-voice-library-files (list f)))
-      (sxmml-voice-test-write-file f sxmml-voice-test-sample-sxd)
+      (sxmml-voice-test-write-file f sxmml-voice-test-sample-sxv)
       (with-temp-buffer
         (sxmml-mode)
         (let ((orig-buf (current-buffer)))
@@ -203,10 +204,10 @@
 
 (ert-deftest sxmml-voice-insert-default-local-variables-and-undo ()
   (sxmml-voice-test-with-temp-dir dir
-    (let* ((f (expand-file-name "lib.sxd" dir))
+    (let* ((f (expand-file-name "lib.sxv" dir))
            (sxmml-voice-library-files (list f))
            (sxmml-voice-preset-name-format "!%s"))
-      (sxmml-voice-test-write-file f sxmml-voice-test-sample-sxd)
+      (sxmml-voice-test-write-file f sxmml-voice-test-sample-sxv)
       (with-temp-buffer
         (sxmml-mode)
         (setq buffer-undo-list nil)
@@ -242,10 +243,10 @@
 
 (ert-deftest sxmml-voice-insert-multi-preset-voice-only-and-lfo ()
   (sxmml-voice-test-with-temp-dir dir
-    (let* ((f (expand-file-name "lib.sxd" dir))
+    (let* ((f (expand-file-name "lib.sxv" dir))
            (sxmml-voice-library-files (list f))
            (sxmml-voice-preset-name-format "voice-%s"))
-      (sxmml-voice-test-write-file f sxmml-voice-test-sample-sxd)
+      (sxmml-voice-test-write-file f sxmml-voice-test-sample-sxv)
       ;; 複数プリセット挿入とカスタム書式
       (with-temp-buffer
         (sxmml-mode)
@@ -291,13 +292,13 @@
 
 (ert-deftest sxmml-voice-export-extract-normalize-and-save ()
   (sxmml-voice-test-with-temp-dir dir
-    (let* ((f1 (expand-file-name "base.sxd" dir))
-           (f2 (expand-file-name "user.sxd" dir))
+    (let* ((f1 (expand-file-name "base.sxv" dir))
+           (f2 (expand-file-name "user.sxv" dir))
            (sxmml-voice-library-files (list f1 f2))
            (sxmml-voice-library-export-file nil)
            (sxmml-voice-preset-name-format "!%s"))
-      (sxmml-voice-test-write-file f1 sxmml-voice-test-sample-sxd)
-      (sxmml-voice-test-write-file f2 ";; -*- mode: scheme; coding: utf-8-unix -*-\n")
+      (sxmml-voice-test-write-file f1 sxmml-voice-test-sample-sxv)
+      (sxmml-voice-test-write-file f2 ";; -*- coding: utf-8-unix -*-\n")
       ;; 角括弧 [...]・#t・#/.../ を含む曲バッファから安全に段階走査して書き戻し
       (with-temp-buffer
         (sxmml-mode)
@@ -360,12 +361,12 @@
 
 (ert-deftest sxmml-voice-export-numeric-id-boundary-and-validation ()
   (sxmml-voice-test-with-temp-dir dir
-    (let* ((f1 (expand-file-name "first.sxd" dir))
-           (f2 (expand-file-name "second.sxd" dir))
+    (let* ((f1 (expand-file-name "first.sxv" dir))
+           (f2 (expand-file-name "second.sxv" dir))
            (sxmml-voice-library-files (list f1 f2))
            (sxmml-voice-library-export-file f1))
-      (sxmml-voice-test-write-file f1 ";; -*- mode: scheme; coding: utf-8-unix -*-\n")
-      (sxmml-voice-test-write-file f2 sxmml-voice-test-sample-sxd)
+      (sxmml-voice-test-write-file f1 ";; -*- coding: utf-8-unix -*-\n")
+      (sxmml-voice-test-write-file f2 sxmml-voice-test-sample-sxv)
       ;; 数値 ID 8 は @86 には誤一致せず @8 にのみ一致する
       (with-temp-buffer
         (sxmml-mode)
@@ -411,7 +412,7 @@
           (cl-letf (((symbol-function 'y-or-n-p)
                      (lambda (msg) (push msg prompted) nil)))
             (should-not (sxmml-voice-export-commit)))
-          (should (cl-some (lambda (m) (string-match-p "second\\.sxd" m)) prompted)))
+          (should (cl-some (lambda (m) (string-match-p "second\\.sxv" m)) prompted)))
         ;; [ ] や # や t の混入も字句レベルで拒否される
         (dolist (bad '("(tags t)" "(tags [a])" "(tags #t)"))
           (save-excursion
@@ -423,10 +424,10 @@
 
 (ert-deftest sxmml-voice-export-scheme-expr-11val-and-modified-target ()
   (sxmml-voice-test-with-temp-dir dir
-    (let* ((f1 (expand-file-name "lib.sxd" dir))
+    (let* ((f1 (expand-file-name "lib.sxv" dir))
            (sxmml-voice-library-files (list f1))
            (sxmml-voice-library-export-file f1))
-      (sxmml-voice-test-write-file f1 ";; -*- mode: scheme; coding: utf-8-unix -*-\n")
+      (sxmml-voice-test-write-file f1 ";; -*- coding: utf-8-unix -*-\n")
       ;; 11 値 (seg=8, am=1) は 11 値のまま保持され、AM 位置が崩れない
       (with-temp-buffer
         (sxmml-mode)
@@ -473,10 +474,10 @@
 
 (ert-deftest sxmml-voice-insert-nil-format-and-far-local-variables ()
   (sxmml-voice-test-with-temp-dir dir
-    (let* ((f (expand-file-name "lib.sxd" dir))
+    (let* ((f (expand-file-name "lib.sxv" dir))
            (sxmml-voice-library-files (list f))
            (sxmml-voice-preset-name-format nil))
-      (sxmml-voice-test-write-file f sxmml-voice-test-sample-sxd)
+      (sxmml-voice-test-write-file f sxmml-voice-test-sample-sxv)
       (with-temp-buffer
         (sxmml-mode)
         ;; 末尾 3,000 文字より前にあるファイルローカル変数ブロックは無視して末尾へ挿入
@@ -509,7 +510,7 @@
     (should (eq (sxmml-voice--derive-preset-key "!t" "foo" '("!" . "")) 'default)))
   ;; 未知トップレベル要素内の大文字 T / NIL は禁止リテラルと誤認されない
   (sxmml-voice-test-with-temp-dir dir
-    (let* ((f (expand-file-name "upper.sxd" dir))
+    (let* ((f (expand-file-name "upper.sxv" dir))
            (sxmml-voice-library-files (list f)))
       (sxmml-voice-test-write-file
        f
@@ -523,10 +524,10 @@
 
 (ert-deftest sxmml-voice-insert-spacing-line-number-and-edge-positions ()
   (sxmml-voice-test-with-temp-dir dir
-    (let* ((f (expand-file-name "lib.sxd" dir))
+    (let* ((f (expand-file-name "lib.sxv" dir))
            (sxmml-voice-library-files (list f))
            (sxmml-voice-preset-name-format "!%s"))
-      (sxmml-voice-test-write-file f sxmml-voice-test-sample-sxd)
+      (sxmml-voice-test-write-file f sxmml-voice-test-sample-sxv)
       ;; 小文字 Local variables: でも case-fold-search nil 環境下で検出でき、空行が増殖しない
       (with-temp-buffer
         (sxmml-mode)
@@ -561,12 +562,12 @@
 
 (ert-deftest sxmml-voice-export-validation-and-resource-safety ()
   (sxmml-voice-test-with-temp-dir dir
-    (let* ((f1 (expand-file-name "first.sxd" dir))
-           (f2 (expand-file-name "second.sxd" dir))
+    (let* ((f1 (expand-file-name "first.sxv" dir))
+           (f2 (expand-file-name "second.sxv" dir))
            (sxmml-voice-library-files (list f1 f2))
            (sxmml-voice-library-export-file f1))
-      (sxmml-voice-test-write-file f1 sxmml-voice-test-sample-sxd)
-      (sxmml-voice-test-write-file f2 ";; -*- mode: scheme; coding: utf-8-unix -*-\n")
+      (sxmml-voice-test-write-file f1 sxmml-voice-test-sample-sxv)
+      (sxmml-voice-test-write-file f2 ";; -*- coding: utf-8-unix -*-\n")
       ;; AL/FB に Scheme 式を含んでもクラッシュせず警告付きで確認バッファへ渡る
       (with-temp-buffer
         (sxmml-mode)
@@ -654,7 +655,7 @@
 
 (ert-deftest sxmml-voice-browser-edge-cases ()
   (sxmml-voice-test-with-temp-dir dir
-    (let* ((f (expand-file-name "edge.sxd" dir))
+    (let* ((f (expand-file-name "edge.sxv" dir))
            (sxmml-voice-library-files (list f)))
       (sxmml-voice-test-write-file
        f

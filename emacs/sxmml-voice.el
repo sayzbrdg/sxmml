@@ -27,7 +27,7 @@
 ;;; NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 ;;; SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
-;;; OPN 音色・LFO カタログ (.sxd) の閲覧・挿入・書き戻し機能。
+;;; OPN 音色・LFO カタログ (.sxv) の閲覧・挿入・書き戻し機能。
 
 (require 'cl-lib)
 (require 'subr-x)
@@ -39,14 +39,14 @@
 ;;;
 
 (defcustom sxmml-voice-library-files nil
-  "読み込む sxmml 音色・LFO カタログファイル（.sxd）のパス一覧。
+  "読み込む sxmml 音色・LFO カタログファイル（.sxv）のパス一覧。
 複数指定時は先頭から順に読み込み、同名 ID は後勝ちでマージする。
 Emacs 自身が直接読み書きするため `sxmml-compile-filename-function' は適用しない。"
   :type '(repeat file)
   :group 'sxmml)
 
 (defcustom sxmml-voice-library-export-file nil
-  "新規音色の書き戻し先 .sxd ファイル。
+  "新規音色の書き戻し先 .sxv ファイル。
 nil の場合は `sxmml-voice-library-files' の末尾ファイルへ保存する。"
   :type '(choice (const :tag "Last file in library list" nil) file)
   :group 'sxmml)
@@ -184,7 +184,7 @@ Elisp の `read' は `nil' と `()' を区別できないため、字句レベ�
                 (tok (match-string-no-properties 0)))
             (let ((ppss (save-excursion (syntax-ppss pos))))
               (unless (or (nth 3 ppss) (nth 4 ppss))
-                (user-error "%s:%d: .sxd では `%s' を使用できません"
+                (user-error "%s:%d: .sxv では `%s' を使用できません"
                             (or source-name (buffer-name))
                             (line-number-at-pos pos)
                             tok)))))))))
@@ -270,8 +270,8 @@ Elisp の `read' は `nil' と `()' を区別できないため、字句レベ�
         (format "(define-lfo %s %s '(%s))" id type vals)
       (format "(define-lfo %s '(%s))" id vals))))
 
-(defun sxmml-voice--format-sxd-entry (entry &optional include-empty)
-  "音色 ENTRY (plist) を .sxd 形式の `(opn-voice ...)' 文字列へ整形する。
+(defun sxmml-voice--format-sxv-entry (entry &optional include-empty)
+  "音色 ENTRY (plist) を .sxv 形式の `(opn-voice ...)' 文字列へ整形する。
 INCLUDE-EMPTY が非 nil のときは編集テンプレート用に空の category/tags/note も出力する。"
   (let* ((id (plist-get entry :id))
          (cat (plist-get entry :category))
@@ -307,7 +307,7 @@ INCLUDE-EMPTY が非 nil のときは編集テンプレート用に空の catego
     (string-join (nreverse lines) "\n")))
 
 ;;;
-;;; .sxd カタログ読み込み
+;;; .sxv カタログ読み込み
 ;;;
 
 (defun sxmml-voice--parse-lfo-preset (form file line)
@@ -415,7 +415,7 @@ STRICT が非 nil のときは未知フィールドやフィールド重複も�
             :file file))))
 
 (defun sxmml-voice--load-file (path)
-  "単一の .sxd ファイル PATH を読み込み `(:voices ... :lfos ...)' を返す。"
+  "単一の .sxv ファイル PATH を読み込み `(:voices ... :lfos ...)' を返す。"
   (let* ((file (expand-file-name path))
          (coding-system-for-read 'utf-8)
          voices lfos)
@@ -447,7 +447,7 @@ STRICT が非 nil のときは未知フィールドやフィールド重複も�
                         (_ nil))))
                 (user-error (signal (car err) (cdr err)))
                 (error
-                 (user-error "%s:%d: .sxd の構文エラー: %s"
+                 (user-error "%s:%d: .sxv の構文エラー: %s"
                              file line (error-message-string err)))))))))
     (list :voices (nreverse voices) :lfos (nreverse lfos))))
 
@@ -466,7 +466,7 @@ STRICT が非 nil のときは未知フィールドやフィールド重複も�
   (let ((paths (or files sxmml-voice-library-files))
         voices lfos)
     (unless paths
-      (user-error "`sxmml-voice-library-files' にカタログファイル (.sxd) を設定してください"))
+      (user-error "`sxmml-voice-library-files' にカタログファイル (.sxv) を設定してください"))
     (dolist (path paths)
       (let ((loaded (sxmml-voice--load-file path)))
         (setq voices (sxmml-voice--merge-alist voices (plist-get loaded :voices)))
@@ -811,7 +811,7 @@ CANDIDATE-IDS が指定された場合はその中から選択する（1 件の�
   (sxmml-voice--populate-browser))
 
 (defun sxmml-voice-browser-refresh ()
-  "絞り込みを解除し、カタログファイル (.sxd) を再読み込みする。"
+  "絞り込みを解除し、カタログファイル (.sxv) を再読み込みする。"
   (interactive)
   (setq sxmml-voice--filter-query "")
   (setq sxmml-voice--catalog (sxmml-voice--load-catalog))
@@ -1144,25 +1144,25 @@ Gauche 固有構文での失敗を避けるため、フォーム丸ごとの `re
         (nreverse candidates)))))
 
 (defun sxmml-voice--resolve-export-file (&optional choose)
-  "書き戻し先の .sxd ファイルパスを返す。CHOOSE が非 nil ならユーザーに選択させる。"
+  "書き戻し先の .sxv ファイルパスを返す。CHOOSE が非 nil ならユーザーに選択させる。"
   (let ((default-target (or sxmml-voice-library-export-file
                             (car (last sxmml-voice-library-files)))))
     (cond
      ((and choose sxmml-voice-library-files)
       (expand-file-name
-       (completing-read "Export to .sxd file: "
+       (completing-read "Export to .sxv file: "
                         (mapcar #'expand-file-name sxmml-voice-library-files)
                         nil nil nil nil
                         (and default-target (expand-file-name default-target)))))
      (choose
-      (expand-file-name (read-file-name "Export to .sxd file: ")))
+      (expand-file-name (read-file-name "Export to .sxv file: ")))
      (default-target
       (expand-file-name default-target))
      (t
       (user-error "`sxmml-voice-library-export-file' または `sxmml-voice-library-files' を設定してください")))))
 
 (defvar-local sxmml-voice--export-target-file nil
-  "確認バッファの保存先 .sxd ファイルパス。")
+  "確認バッファの保存先 .sxv ファイルパス。")
 (defvar-local sxmml-voice--export-saved-wconf nil
   "書き戻し確認バッファ起動前のウィンドウ構成。")
 
@@ -1196,7 +1196,7 @@ Gauche 固有構文での失敗を避けるため、フォーム丸ごとの `re
                    (end (condition-case err
                             (save-excursion (forward-sexp 1) (point))
                           (scan-error
-                           (user-error "%s:%d: 保存先 .sxd の括弧が対応していません: %s"
+                           (user-error "%s:%d: 保存先 .sxv の括弧が対応していません: %s"
                                        (or buffer-file-name (buffer-name))
                                        line (error-message-string err))))))
               (when (looking-at
@@ -1234,10 +1234,10 @@ Gauche 固有構文での失敗を避けるため、フォーム丸ごとの `re
     (message "音色の書き戻しをキャンセルしました")))
 
 (defun sxmml-voice-export-commit ()
-  "確認バッファの `(opn-voice ...)' を検証し、保存先 .sxd へ整形して書き込む。"
+  "確認バッファの `(opn-voice ...)' を検証し、保存先 .sxv へ整形して書き込む。"
   (interactive)
   (unless sxmml-voice--export-target-file
-    (user-error "保存先 .sxd ファイルが設定されていません"))
+    (user-error "保存先 .sxv ファイルが設定されていません"))
   (sxmml-voice--check-forbidden-tokens (buffer-name))
   (let (forms)
     (save-excursion
@@ -1267,7 +1267,7 @@ Gauche 固有構文での失敗を避けるため、フォーム丸ごとの `re
       (let* ((entry (sxmml-voice--parse-opn-voice form (buffer-name) line t))
              (id (plist-get entry :id))
              (target sxmml-voice--export-target-file)
-             (formatted (sxmml-voice--format-sxd-entry entry))
+             (formatted (sxmml-voice--format-sxv-entry entry))
              (shadowing (sxmml-voice--check-shadowing-files target id))
              (already-open (find-buffer-visiting target)))
         (when (and (or (not shadowing)
@@ -1323,7 +1323,7 @@ Gauche 固有構文での失敗を避けるため、フォーム丸ごとの `re
 
 ;;;###autoload
 (defun sxmml-voice-export (&optional choose-file)
-  "カーソル位置の `(define-opn-voice ...)' を確認バッファ経由で .sxd へ書き戻す。
+  "カーソル位置の `(define-opn-voice ...)' を確認バッファ経由で .sxv へ書き戻す。
 前置引数 CHOOSE-FILE を付けると保存先ファイルを選択する。"
   (interactive "P")
   (let ((pos (sxmml-voice--find-enclosing-define-opn-voice)))
@@ -1368,7 +1368,7 @@ Gauche 固有構文での失敗を避けるため、フォーム丸ごとの `re
         (dolist (w warnings)
           (insert (format ";; Note: %s\n" w)))
         (insert "\n")
-        (insert (sxmml-voice--format-sxd-entry entry t))
+        (insert (sxmml-voice--format-sxv-entry entry t))
         (insert "\n")
         (goto-char (point-min))
         (search-forward "(opn-voice " nil t)))))

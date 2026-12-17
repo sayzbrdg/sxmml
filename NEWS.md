@@ -4,7 +4,7 @@
 
 ### 追加・変更
 
-- Emacs 用 `sxmml-mode` に OPN 音色・LFO カタログ（`.sxd`）連携機能（`emacs/sxmml-voice.el`）を追加した。`sxmml-voice-library-files` に指定したカタログファイルを都度読み込み（複数時後勝ち、`utf-8-unix`）、2 ペインの音色ブラウザ（`C-c C-v v` / `C-c C-v C-v`）でパラメータ値・プリセット・参照 LFO のバックエンド別値を確認しながら、プリセット変数（カーソル位置）と `define-opn-voice` 本体（`Local Variables:` 直前またはバッファ末尾）の一括挿入（`atomic-change-group` 対応）、LFO の手動挿入（`C-c C-v l` / ブラウザ内 `l`）、および曲ソースの `define-opn-voice` を確認バッファ経由で `.sxd` へ書き戻す機能（`C-c C-v e`、同名 ID のインプレース置換・字句／範囲検証付き）を利用できる（#277）。
+- Emacs 用 `sxmml-mode` に OPN 音色・LFO カタログ（`.sxv`）連携機能（`emacs/sxmml-voice.el`）を追加した。`sxmml-voice-library-files` に指定したカタログファイルを都度読み込み（複数時後勝ち、`utf-8-unix`）、2 ペインの音色ブラウザ（`C-c C-v v` / `C-c C-v C-v`）でパラメータ値・プリセット・参照 LFO のバックエンド別値を確認しながら、プリセット変数（カーソル位置）と `define-opn-voice` 本体（`Local Variables:` 直前またはバッファ末尾）の一括挿入（`atomic-change-group` 対応）、LFO の手動挿入（`C-c C-v l` / ブラウザ内 `l`）、および曲ソースの `define-opn-voice` を確認バッファ経由で `.sxv` へ書き戻す機能（`C-c C-v e`、同名 ID のインプレース置換・字句／範囲検証付き）を利用できる。あわせて `.sxv` ファイルを `lisp-data-mode`（未定義環境では `emacs-lisp-mode`）で開くよう `auto-mode-alist` に登録した（#277・#281）。
 
 ### 内部実装・文書の整理
 

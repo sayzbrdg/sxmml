@@ -133,14 +133,14 @@ sxlc -m pmd --define variant hard variant.sxl
 
 ## Emacs で編集・変換・再生する
 
-配布物の `emacs/` を読み込みパスに追加して `sxmml-mode` を読み込むと、構文強調（font-lock）・インデント・ElDoc 表示に加え、バックエンド／最適化レベル／`-D` タイプの切替とコンパイル・再生、および外部カタログ（`.sxd`）を用いた OPN 音色・LFO の閲覧・挿入・書き戻しを行えます。
+配布物の `emacs/` を読み込みパスに追加して `sxmml-mode` を読み込むと、構文強調（font-lock）・インデント・ElDoc 表示に加え、バックエンド／最適化レベル／`-D` タイプの切替とコンパイル・再生、および外部カタログ（`.sxv`）を用いた OPN 音色・LFO の閲覧・挿入・書き戻しを行えます。
 
 ```elisp
 (add-to-list 'load-path "/path/to/sxmml/emacs")
 (require 'sxmml-mode)
 ```
 
-詳細な設定例（`sxmml-mode-settings`・`sxmml-type-settings`・自動再生・Windows Emacs ＋ WSL 連携）、キーバインド一覧、OPN 音色・LFO カタログ（`.sxd`）の書式と使い方、および ERT テストの実行手順は [Emacs 用 sxmml-mode マニュアル](doc/emacs-mode.adoc)を参照してください。
+詳細な設定例（`sxmml-mode-settings`・`sxmml-type-settings`・自動再生・Windows Emacs ＋ WSL 連携）、キーバインド一覧、OPN 音色・LFO カタログ（`.sxv`）の書式と使い方、および ERT テストの実行手順は [Emacs 用 sxmml-mode マニュアル](doc/emacs-mode.adoc)を参照してください。
 
 ## 導入と詳しい資料
 

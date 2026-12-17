@@ -463,6 +463,11 @@
     (with-no-warnings
       (setq-local eldoc-documentation-function #'sxmml-eldoc-function))))
 (add-to-list 'auto-mode-alist '("\\.sxl\\w*\\'" . sxmml-mode))
+(add-to-list 'auto-mode-alist
+             (cons "\\.sxv\\'"
+                   (if (fboundp 'lisp-data-mode)
+                       'lisp-data-mode
+                     'emacs-lisp-mode)))
 
 (defconst sxmml--unspecified "none")
 
@@ -652,7 +657,7 @@ Processing Mode: \\(.+\\)$")
 (autoload 'sxmml-voice-insert-lfo "sxmml-voice"
   "カタログから LFO とバックエンドを選び、カーソル位置へ `(define-lfo ...)' を挿入する。" t)
 (autoload 'sxmml-voice-export "sxmml-voice"
-  "カーソル位置の `(define-opn-voice ...)' を確認バッファ経由で .sxd へ書き戻す。" t)
+  "カーソル位置の `(define-opn-voice ...)' を確認バッファ経由で .sxv へ書き戻す。" t)
 
 (defvar sxmml-voice-command-map
   (let ((map (make-sparse-keymap)))
