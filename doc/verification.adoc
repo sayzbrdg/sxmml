@@ -40,7 +40,7 @@
 |`test/test-processor.scm` |`sxmml.processor` |`mml-repeat`・`mml-echo`・`mml-delay` の加工結果・再発音なし条件・端数処理、回数式・引数の 1 回評価と衛生性、名前検査・未登録トラック診断
 |`test/test-output.scm` |`sxmml.output` |cons 木平坦化、全トラック準備と集計確定、登録環境の非変更、パート検索、必須キーワード・`:jobs` 検査
 |`test/test-ir-meaning.scm` |`test.ir-meaning` |独立した参照解釈器の自己検証と、`match`・`mismatch`・`undecided` 判定の網羅確認
-|`test/test-optimizer.scm` |`sxmml.optimizer` |局所整理・状態追跡・休符結合・反復圧縮・`-O 9` 全幅圧縮、単一 IR 向け公開最適化手続き（全 8 種）の非破壊性、派生 IR・C 比較境界、PMD の R-03 水準別要素数削減、参照解釈器による意味保持（既存 4 条件・全 8 手続き×代表ケース 8 種・固定シードランダム IR 60 本×8 手続き）
+|`test/test-optimizer.scm` |`sxmml.optimizer` |局所整理・状態追跡・休符結合・反復圧縮・`-O 9` 全幅圧縮、単一 IR 向け公開最適化手続き（全 8 種）の非破壊性、派生 IR・C 比較境界、PMD の R-03 水準別要素数削減、参照解釈器による意味保持（既存 4 条件・単一 IR 向け全 8 手続き×代表ケース 9 種・オプション経路およびバッチ版・固定シードランダム IR 60 本×8 手続き）
 |`test/test-native.scm` |`sxmml.native` |optimizer を読み込まずに必須 C 拡張の汎用入口だけで列を圧縮できること
 |`test/test-repeat-tree.scm` |`sxmml.repeat-tree` |設定検査、独立最小費用との一致、費用・窓幅・C 整数境界・汎用比較の例外処理
 |`test/test-util.scm` |`sxmml.util` |BPM から Timer B 値への正常換算および範囲外 `<sxmml-value-error>` の診断
@@ -162,14 +162,14 @@ Scheme 入力全体を評価して比較する場合は、同じ入力を独立�
 [cols="1,3",options="header"]
 |===
 |判定 |内容
-|`match` |対応範囲の解釈が完了し、全観測イベント・`L` 情報（有無・開始 tick・1 周長・1 巡目終了状態）・総 tick・最終終了状態が一致。詳細は `#f`
+|`match` |対応範囲の解釈が完了し、全観測イベント・`L` 情報（有無・開始 tick・1 周長・前奏および 1 巡目のイベント数境界・1 巡目終了状態）・総 tick・最終終了状態が一致。詳細は `#f`
 |`mismatch` |最初に確定した意味の相違。詳細はイベント番号・項目・両値、または `L`・終了時の項目・両値
 |`undecided` |未対応 IR または実行上限到達による未判定。詳細はその理由
 |===
 
 各列の実行 IR 数を既定 100,000 命令までに制限し、制御 IR も実行ごとに数える。上限は引数で変更できる。未対応 IR または上限へ達した場合でも、それ以前の観測から相違を確定できれば不一致とする。停止時刻より前のイベントの欠落は確定した相違として扱い、同時刻以降の不明な後続や未確定の保留共有設定は欠落と扱わない。途中の状態を終了状態として比較しない。
 
-`L`（曲末無限ループ）は `L` 以降を 2 巡実行し、`L` の有無・開始 tick・1 周 tick 長・全観測イベント・1 巡目終了状態・2 巡目終了状態がすべて一致すれば `match`、相違があれば `mismatch` と判定する（トラック状態の遷移は定数代入か定数加算のみで構成されるため、2 巡目までの観測と各巡終了状態が一致すれば 3 巡目以降も一致する）。反復ブロック内の `L`、2 回目の `L`、`value` が非 `#f` の `<sxmml-rhythm-volume-change>`（未対応の全体相対リズム音量）、バックエンド固有 IR クラス、および未対応派生クラスへ到達した解釈は停止する。同じ未対応 IR が両方にあっても読み飛ばさない。予期しない Gauche の例外は未判定へ包み直さない。
+`L`（曲末無限ループ）は `L` 以降を 2 巡実行し、`L` の有無・開始 tick・1 周 tick 長・前奏および 1 巡目のイベント数境界・全観測イベント・1 巡目終了状態・2 巡目終了状態がすべて一致すれば `match`、相違があれば `mismatch` と判定する（前奏・1 巡目のイベント数境界を照合することで 0 tick ループを含め各巡のイベント列が一致し、トラック状態の遷移は定数代入か定数加算のみで構成されるため、2 巡目までの観測と各巡終了状態が一致すれば 3 巡目以降も一致する）。反復ブロック内の `L`、2 回目の `L`、`value` が非 `#f` の `<sxmml-rhythm-volume-change>`（未対応の全体相対リズム音量）、バックエンド固有 IR クラス、および未対応派生クラスへ到達した解釈は停止する。同じ未対応 IR が両方にあっても読み飛ばさない。予期しない Gauche の例外は未判定へ包み直さない。
 
 自己検証は、次の単独実行と `make check` で確認できる。
 
@@ -178,10 +178,11 @@ Scheme 入力全体を評価して比較する場合は、同じ入力を独立�
 gosh -I. test/test-ir-meaning.scm
 ----
 
-`test/test-optimizer.scm` では、既存の標準組合せ 4 条件に加えて、次の 2 層で全公開最適化手続き 8 種（個別処理 4 種：`sxmml-ir-optimize-local`・`sxmml-ir-remove-redundant-settings`・`sxmml-ir-merge-rests`・`sxmml-ir-compress-repeats`、標準組合せ 4 種：`sxmml-ir-optimize`・`sxmml-ir-optimize-with-repeats`・`sxmml-ir-optimize-with-repeat-expansion`・`sxmml-ir-optimize-full-repeat`）の意味保持を確認する。
+`test/test-optimizer.scm` では、既存の標準組合せ 4 条件に加えて、次の 3 層で単一 IR 向け公開最適化手続き全 8 種（個別処理 4 種：`sxmml-ir-optimize-local`・`sxmml-ir-remove-redundant-settings`・`sxmml-ir-merge-rests`・`sxmml-ir-compress-repeats`、標準組合せ 4 種：`sxmml-ir-optimize`・`sxmml-ir-optimize-with-repeats`・`sxmml-ir-optimize-with-repeat-expansion`・`sxmml-ir-optimize-full-repeat`）およびバッチ版 `sxmml-ir-compress-repeats-batch` の意味保持を確認する。
 
-* **代表ケース検査（8 ケース × 8 手続き＝64 件）**：通常設定・相対変更・休符結合、複数チャンネル LFO・スイッチ、共有設定の同一時刻上書きと時間跨ぎ保持、ポルタメント・タイと反復圧縮、入れ子反復・途中脱出・回数 1・`-O 9` 展開先行比較、`L` 跨ぎ状態追跡と反復圧縮、`L` の末尾空ループ、およびリズム一式。
-* **固定シードのランダム IR 検査（60 本 × 8 手続き＝480 件）**：`srfi.27` の固定シードで通常トラック 25 本・`L` 付き通常トラック 20 本・リズムトラック 15 本を生成し、全 8 手続きで変形が実際に発動したうえで全件 `match` することを確認する。
+* **代表ケース検査（9 ケース × 8 手続き＝72 件）**：通常設定・相対変更・休符結合、複数チャンネル LFO・スイッチ、共有設定の同一時刻上書きと時間跨ぎ保持、ポルタメント・タイと反復圧縮、入れ子反復・途中脱出・回数 1・`-O 9` 展開先行比較、`L` 跨ぎ状態追跡と反復圧縮、`L` の末尾空ループ、リズム一式、および未知初期状態のまま反復と `L` を跨ぐ相対変更・絶対設定。
+* **オプション経路・バッチ並列圧縮検査**：`:target?` / `:local-target?` / `:state-target?` フィルタ、単独の `sxmml-ir-compress-repeats :expand-small #t`、小さい `:max-depth`（1・2）による深さ超過フォールバック、および `sxmml-ir-compress-repeats-batch`（`:jobs 2`・空列混在）。
+* **固定シードのランダム IR 検査（60 本 × 8 手続き＝480 件）**：`srfi.27` の固定シードで通常トラック 25 本・`L` 付き通常トラック 20 本・リズムトラック 15 本を生成し、全 8 手続きで各 10 本以上の変形が実際に発動したうえで全件 `match` することを確認する。
 
 反復圧縮の試験では、`test/repeat-tree-check.scm` で木の費用・回数・展開を、`test/optimizer-repeat-check.scm` で復元した IR 列の一致を明示的に検査する。削減効果の評価は R-03 として Q-01 と区別する。
 

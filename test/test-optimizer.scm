@@ -1243,7 +1243,12 @@
                         (make <sxmml-rhythm-emit> :value #t :snare #t :ticks 12)
                       (rend 2)
                       (make <sxmml-rhythm-volume> :snare 18)
-                      (make <sxmml-rhythm-emit> :value #t :cymbal #t :ticks 12))))))
+                      (make <sxmml-rhythm-emit> :value #t :cymbal #t :ticks 12))))
+     (cons "未知初期状態のまま反復とLを跨ぐ相対変更と絶対設定"
+           (^[] (list (vchg 2) (tchg 1)
+                      (rstart) (vchg 1) (note 48 12) (rbreak) (tchg -1) (note 50 12) (rend 2)
+                      (lp) (vchg -1) (note 52 12) (vchg 1) (note 52 12)
+                      (vol 90) (tr 0) (note 55 12) (vol 90) (tr 0) (note 55 12))))))
 
   (for-each
    (^[case]
@@ -1258,6 +1263,59 @@
                    (call-with-values (^[] (compare-ir-meaning before after)) list))))
         public-optimizers)))
    representative-cases)
+
+  ;; 1b. 実運用オプション経路（target?・expand-small・max-depth・バッチ並列圧縮）
+  (let ()
+    (define non-lfo? (^[o] (not (is-a? o <sxmml-mml-lfo-command>))))
+    (define non-voice? (^[o] (not (is-a? o <sxmml-mml-voice>))))
+    (define (filter-case)
+      (list (voi 'V0) (lfo 'L1 'A) (lfosw #t 'A) (vol 80) (vchg 5)
+            (note 48 12) (voi 'V0) (lfo 'L1 'A) (lfosw #t 'A) (vol 85)
+            (note 50 12) (rest 12) (rest 12)
+            (note 48 12) (note 50 12) (note 48 12) (note 50 12)))
+    (define (depth-case)
+      ;; 既存 2 段入れ子＋さらに圧縮可能な繰り返しを含み、max-depth=1/2 で深さ超過フォールバックを踏む
+      (list (rstart)
+              (rstart) (note 48 12) (note 48 12) (note 48 12) (note 48 12) (rend 2)
+              (note 50 12) (note 50 12) (note 50 12) (note 50 12)
+            (rend 2)
+            (note 52 12) (note 53 12) (note 52 12) (note 53 12)
+            (note 52 12) (note 53 12) (note 52 12) (note 53 12)))
+    (for-each
+     (^[spec]
+       (let* ([label (car spec)] [builder (cadr spec)] [proc (caddr spec)]
+              [before (builder)] [after (proc (builder))])
+         (test* #"Q-01 オプション経路[~|label|]"
+                '(match #f)
+                (call-with-values (^[] (compare-ir-meaning before after)) list))))
+     (list
+      (list "optimize-local :target? non-lfo" filter-case
+            (cut sxmml-ir-optimize-local <> :target? non-lfo?))
+      (list "remove-redundant-settings :target? non-voice" filter-case
+            (cut sxmml-ir-remove-redundant-settings <> :target? non-voice?))
+      (list "optimize :local-target?/:state-target?" filter-case
+            (cut sxmml-ir-optimize <> :local-target? non-lfo? :state-target? non-voice?))
+      (list "optimize-with-repeats :local-target?/:state-target? :max-depth 1" filter-case
+            (cut sxmml-ir-optimize-with-repeats <> :max-depth 1
+                 :local-target? non-lfo? :state-target? non-voice?))
+      (list "optimize-with-repeat-expansion :local-target?/:state-target? :max-depth 2" depth-case
+            (cut sxmml-ir-optimize-with-repeat-expansion <> :max-depth 2
+                 :local-target? non-lfo? :state-target? non-voice?))
+      (list "optimize-full-repeat max-depth=1 + target filters" depth-case
+            (^[ir] (sxmml-ir-optimize-full-repeat ir #f 1 non-lfo? non-voice?)))
+      (list "compress-repeats :expand-small #t" depth-case
+            (cut sxmml-ir-compress-repeats <> :expand-small #t))
+      (list "compress-repeats :expand-small #t :max-depth 1" depth-case
+            (cut sxmml-ir-compress-repeats <> :expand-small #t :max-depth 1))))
+    ;; バッチ並列圧縮（空列混在・:jobs 2・:expand-small #t・:max-depth 2）
+    (let* ([inputs (list (filter-case) '() (depth-case))]
+           [outputs (sxmml-ir-compress-repeats-batch
+                     (list (filter-case) '() (depth-case))
+                     :jobs 2 :expand-small #t :max-depth 2)])
+      (test* "Q-01 オプション経路[compress-repeats-batch :jobs 2]"
+             '((match #f) (match #f) (match #f))
+             (map (^[b a] (call-with-values (^[] (compare-ir-meaning b a)) list))
+                  inputs outputs))))
 
   ;; 2. 固定シードのランダム IR 検査（通常 25 本 + L 付き 20 本 + リズム 15 本 = 計 60 本 × 8 手続き）
   (let* ([src (make-random-source)]
@@ -1413,9 +1471,9 @@
                                  (list (lp))
                                  (random-seq random-rhythm-atom #f (+ 4 (rand-int 12)) 2))
                          (random-seq random-rhythm-atom #f (+ 10 (rand-int 16)) 2))))
-    (test* "Q-01 固定シードランダムIR検査で全8手続きの変形が実際に発動する"
+    (test* "Q-01 固定シードランダムIR検査で全8手続きの変形が十分に発動する"
            (make-list (length public-optimizers) #t)
-           (map (^[opt] (> (hash-table-get transformed-counts (car opt) 0) 0))
+           (map (^[opt] (>= (hash-table-get transformed-counts (car opt) 0) 10))
                 public-optimizers))))
 
 (test-end :exit-on-failure #t)

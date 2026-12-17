@@ -10,6 +10,7 @@
 (test-module 'test.ir-meaning)
 
 (define-class <unsupported-note> (<sxmml-mml-note>) ())
+(define-class <unsupported-repeat-end> (<sxmml-mml-repeat-end>) ())
 
 (define (objects specs)
   (map (^[spec]
@@ -44,6 +45,7 @@
            [(end) (make <sxmml-mml-repeat-end> :value (cadr spec))]
            [(loop) (make <sxmml-mml-loop>)]
            [(unsupported) (make <unsupported-note> :value 0 :ticks 12)]
+           [(unsupported-end) (make <unsupported-repeat-end> :value (cadr spec))]
            [else (error "unknown test IR spec:" spec)]))
        specs))
 
@@ -149,17 +151,17 @@
      (((note 0 0 12 ((volume . 8)))
        (note 12 2 12 ((volume . 9)))
        (note 24 2 12 ((volume . 10))))
-      36 ((volume . 10)) #f (12 12 ((volume . 9)))))
+      36 ((volume . 10)) #f (12 12 ((volume . 9)) 1 1)))
     ("Lの後ろが空でも2巡終了できる"
      ((note 0 12) (loop))
      (((note 0 0 12 ()))
-      12 () #f (12 0 ())))
+      12 () #f (12 0 () 1 0)))
     ("L直前の共有設定はL境界で1回のみ確定する"
      ((tempo 120) (loop) (note 0 12))
      (((shared-setting 0 tempo (bpm . 120))
        (note 0 0 12 ())
        (note 12 0 12 ()))
-      24 () #f (0 12 ())))))
+      24 () #f (0 12 () 1 1)))))
 
 ;;;
 ;;; compare-ir-meaning の match / mismatch / undecided 検査
@@ -299,6 +301,18 @@
     ("L直前とL直後の共有設定位置の相違を検出"
      ((tempo 120) (loop)) ((loop) (tempo 120))
      (mismatch (shared-setting 2 presence #f #t)))
+    ("0 tickループで有限回ダンプと無限回ダンプを区別する"
+     ((note 0 12) (rhythm-dump :bass #t) (rhythm-dump :bass #t) (loop))
+     ((note 0 12) (loop) (rhythm-dump :bass #t))
+     (mismatch (loop prelude-events 3 1)))
+    ("0 tickループで2巡合計が同じ0 tickイベントの境界差を検出"
+     ((rhythm-dump :bass #t) (rhythm-dump :bass #t) (loop) (rhythm-dump :bass #t))
+     ((loop) (rhythm-dump :bass #t) (rhythm-dump :bass #t))
+     (mismatch (loop prelude-events 2 0)))
+    ("派生反復終端より前の本文中の確定した相違を検出"
+     ((start) (note 0 12) (unsupported-end 2))
+     ((start) (note 2 12) (end 2))
+     (mismatch (note 1 pitch 0 2)))
     ("未対応IRより前の確定した相違"
      ((volume 8) (note 0 12) (unsupported)) ((volume 9) (note 0 12) (unsupported))
      (mismatch (note 1 volume 8 9)))
@@ -310,6 +324,10 @@
     ("未対応の派生クラスと未知の後続"
      ((note 0 12) (unsupported)) ((note 0 12) (note 2 12))
      (undecided (unsupported-ir left 2 <unsupported-note>)))
+    ("派生反復終端はクラッシュせず到達時に未対応として停止"
+     ((start) (note 0 12) (unsupported-end 2))
+     ((start) (note 0 12) (end 2))
+     (undecided (unsupported-ir left 3 <unsupported-repeat-end>)))
     ("全体相対リズム音量は未対応として停止"
      ((rhythm-vol-change :value 1 :bass 2) (rhythm-emit :value #t :bass #t :ticks 12))
      ((rhythm-vol-change :value 1 :bass 2) (rhythm-emit :value #t :bass #t :ticks 12))

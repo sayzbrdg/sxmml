@@ -23,10 +23,12 @@
 ;;;    これにより Pass 1 の同一時刻上書きを等価と認めつつ、Pass 2 による
 ;;;    時間跨ぎの誤削除を mismatch として検出できる。
 ;;; 4. L（曲末無限ループ）の 2 巡判定:
-;;;    L 以降を 2 巡実行し、L の有無・開始 tick・1 周長・全観測イベント・
-;;;    1 巡目終了状態・2 巡目終了状態を比較する。
+;;;    L 以降を 2 巡実行し、L の有無・開始 tick・1 周長・前奏および 1 巡目の
+;;;    イベント数境界・全観測イベント・1 巡目終了状態・2 巡目終了状態を比較する。
+;;;    前奏・1 巡目のイベント数境界を照合することで loop-ticks = 0 の場合を含め
+;;;    前奏・1 巡目・2 巡目の各イベント列が区間ごとに一致することを保証する。
 ;;;    トラック状態の遷移は定数代入か定数加算のみで構成されるため、
-;;;    1 巡目・2 巡目の観測と各巡終了状態がすべて一致すれば 3 巡目以降の無限実行も
+;;;    各巡の観測と終了状態がすべて一致すれば 3 巡目以降の無限実行も
 ;;;    一致することが保証される（反復内 L や 2 回目の L は未対応として停止）。
 ;;;
 
@@ -119,10 +121,10 @@
     (let loop ([position 0] [starts '()])
       (if (= position size)
         ends
-        (let1 class (class-of (vector-ref code position))
-          (cond [(eq? class <sxmml-mml-repeat-start>)
+        (let1 obj (vector-ref code position)
+          (cond [(is-a? obj <sxmml-mml-repeat-start>)
                  (loop (+ position 1) (cons position starts))]
-                [(eq? class <sxmml-mml-repeat-end>)
+                [(and (is-a? obj <sxmml-mml-repeat-end>) (pair? starts))
                  (vector-set! ends (car starts) position)
                  (loop (+ position 1) (cdr starts))]
                 [else (loop (+ position 1) starts)]))))))
@@ -134,16 +136,19 @@
     (let loop ([position 0] [steps 0] [ticks 0] [state '()] [pending '()]
                [stack '()] [events '()]
                [lap 0] [loop-pos #f] [loop-start-tick #f]
-               [loop-ticks #f] [lap1-state #f])
+               [loop-ticks #f] [lap1-state #f]
+               [prelude-events #f] [lap1-events #f])
       (define (finish reason evs)
         (values (reverse evs) ticks state reason
                 (and (not reason) (= lap 2)
-                     (list loop-start-tick loop-ticks lap1-state))))
+                     (list loop-start-tick loop-ticks lap1-state
+                           prelude-events lap1-events))))
       (cond [(= position size)
              (let1 flushed (%flush-shared pending ticks events)
                (if (= lap 1)
                  (loop loop-pos steps ticks state '() '() flushed
-                       2 loop-pos loop-start-tick (- ticks loop-start-tick) state)
+                       2 loop-pos loop-start-tick (- ticks loop-start-tick) state
+                       prelude-events (- (length flushed) prelude-events))
                  (finish #f flushed)))]
             [(>= steps step-limit) (finish (list 'step-limit step-limit) events)]
             [else
@@ -158,134 +163,164 @@
                         [duration (slot-ref obj 'ticks)]
                         [ev (list 'note ticks (slot-ref obj 'value) duration state)])
                    (loop next-pos next-steps (+ ticks duration) state '() stack
-                         (cons ev flushed) lap loop-pos loop-start-tick loop-ticks lap1-state))]
+                         (cons ev flushed) lap loop-pos loop-start-tick loop-ticks lap1-state
+                         prelude-events lap1-events))]
                 [(eq? class <sxmml-mml-portamento>)
                  (let* ([flushed (%flush-shared pending ticks events)]
                         [duration (slot-ref obj 'ticks)]
                         [ev (list 'portamento ticks (slot-ref obj 'value) duration state)])
                    (loop next-pos next-steps (+ ticks duration) state '() stack
-                         (cons ev flushed) lap loop-pos loop-start-tick loop-ticks lap1-state))]
+                         (cons ev flushed) lap loop-pos loop-start-tick loop-ticks lap1-state
+                         prelude-events lap1-events))]
                 [(eq? class <sxmml-rhythm-emit>)
                  (let* ([flushed (%flush-shared pending ticks events)]
                         [duration (slot-ref obj 'ticks)]
                         [spec (cons (slot-ref obj 'value) (%rhythm-active-instruments obj))]
                         [ev (list 'rhythm-emit ticks spec duration state)])
                    (loop next-pos next-steps (+ ticks duration) state '() stack
-                         (cons ev flushed) lap loop-pos loop-start-tick loop-ticks lap1-state))]
+                         (cons ev flushed) lap loop-pos loop-start-tick loop-ticks lap1-state
+                         prelude-events lap1-events))]
                 [(eq? class <sxmml-mml-rest>)
                  (let1 flushed (%flush-shared pending ticks events)
                    (loop next-pos next-steps (+ ticks (slot-ref obj 'ticks)) state '() stack
-                         flushed lap loop-pos loop-start-tick loop-ticks lap1-state))]
+                         flushed lap loop-pos loop-start-tick loop-ticks lap1-state
+                         prelude-events lap1-events))]
 
                 ;; 制御イベント
                 [(eq? class <sxmml-mml-tie>)
                  (let1 flushed (%flush-shared pending ticks events)
                    (loop next-pos next-steps ticks state '() stack
                          (cons (list 'tie ticks) flushed)
-                         lap loop-pos loop-start-tick loop-ticks lap1-state))]
+                         lap loop-pos loop-start-tick loop-ticks lap1-state
+                         prelude-events lap1-events))]
                 [(eq? class <sxmml-rhythm-dump>)
                  (let1 flushed (%flush-shared pending ticks events)
                    (loop next-pos next-steps ticks state '() stack
                          (cons (list 'rhythm-dump ticks (%rhythm-active-instruments obj)) flushed)
-                         lap loop-pos loop-start-tick loop-ticks lap1-state))]
+                         lap loop-pos loop-start-tick loop-ticks lap1-state
+                         prelude-events lap1-events))]
 
                 ;; トラック固有設定（相対あり）
                 [(eq? class <sxmml-mml-volume>)
                  (loop next-pos next-steps ticks (%alist-set state 'volume (slot-ref obj 'value))
-                       pending stack events lap loop-pos loop-start-tick loop-ticks lap1-state)]
+                       pending stack events lap loop-pos loop-start-tick loop-ticks lap1-state
+                       prelude-events lap1-events)]
                 [(eq? class <sxmml-mml-volume-change>)
                  (loop next-pos next-steps ticks (%state-add state 'volume (slot-ref obj 'value))
-                       pending stack events lap loop-pos loop-start-tick loop-ticks lap1-state)]
+                       pending stack events lap loop-pos loop-start-tick loop-ticks lap1-state
+                       prelude-events lap1-events)]
                 [(eq? class <sxmml-mml-transpose>)
                  (loop next-pos next-steps ticks (%alist-set state 'transpose (slot-ref obj 'value))
-                       pending stack events lap loop-pos loop-start-tick loop-ticks lap1-state)]
+                       pending stack events lap loop-pos loop-start-tick loop-ticks lap1-state
+                       prelude-events lap1-events)]
                 [(eq? class <sxmml-mml-transpose-change>)
                  (loop next-pos next-steps ticks (%state-add state 'transpose (slot-ref obj 'value))
-                       pending stack events lap loop-pos loop-start-tick loop-ticks lap1-state)]
+                       pending stack events lap loop-pos loop-start-tick loop-ticks lap1-state
+                       prelude-events lap1-events)]
                 [(eq? class <sxmml-rhythm-volume>)
                  (loop next-pos next-steps ticks (%rhythm-apply-slots state 'rhythm-volume obj #f)
-                       pending stack events lap loop-pos loop-start-tick loop-ticks lap1-state)]
+                       pending stack events lap loop-pos loop-start-tick loop-ticks lap1-state
+                       prelude-events lap1-events)]
                 [(eq? class <sxmml-rhythm-volume-change>)
                  (if (slot-ref obj 'value)
                    (finish (list 'unsupported-ir next-pos (class-name class)) events)
                    (loop next-pos next-steps ticks (%rhythm-apply-slots state 'rhythm-volume obj #t)
-                         pending stack events lap loop-pos loop-start-tick loop-ticks lap1-state))]
+                         pending stack events lap loop-pos loop-start-tick loop-ticks lap1-state
+                         prelude-events lap1-events))]
 
                 ;; トラック固有設定（絶対のみ）
                 [(eq? class <sxmml-mml-gate-time>)
                  (loop next-pos next-steps ticks (%alist-set state 'gate-time (slot-ref obj 'value))
-                       pending stack events lap loop-pos loop-start-tick loop-ticks lap1-state)]
+                       pending stack events lap loop-pos loop-start-tick loop-ticks lap1-state
+                       prelude-events lap1-events)]
                 [(eq? class <sxmml-mml-detune>)
                  (loop next-pos next-steps ticks (%alist-set state 'detune (slot-ref obj 'value))
-                       pending stack events lap loop-pos loop-start-tick loop-ticks lap1-state)]
+                       pending stack events lap loop-pos loop-start-tick loop-ticks lap1-state
+                       prelude-events lap1-events)]
                 [(eq? class <sxmml-mml-voice>)
                  (loop next-pos next-steps ticks (%alist-set state 'voice (slot-ref obj 'value))
-                       pending stack events lap loop-pos loop-start-tick loop-ticks lap1-state)]
+                       pending stack events lap loop-pos loop-start-tick loop-ticks lap1-state
+                       prelude-events lap1-events)]
                 [(eq? class <sxmml-mml-pan>)
                  (loop next-pos next-steps ticks (%alist-set state 'pan (slot-ref obj 'value))
-                       pending stack events lap loop-pos loop-start-tick loop-ticks lap1-state)]
+                       pending stack events lap loop-pos loop-start-tick loop-ticks lap1-state
+                       prelude-events lap1-events)]
                 [(eq? class <sxmml-mml-envelope>)
                  (loop next-pos next-steps ticks (%alist-set state 'envelope (slot-ref obj 'value))
-                       pending stack events lap loop-pos loop-start-tick loop-ticks lap1-state)]
+                       pending stack events lap loop-pos loop-start-tick loop-ticks lap1-state
+                       prelude-events lap1-events)]
                 [(eq? class <sxmml-mml-output-switch>)
                  (loop next-pos next-steps ticks (%alist-set state 'output-switch (slot-ref obj 'value))
-                       pending stack events lap loop-pos loop-start-tick loop-ticks lap1-state)]
+                       pending stack events lap loop-pos loop-start-tick loop-ticks lap1-state
+                       prelude-events lap1-events)]
                 [(eq? class <sxmml-mml-lfo>)
                  (loop next-pos next-steps ticks
                        (%alist-set state (cons 'lfo (slot-ref obj 'channel)) (slot-ref obj 'value))
-                       pending stack events lap loop-pos loop-start-tick loop-ticks lap1-state)]
+                       pending stack events lap loop-pos loop-start-tick loop-ticks lap1-state
+                       prelude-events lap1-events)]
                 [(eq? class <sxmml-mml-lfo-switch>)
                  (loop next-pos next-steps ticks
                        (%alist-set state (cons 'lfo-switch (slot-ref obj 'channel)) (slot-ref obj 'value))
-                       pending stack events lap loop-pos loop-start-tick loop-ticks lap1-state)]
+                       pending stack events lap loop-pos loop-start-tick loop-ticks lap1-state
+                       prelude-events lap1-events)]
                 [(eq? class <sxmml-rhythm-pan>)
                  (loop next-pos next-steps ticks (%rhythm-apply-slots state 'rhythm-pan obj #f)
-                       pending stack events lap loop-pos loop-start-tick loop-ticks lap1-state)]
+                       pending stack events lap loop-pos loop-start-tick loop-ticks lap1-state
+                       prelude-events lap1-events)]
 
                 ;; 音源・曲共有設定
                 [(eq? class <sxmml-mml-tempo>)
                  (loop next-pos next-steps ticks state
                        (%alist-set pending 'tempo (cons 'bpm (slot-ref obj 'value)))
-                       stack events lap loop-pos loop-start-tick loop-ticks lap1-state)]
+                       stack events lap loop-pos loop-start-tick loop-ticks lap1-state
+                       prelude-events lap1-events)]
                 [(eq? class <sxmml-mml-tempo-absolute>)
                  (loop next-pos next-steps ticks state
                        (%alist-set pending 'tempo (cons 'absolute (slot-ref obj 'value)))
-                       stack events lap loop-pos loop-start-tick loop-ticks lap1-state)]
+                       stack events lap loop-pos loop-start-tick loop-ticks lap1-state
+                       prelude-events lap1-events)]
                 [(eq? class <sxmml-mml-noise-frequency>)
                  (loop next-pos next-steps ticks state
                        (%alist-set pending 'noise-frequency (slot-ref obj 'value))
-                       stack events lap loop-pos loop-start-tick loop-ticks lap1-state)]
+                       stack events lap loop-pos loop-start-tick loop-ticks lap1-state
+                       prelude-events lap1-events)]
                 [(eq? class <sxmml-mml-hardware-lfo>)
                  (loop next-pos next-steps ticks state
                        (%alist-set pending 'hardware-lfo (slot-ref obj 'value))
-                       stack events lap loop-pos loop-start-tick loop-ticks lap1-state)]
+                       stack events lap loop-pos loop-start-tick loop-ticks lap1-state
+                       prelude-events lap1-events)]
 
                 ;; 制御構造（反復・ループ）
                 [(eq? class <sxmml-mml-repeat-start>)
                  (let1 end (vector-ref ends position)
                    (loop next-pos next-steps ticks state pending
                          (cons (list next-pos end (slot-ref (vector-ref code end) 'value)) stack)
-                         events lap loop-pos loop-start-tick loop-ticks lap1-state))]
+                         events lap loop-pos loop-start-tick loop-ticks lap1-state
+                         prelude-events lap1-events))]
                 [(eq? class <sxmml-mml-repeat-break>)
                  (if (= (caddar stack) 1)
                    (loop (+ (cadar stack) 1) next-steps ticks state pending (cdr stack)
-                         events lap loop-pos loop-start-tick loop-ticks lap1-state)
+                         events lap loop-pos loop-start-tick loop-ticks lap1-state
+                         prelude-events lap1-events)
                    (loop next-pos next-steps ticks state pending stack
-                         events lap loop-pos loop-start-tick loop-ticks lap1-state))]
+                         events lap loop-pos loop-start-tick loop-ticks lap1-state
+                         prelude-events lap1-events))]
                 [(eq? class <sxmml-mml-repeat-end>)
                  (let1 frame (car stack)
                    (if (> (caddr frame) 1)
                      (loop (car frame) next-steps ticks state pending
                            (cons (list (car frame) (cadr frame) (- (caddr frame) 1)) (cdr stack))
-                           events lap loop-pos loop-start-tick loop-ticks lap1-state)
+                           events lap loop-pos loop-start-tick loop-ticks lap1-state
+                           prelude-events lap1-events)
                      (loop next-pos next-steps ticks state pending (cdr stack)
-                           events lap loop-pos loop-start-tick loop-ticks lap1-state)))]
+                           events lap loop-pos loop-start-tick loop-ticks lap1-state
+                           prelude-events lap1-events)))]
                 [(eq? class <sxmml-mml-loop>)
                  (if (or (not (null? stack)) (not (zero? lap)))
                    (finish (list 'unsupported-ir next-pos (class-name class)) events)
                    (let1 flushed (%flush-shared pending ticks events)
                      (loop next-pos next-steps ticks state '() stack flushed
-                           1 next-pos ticks #f #f)))]
+                           1 next-pos ticks #f #f (length flushed) #f)))]
 
                 ;; 未対応 IR
                 [else (finish (list 'unsupported-ir next-pos (class-name class)) events)]))]))))
@@ -375,6 +410,10 @@
          (list 'loop 'start-tick (car left-loop) (car right-loop))]
         [(not (= (cadr left-loop) (cadr right-loop)))
          (list 'loop 'ticks (cadr left-loop) (cadr right-loop))]
+        [(not (= (list-ref left-loop 3) (list-ref right-loop 3)))
+         (list 'loop 'prelude-events (list-ref left-loop 3) (list-ref right-loop 3))]
+        [(not (= (list-ref left-loop 4) (list-ref right-loop 4)))
+         (list 'loop 'lap1-events (list-ref left-loop 4) (list-ref right-loop 4))]
         [else #f]))
 
 (define (compare-ir-meaning before after :key (step-limit 100000))
