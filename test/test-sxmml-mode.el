@@ -593,5 +593,5 @@
                         'emacs-lisp-mode)))
     (should (eq (assoc-default "song.sxl" auto-mode-alist #'string-match) 'sxmml-mode))
     (should (eq (assoc-default "song.sxlpmd" auto-mode-alist #'string-match) 'sxmml-mode))
-    (should (eq (assoc-default "opn-voices.sxv" auto-mode-alist #'string-match) expected-sxv))))
-
+    (should (eq (assoc-default "opn-voices.sxv" auto-mode-alist #'string-match) expected-sxv))
+    (should-not (assoc-default "opn-voices.sxvx" auto-mode-alist #'string-match))))
