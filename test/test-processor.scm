@@ -161,6 +161,23 @@
           (test* "E01 echoは音符直後の反復開始前で音量を戻し反復のドリフトを防ぐ"
                  '("G l%12o4c%6(%2g%6)%2[d%6(%2c%6)%2]2")
                  (track-lines "echo-repeat-start-restore" '((mml-echo G ("g" -2 -1) "c8[d8]2"))))
+          (for-each
+           (^[case]
+             (apply (^[id label mml expected]
+                      (test* #"~|id| ~|label|"
+                             (list expected)
+                             (track-lines #"echo-rest-~|id|" `((mml-echo G ("g" -2 -1) ,mml)))))
+                    case))
+           '(("E03" "echoは先頭休符を加工せずそのまま残し音量ドリフトを防ぐ"
+              "r8c8" "G l%12ro4c%6(%2g%6)%2")
+             ("E04" "echoは連続休符の2つ目以降をそのまま残し音量ドリフトを防ぐ"
+              "c8r8r8" "G l%12o4c%6(%2g%6(c%6r%6)%3r")
+             ("E05" "echoは反復終了直後の休符をそのまま残し音量ドリフトを防ぐ"
+              "[c8d8]2r8" "G l%12[o4c%6(%2g%6)%2d%6(%2c%6)%2]2r")
+             ("E06" "echoは反復脱出直後の休符をそのまま残し音量ドリフトを防ぐ"
+              "[c8:r8]2" "G l%12[o4c%6(%2g%6)%2:r]2")
+             ("E07" "echoは反復開始直後の休符をそのまま残し音量ドリフトを防ぐ"
+              "c8[r8d8]2" "G l%12o4c%6(%2g%6)%2[rd%6(%2c%6)%2]2")))
           (test* "E02 echoの利用者の束縛を保ち生成識別子を捕捉させない"
                  '((48 55) (6 6) ((12 . 0)))
                  (parameterize ([sxmml-environment (make <sxmml-environment>)])
