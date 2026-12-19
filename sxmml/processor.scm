@@ -160,6 +160,7 @@
   (%processor-value-check "mml-echo" "restdown" rep exact-integer? "an integer")
   ;; 複数呼び出しをまたぐ反復断片も受理できるよう、反復木へ変換せず 1 パスで走査する。
   ;; 反復境界（[・:・]）では常に通常音量（vol? = #f）へ戻し、rstack で各段の脱出音高を保つ。
+  ;; 休符は直前が音符（vol? = #t）のときだけ加工し、通常音量時の休符はそのまま残して音量ドリフトを防ぐ。
   (let loop ([rest ir]
              [prev (first-note-number-find)]
              [vol? #f]
@@ -169,7 +170,8 @@
       (reverse! (push-restore vol? acc))
       (let1 obj (car rest)
         (cond [(is-a? obj <sxmml-mml-rest>)
-               (loop (cdr rest) prev #f rstack (fold cons acc (rest-echo obj prev)))]
+               (loop (cdr rest) prev #f rstack
+                     (if vol? (fold cons acc (rest-echo obj prev)) (cons obj acc)))]
               [(is-a? obj <sxmml-mml-note>)
                (loop (cdr rest) (slot-ref obj 'value) #t rstack
                      (fold cons (push-restore vol? acc) (self-echo obj prev)))]
