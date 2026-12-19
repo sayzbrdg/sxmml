@@ -89,13 +89,19 @@
         (display "\r\n\r\n")))))
 
 (define (%fm-track-output env track lis part length-output voice-proc)
-  (%track-output env track lis part length-output voice-proc %pmd-fm-volume-output %pmd-fm-volume-change-output))
+  (%track-output env track lis part length-output voice-proc
+                 (cut %pmd-volume-output "V" "FM volume" 127 <>)
+                 (cut %pmd-volume-change-output 4 <>)))
 
 (define (%ssg-track-output env track lis part length-output)
-  (%track-output env track lis part length-output %pmd-ssg-voice-output %pmd-ssg-volume-output %pmd-ssg-volume-change-output))
+  (%track-output env track lis part length-output %pmd-ssg-voice-output
+                 (cut %pmd-volume-output "v" "SSG volume" 15 <>)
+                 (cut %pmd-volume-change-output 1 <>)))
 
 (define (%pcm-track-output env track lis part length-output source)
-  (%track-output env track lis part length-output (cut %pmd-pcm-voice-output env <> source) %pmd-pcm-volume-output %pmd-pcm-volume-change-output))
+  (%track-output env track lis part length-output (cut %pmd-pcm-voice-output env <> source)
+                 (cut %pmd-volume-output "V" "PCM volume" 255 <>)
+                 (cut %pmd-volume-change-output 16 <>)))
 
 (define (%pmd-track-output! state lis)
   (let loop ([rest lis] [loop-seen? #f] [depth 0])
@@ -411,14 +417,8 @@
 (define (%pmd-gate-time-output obj)
   (format #t "q~d" (sxmml-backend-bounded-integer "gate time" (slot-ref obj 'value) 0 255)))
 
-(define (%pmd-fm-volume-output obj)
-  (format #t "V~d" (sxmml-backend-bounded-integer "FM volume" (slot-ref obj 'value) 0 127)))
-
-(define (%pmd-ssg-volume-output obj)
-  (format #t "v~d" (sxmml-backend-bounded-integer "SSG volume" (slot-ref obj 'value) 0 15)))
-
-(define (%pmd-pcm-volume-output obj)
-  (format #t "V~d" (sxmml-backend-bounded-integer "PCM volume" (slot-ref obj 'value) 0 255)))
+(define (%pmd-volume-output prefix label high obj)
+  (format #t "~a~d" prefix (sxmml-backend-bounded-integer label (slot-ref obj 'value) 0 high)))
 
 (define (%pmd-tempo-absolute-output obj)
   (format #t "T~d" (sxmml-backend-bounded-integer "Timer-B" (slot-ref obj 'value) 0 255)))
@@ -513,38 +513,16 @@
 (define (%pmd-transpose-change-output obj)
   (format #t "__~d" (sxmml-backend-bounded-integer "relative transpose" (slot-ref obj 'value) -128 127)))
 
-(define (%pmd-fm-volume-change-output obj)
+(define (%pmd-volume-change-output step obj)
   (let1 value (sxmml-backend-bounded-integer "relative volume" (slot-ref obj 'value) -255 255)
-    (cond [(= value 4)
+    (cond [(= value step)
            (display ")")]
-          [(= value -4)
+          [(= value (- step))
            (display "(")]
           [(>= value 0)
            (format #t ")%~d" value)]
           [else
-           (format #t "(%~d" (* value -1))])))
-
-(define (%pmd-ssg-volume-change-output obj)
-  (let1 value (sxmml-backend-bounded-integer "relative volume" (slot-ref obj 'value) -255 255)
-    (cond [(= value 1)
-           (display ")")]
-          [(= value -1)
-           (display "(")]
-          [(>= value 0)
-           (format #t ")%~d" value)]
-          [else
-           (format #t "(%~d" (* value -1))])))
-
-(define (%pmd-pcm-volume-change-output obj)
-  (let1 value (sxmml-backend-bounded-integer "relative volume" (slot-ref obj 'value) -255 255)
-    (cond [(= value 16)
-           (display ")")]
-          [(= value -16)
-           (display "(")]
-          [(>= value 0)
-           (format #t ")%~d" value)]
-          [else
-           (format #t "(%~d" (* value -1))])))
+           (format #t "(%~d" (- value))])))
 
 (define (%pmd-portamento-output! state obj)
   (define (octave-output noteoct)
@@ -591,36 +569,37 @@
 
 ;;; リズム命令
 
+;; PMD のリズム出力順（\b \s \t \c \h \i）に対応するスロットと識別文字の表。
+(define %pmd-rhythm-instruments
+  '((bass . #\b) (snare . #\s) (tom . #\t) (cymbal . #\c) (hihat . #\h) (rimshot . #\i)))
+
 (define (%pmd-rhythm-emit-output state obj)
-  (let* ([on? (and (is-a? obj <sxmml-rhythm-emit>) (slot-ref obj 'value))]
-         [b (if (slot-ref obj 'bass) (if on? "\\b" "\\bp") "")]
-         [s (if (slot-ref obj 'snare) (if on? "\\s" "\\sp") "")]
-         [t (if (slot-ref obj 'tom) (if on? "\\t" "\\tp") "")]
-         [c (if (slot-ref obj 'cymbal) (if on? "\\c" "\\cp") "")]
-         [h (if (slot-ref obj 'hihat) (if on? "\\h" "\\hp") "")]
-         [i (if (slot-ref obj 'rimshot) (if on? "\\i" "\\ip") "")])
-    (format #t "~a~a~a~a~a~a" b s t c h i)
+  (let1 on? (and (is-a? obj <sxmml-rhythm-emit>) (slot-ref obj 'value))
+    (for-each (match-lambda
+                [(slot . code)
+                 (when (slot-ref obj slot)
+                   (format #t "\\~a~a" code (if on? "" "p")))])
+              %pmd-rhythm-instruments)
     (when on?
       (%pmd-rest-output state (make <sxmml-mml-rest> :value #f :ticks (slot-ref obj 'ticks))))))
 
 (define (%pmd-rhythm-volume-output obj)
-  (let ([v (if-let1 a (slot-ref obj 'value) (format "\\V~d" (sxmml-backend-bounded-integer "rhythm volume" a 0 63)) "")]
-        [b (if-let1 a (slot-ref obj 'bass) (format "\\vb~d" (sxmml-backend-bounded-integer "rhythm instrument volume" a 0 31)) "")]
-        [s (if-let1 a (slot-ref obj 'snare) (format "\\vs~d" (sxmml-backend-bounded-integer "rhythm instrument volume" a 0 31)) "")]
-        [t (if-let1 a (slot-ref obj 'tom) (format "\\vt~d" (sxmml-backend-bounded-integer "rhythm instrument volume" a 0 31)) "")]
-        [c (if-let1 a (slot-ref obj 'cymbal) (format "\\vc~d" (sxmml-backend-bounded-integer "rhythm instrument volume" a 0 31)) "")]
-        [h (if-let1 a (slot-ref obj 'hihat) (format "\\vh~d" (sxmml-backend-bounded-integer "rhythm instrument volume" a 0 31)) "")]
-        [i (if-let1 a (slot-ref obj 'rimshot) (format "\\vi~d" (sxmml-backend-bounded-integer "rhythm instrument volume" a 0 31)) "")])
-    (format #t "~a~a~a~a~a~a~a" v b s t c h i)))
+  (and-let1 a (slot-ref obj 'value)
+    (format #t "\\V~d" (sxmml-backend-bounded-integer "rhythm volume" a 0 63)))
+  (for-each (match-lambda
+              [(slot . code)
+               (and-let1 a (slot-ref obj slot)
+                 (format #t "\\v~a~d" code
+                         (sxmml-backend-bounded-integer "rhythm instrument volume" a 0 31)))])
+            %pmd-rhythm-instruments))
 
 (define (%pmd-rhythm-volume-change-output obj)
-  (let ([b (if-let1 a (slot-ref obj 'bass) (format "\\vb~@d" (sxmml-backend-bounded-integer "relative rhythm volume" a -31 31)) "")]
-        [s (if-let1 a (slot-ref obj 'snare) (format "\\vs~@d" (sxmml-backend-bounded-integer "relative rhythm volume" a -31 31)) "")]
-        [t (if-let1 a (slot-ref obj 'tom) (format "\\vt~@d" (sxmml-backend-bounded-integer "relative rhythm volume" a -31 31)) "")]
-        [c (if-let1 a (slot-ref obj 'cymbal) (format "\\vc~@d" (sxmml-backend-bounded-integer "relative rhythm volume" a -31 31)) "")]
-        [h (if-let1 a (slot-ref obj 'hihat) (format "\\vh~@d" (sxmml-backend-bounded-integer "relative rhythm volume" a -31 31)) "")]
-        [i (if-let1 a (slot-ref obj 'rimshot) (format "\\vi~@d" (sxmml-backend-bounded-integer "relative rhythm volume" a -31 31)) "")])
-    (format #t "~a~a~a~a~a~a" b s t c h i)))
+  (for-each (match-lambda
+              [(slot . code)
+               (and-let1 a (slot-ref obj slot)
+                 (format #t "\\v~a~@d" code
+                         (sxmml-backend-bounded-integer "relative rhythm volume" a -31 31)))])
+            %pmd-rhythm-instruments))
 
 (define (%pmd-rhythm-pan-output obj)
   ;; PMD のリズムのパンは右・左・中央だけで、1・2・3 に当たる
@@ -629,15 +608,12 @@
       [(1) #\r]
       [(2) #\l]
       [(3) #\m]
-      [(#f) #f]
       [else (errorf <sxmml-value-error> "invalid rhythm pan: ~s (expected an integer from 1 to 3)" num)]))
-  (let ([b (if-let1 a (n->c (slot-ref obj 'bass)) (format "\\~ab" a) "")]
-        [s (if-let1 a (n->c (slot-ref obj 'snare)) (format "\\~as" a) "")]
-        [t (if-let1 a (n->c (slot-ref obj 'tom)) (format "\\~at" a) "")]
-        [c (if-let1 a (n->c (slot-ref obj 'cymbal)) (format "\\~ac" a) "")]
-        [h (if-let1 a (n->c (slot-ref obj 'hihat)) (format "\\~ah" a) "")]
-        [i (if-let1 a (n->c (slot-ref obj 'rimshot)) (format "\\~ai" a) "")])
-    (format #t "~a~a~a~a~a~a" b s t c h i)))
+  (for-each (match-lambda
+              [(slot . code)
+               (and-let1 a (slot-ref obj slot)
+                 (format #t "\\~a~a" (n->c a) code))])
+            %pmd-rhythm-instruments))
 
 ;;; 補助手続き
 
