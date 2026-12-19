@@ -122,55 +122,74 @@
 ;;; エコー・ディレイ
 ;;;
 
-(define (sxmml-ir-self-echo! ir fir vol rep)
+;; 原型の実クラスと `ticks` 以外の `:instance` スロット（未束縛状態を含む）を浅く保った複製を作る。
+(define (%ir-copy-with-ticks obj ticks)
+  (let* ([cls (class-of obj)]
+         [copy (allocate-instance cls '())])
+    (dolist [s (class-slots cls)]
+      (when (eq? (slot-definition-allocation s) :instance)
+        (let1 name (slot-definition-name s)
+          (when (and (not (eq? name 'ticks))
+                     (slot-bound? obj name))
+            (slot-set! copy name (slot-ref obj name))))))
+    (slot-set! copy 'ticks ticks)
+    copy))
+
+(define (%ir-self-echo ir fir vol rep)
   (define (build-vol val)
     (make <sxmml-mml-volume-change> :value val))
   (define (build-prev nn t)
     (make <sxmml-mml-note> :value nn :ticks t))
-  (define (self-echo! obj prev)
-    (let ([t (slot-ref obj 'ticks)]
-          [len (ash (slot-ref obj 'ticks) -1)])
-      (slot-set! obj 'ticks len)
-      (list obj (build-vol vol) (build-prev prev (- t len)))))
-  (define (rest-echo! obj prev)
-    (let ([t (slot-ref obj 'ticks)]
-          [len (ash (slot-ref obj 'ticks) -1)])
-      (slot-set! obj 'ticks (- t len))
-      (list (build-vol rep) (build-prev prev len) obj (build-vol (* -1 (+ vol rep))))))
+  (define (push-restore vol? acc)
+    (if vol? (cons (build-vol (- vol)) acc) acc))
+  (define (self-echo obj prev)
+    (let* ([t (slot-ref obj 'ticks)]
+           [len (ash t -1)])
+      (list (%ir-copy-with-ticks obj len) (build-vol vol) (build-prev prev (- t len)))))
+  (define (rest-echo obj prev)
+    (let* ([t (slot-ref obj 'ticks)]
+           [len (ash t -1)])
+      (list (build-vol rep) (build-prev prev len) (%ir-copy-with-ticks obj (- t len))
+            (build-vol (- (+ vol rep))))))
   (define (first-note-number-find)
     (if-let1 note (find (cut is-a? <> <sxmml-mml-note>)
-                       (sxmml-compile-mml! fir (make <sxmml-mml-context>)))
+                        (sxmml-compile-mml! fir (make <sxmml-mml-context>)))
       (slot-ref note 'value)
       (errorf <sxmml-value-error> "invalid mml-echo first note: ~s (expected MML containing a note)" fir)))
   (%processor-value-check "mml-echo" "voldown" vol exact-integer? "an integer")
   (%processor-value-check "mml-echo" "restdown" rep exact-integer? "an integer")
+  ;; 複数呼び出しをまたぐ反復断片も受理できるよう、反復木へ変換せず 1 パスで走査する。
+  ;; 反復境界（[・:・]）では常に通常音量（vol? = #f）へ戻し、rstack で各段の脱出音高を保つ。
   (let loop ([rest ir]
              [prev (first-note-number-find)]
-             [vol? #f]                  ; 音量を戻す必要があるか
-             [rstack ()]                ; 反復スタック
-             [res ()])
-    (cond [(and vol? (null? rest))
-           (reverse! (cons (build-vol (* -1 vol)) res))]
-          [(null? rest)
-           (reverse! res)]
-          [(is-a? (car rest) <sxmml-mml-rest>)
-           (loop (cdr rest) prev #f rstack (cons (rest-echo! (car rest) prev) res))]
-          [(and vol? (is-a? (car rest) <sxmml-mml-note>))
-           (loop (cdr rest) (slot-ref (car rest) 'value) #t rstack (acons (build-vol (* -1 vol)) (self-echo! (car rest) prev) res))]
-          [(is-a? (car rest) <sxmml-mml-note>)
-           (loop (cdr rest) (slot-ref (car rest) 'value) #t rstack (cons (self-echo! (car rest) prev) res))]
-          [(is-a? (car rest) <sxmml-mml-repeat-end>)
-           (loop (cdr rest) (or (car rstack) prev) #f (cdr rstack)
-                 (cons (if vol? (list (build-vol (* -1 vol)) (car rest)) (car rest)) res))]
-          [(is-a? (car rest) <sxmml-mml-repeat-break>)
-           (loop (cdr rest) prev #f (cons prev rstack) (cons (if vol? (list (build-vol (* -1 vol)) (car rest)) (car rest)) res))]
-          [(is-a? (car rest) <sxmml-mml-repeat-start>)
-           (loop (cdr rest) prev vol? (cons #f rstack) (cons (car rest) res))]
-          [else
-           (loop (cdr rest) prev vol? rstack (cons (car rest) res))])))
+             [vol? #f]
+             [rstack '()]
+             [acc '()])
+    (if (null? rest)
+      (reverse! (push-restore vol? acc))
+      (let1 obj (car rest)
+        (cond [(is-a? obj <sxmml-mml-rest>)
+               (loop (cdr rest) prev #f rstack (fold cons acc (rest-echo obj prev)))]
+              [(is-a? obj <sxmml-mml-note>)
+               (loop (cdr rest) (slot-ref obj 'value) #t rstack
+                     (fold cons (push-restore vol? acc) (self-echo obj prev)))]
+              [(is-a? obj <sxmml-mml-repeat-start>)
+               (loop (cdr rest) prev #f (cons #f rstack) (cons obj (push-restore vol? acc)))]
+              [(is-a? obj <sxmml-mml-repeat-break>)
+               (loop (cdr rest) prev #f
+                     (if (pair? rstack) (cons (or (car rstack) prev) (cdr rstack)) rstack)
+                     (cons obj (push-restore vol? acc)))]
+              [(is-a? obj <sxmml-mml-repeat-end>)
+               (loop (cdr rest)
+                     (if (pair? rstack) (or (car rstack) prev) prev)
+                     #f
+                     (if (pair? rstack) (cdr rstack) rstack)
+                     (cons obj (push-restore vol? acc)))]
+              [else
+               (loop (cdr rest) prev vol? rstack (cons obj acc))])))))
 
 ;; `(mml-echo track (firstnote voldown restdown) body ...)` — 単一トラックの MML に自己エコー加工を施して登録する公開マクロ。
-;; `firstnote`・`voldown`・`restdown` を実行時に評価し、コンパイル結果へ `sxmml-ir-self-echo!` を適用する。
+;; `firstnote`・`voldown`・`restdown` を実行時に評価し、コンパイル結果へ非破壊でエコー加工を適用する。
 ;; 形式・トラック名違反は `<sxmml-form-syntax-error>`、値違反は `<sxmml-value-error>`、未登録トラックは `<sxmml-reference-error>`。
 (define-syntax mml-echo
   (er-macro-transformer
@@ -181,43 +200,49 @@
          (sxmml-form-wrap form rename
            (quasirename rename
              `(sxmml-ir-register!
-               (sxmml-ir-self-echo! (sxmml-compile-track-mml ',track (write-to-string (list ,@body) write-tree))
-                                    ,firstnote ,voldown ,restdown)
+               (%ir-self-echo (sxmml-compile-track-mml ',track (write-to-string (list ,@body) write-tree))
+                              ,firstnote ,voldown ,restdown)
                ',track)))]
         [_ (sxmml-form-error form "invalid mml-echo form: expected (mml-echo track (firstnote voldown restdown) body ...)")]))))
 
 
-(define (sxmml-ir-self-delay! ir tick vol rep)
+(define (%ir-self-delay ir tick vol rep)
   (define (build-vol val)
     (make <sxmml-mml-volume-change> :value val))
   (define (build-prev nn t)
     (make <sxmml-mml-note> :value nn :ticks t))
-  (define (self-delay! obj prev)
+  ;; 休符を先頭 tick と減衰反復音へ展開し、逆順の累積列 acc へ直接積む。
+  (define (push-self-delay obj prev acc)
     (let1 orig-tick (slot-ref obj 'ticks)
       (if (>= tick orig-tick)
-        obj
-        (begin
-          (slot-set! obj 'ticks tick)
-          (let loop ([t (- orig-tick tick)]
-                     [cnt vol]
-                     [res (list (build-vol vol) obj)])
-            (if (> t 0)
-              (loop (- t tick) (+ cnt rep) (cons* (build-vol rep) (build-prev prev (if (> t tick) tick t)) res))
-              (reverse! (cons (build-vol (* -1 cnt)) res))))))))
+        (cons obj acc)
+        (let loop ([rem (- orig-tick tick)]
+                   [total-vol vol]
+                   [acc (cons* (build-vol vol)
+                               (%ir-copy-with-ticks obj tick)
+                               acc)])
+          (if (<= rem 0)
+            (cons (build-vol (- total-vol)) acc)
+            (loop (- rem tick)
+                  (+ total-vol rep)
+                  (cons* (build-vol rep)
+                         (build-prev prev (min rem tick))
+                         acc)))))))
   (%processor-value-check "mml-delay" "ticks" tick %positive-integer? "a positive integer")
   (%processor-value-check "mml-delay" "voldown" vol exact-integer? "an integer")
   (%processor-value-check "mml-delay" "restdown" rep exact-integer? "an integer")
-  (let loop ([rest ir]
-             [prev #f]
-             [res ()])
-    (cond [(null? rest)
-           (reverse! res)]
-          [(is-a? (car rest) <sxmml-mml-rest>)
-           (loop (cdr rest) #f (if prev (cons (self-delay! (car rest) prev) res) (cons (car rest) res)))]
-          [(is-a? (car rest) <sxmml-mml-note>)
-           (loop (cdr rest) (slot-ref (car rest) 'value) (cons (car rest) res))]
-          [else
-           (loop (cdr rest) prev (cons (car rest) res))])))
+  (let loop ([rest ir] [prev #f] [acc '()])
+    (if (null? rest)
+      (reverse! acc)
+      (let1 obj (car rest)
+        (cond [(and prev (is-a? obj <sxmml-mml-rest>))
+               (loop (cdr rest) #f (push-self-delay obj prev acc))]
+              [(is-a? obj <sxmml-mml-rest>)
+               (loop (cdr rest) #f (cons obj acc))]
+              [(is-a? obj <sxmml-mml-note>)
+               (loop (cdr rest) (slot-ref obj 'value) (cons obj acc))]
+              [else
+               (loop (cdr rest) prev (cons obj acc))])))))
 
 ;; `(mml-delay track (ticks voldown restdown) body ...)` — 1 つ以上のトラックの MML にディレイ加工を施して登録する公開マクロ。
 ;; `ticks`・`voldown`・`restdown` と `body ...` をそれぞれ 1 度だけ評価して共有し、指定トラック順にコンパイル・加工・登録する。
@@ -229,8 +254,8 @@
         (%processor-track-name-check form "mml-delay" track)
         (quasirename rename
           `(sxmml-ir-register!
-            (sxmml-ir-self-delay! (sxmml-compile-track-mml ',track text)
-                                  ticks voldown restdown)
+            (%ir-self-delay (sxmml-compile-track-mml ',track text)
+                            ticks voldown restdown)
             ',track)))
       (match form
         [(_ (? %track-spec? track) (ticks voldown restdown) body ...)
