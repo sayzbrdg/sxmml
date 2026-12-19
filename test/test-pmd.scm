@@ -717,6 +717,27 @@
                (pmd-ir-result "ssg-pan" 'G (range-ir (make <sxmml-mml-pan> :value 0) 'G)))
         (for-each
          (^[case]
+           (apply (^[name track values expected]
+                    (test* #"~|name|の相対音量の短縮記号と数値指定を出力する"
+                           (list expected)
+                           (pmd-ir-result #"relvol-~|track|" track
+                                          (append (map (^[v] (make <sxmml-mml-volume-change> :value v)) values)
+                                                  (list (make <sxmml-mml-note> :value 48 :ticks 12))))))
+                  case))
+         '(("FM" A (4 -4 0 2 -3) "A )()%0)%2(%3o4c%12")
+           ("SSG" G (1 -1 0 2 -3) "G )()%0)%2(%3o4c%12")
+           ("PCM" J (16 -16 0 2 -3) "J )()%0)%2(%3o4c%12")))
+        (test* "リズム6楽器すべての発音・音量・相対音量・パンを b/s/t/c/h/i 順で出力する"
+               '("R0 \\V60\\vb10\\vs11\\vt12\\vc13\\vh14\\vi15\\vb+1\\vs-2\\vt+0\\vc+31\\vh-31\\vi+5\\rb\\ls\\mt\\rc\\lh\\mi\\b\\s\\t\\c\\h\\ir%12"
+                 "K R0")
+               (pmd-ir-result "rhythm-all-instruments" 'L
+                              (list (make <sxmml-rhythm-volume> :value 60 :bass 10 :snare 11 :tom 12 :cymbal 13 :hihat 14 :rimshot 15)
+                                    (make <sxmml-rhythm-volume-change> :bass 1 :snare -2 :tom 0 :cymbal 31 :hihat -31 :rimshot 5)
+                                    (make <sxmml-rhythm-pan> :bass 1 :snare 2 :tom 3 :cymbal 1 :hihat 2 :rimshot 3)
+                                    (make <sxmml-rhythm-emit> :value #t :ticks 12
+                                          :bass #t :snare #t :tom #t :cymbal #t :hihat #t :rimshot #t))))
+        (for-each
+         (^[case]
            (apply (^[name class slot accepted rejected kind low high line]
                     (test* #"~|name|の境界値を出力する"
                            (list line "K R0")

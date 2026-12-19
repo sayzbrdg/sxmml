@@ -8,6 +8,7 @@
 
 ### 内部実装・文書の整理
 
+- `sxmml.backend.pmd-source` の FM・SSG・PCM 絶対／相対音量出力をパラメータ化した共通手続き（`%pmd-volume-output`・`%pmd-volume-change-output`）へ統合し、リズム 4 手続きの 6 楽器（`bass`～`rimshot`）直書き展開を `%pmd-rhythm-instruments` テーブル駆動へ整理した（#70）。
 - `sxmml.processor` の非公開 IR 加工手続きを非破壊化・整理し、`%ir-self-echo`・`%ir-self-delay` へ改名した。音長変更時の `slot-set!` による入力 IR 破壊を `%ir-copy-with-ticks` による原型クラス・他スロット保持の複製へ置き換えて平坦な IR リストを返す形へ統一し、あわせて `mml-echo` で音符直後に反復開始 `[` が来る場合の音量ドリフト、入れ子反復の脱出音高スタックずれ、および開始なしの反復終了断片での例外を修正した（#70）。
 - 最適化の意味保持（Q-01）の独立参照解釈器 `test/ir-meaning.scm` を `sxmml/classes.scm` の全 29 具象 IR クラス（音符・休符・ポルタメント・タイ・全トラック設定・音源共有設定・リズム・有限反復・`L`）および `L`（曲末無限ループ）の 2 巡判定（前奏・1 巡目のイベント数境界照合を含む）へ拡張し、`test/test-ir-meaning.scm` の自己検証を拡充した。あわせて `test/test-optimizer.scm` に単一 IR 向け公開最適化手続き全 8 種×代表ケース検査（9 種×8＝72 件）、実運用オプション経路（`:target?`・`:expand-small`・`:max-depth`）およびバッチ版 `sxmml-ir-compress-repeats-batch` の検査、ならびに固定シードのランダム IR 検査（60 本×8 手続き＝480 件）を追加し、`doc/requirements.adoc`・`doc/verification.adoc`・`doc/behavior-spec.adoc` の Q-01 記述を確定した保証範囲へ更新した（#8）。
 - `README.md` の Emacs メジャーモードに関する詳細説明を独立した利用者向け文書 `doc/emacs-mode.adoc` へ分離し、`README.md` 側には最小限の導入例とリンクのみを残した（#279）。
