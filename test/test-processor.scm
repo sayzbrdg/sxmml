@@ -158,13 +158,25 @@
                                   (vector-set! calls index (+ 1 (vector-ref calls index))) value)])
                      (mml-delay (A B) ((once 0 6) (once 1 2) (once 2 1)) (once 3 "cr"))
                      (list calls (delay-state 'A) (delay-state 'B)))))
+          (test* "E01 echoは音符直後の反復開始前で音量を戻し反復のドリフトを防ぐ"
+                 '("G l%12o4c%6(%2g%6)%2[d%6(%2c%6)%2]2")
+                 (track-lines "echo-repeat-start-restore" '((mml-echo G ("g" -2 -1) "c8[d8]2"))))
+          (test* "E02 echoの利用者の束縛を保ち生成識別子を捕捉させない"
+                 '((48 55) (6 6) ((12 . 0)))
+                 (parameterize ([sxmml-environment (make <sxmml-environment>)])
+                   (sxmml-track-set! 'G)
+                   (let ([firstnote "g"] [voldown 2] [restdown 1] [body "c8"]
+                         [write-to-string #f] [list #f] [sxmml-compile-track-mml #f]
+                         [%ir-self-echo #f] [sxmml-ir-register! #f])
+                     (mml-echo G (firstnote voldown restdown) body))
+                   (delay-state 'G)))
           (test* "D02 delayの利用者の束縛を保ち生成識別子を捕捉させない"
                  '((48 48) (12 6) ((24 . 0)))
                  (parameterize ([sxmml-environment (make <sxmml-environment>)])
                    (sxmml-track-set! 'G)
                    (let ([text "c8r8"] [ticks 6] [voldown 2] [restdown 1]
                          [write-to-string #f] [list #f] [sxmml-compile-track-mml #f]
-                         [sxmml-ir-self-delay! #f] [sxmml-ir-register! #f])
+                         [%ir-self-delay #f] [sxmml-ir-register! #f])
                      (mml-delay G (ticks voldown restdown) text))
                    (delay-state 'G)))
           (let1 r (load-error "delay-shared-value" (in-begin "(mml-delay (A B) ((error <sxmml-value-error> \"sample delay input\") 2 1) \"c8r8\")"))
@@ -320,6 +332,19 @@
     (remove-directory* workdir)))
 
 (let ()
+  (define (summarize ir)
+    (map (^[obj]
+           (cond [(is-a? obj <sxmml-mml-note>)
+                  (list 'note (slot-ref obj 'value) (slot-ref obj 'ticks))]
+                 [(is-a? obj <sxmml-mml-rest>)
+                  (list 'rest (slot-ref obj 'ticks))]
+                 [(is-a? obj <sxmml-mml-volume-change>)
+                  (list 'volume-change (slot-ref obj 'value))]
+                 [(is-a? obj <sxmml-mml-repeat-start>) 'start]
+                 [(is-a? obj <sxmml-mml-repeat-break>) 'break]
+                 [(is-a? obj <sxmml-mml-repeat-end>) (list 'end (slot-ref obj 'value))]
+                 [else (class-name (class-of obj))]))
+         ir))
   (define (echo-repeat break?)
     (let* ([tail (list (make <sxmml-mml-note> :value 2 :ticks 12)
                        (make <sxmml-mml-repeat-end> :value 2)
@@ -327,16 +352,7 @@
            [input (cons (make <sxmml-mml-repeat-start>)
                         (cons (make <sxmml-mml-note> :value 0 :ticks 12)
                               (if break? (cons (make <sxmml-mml-repeat-break>) tail) tail)))])
-      (map (^[obj]
-             (cond [(is-a? obj <sxmml-mml-note>)
-                    (list 'note (slot-ref obj 'value) (slot-ref obj 'ticks))]
-                   [(is-a? obj <sxmml-mml-volume-change>)
-                    (list 'volume-change (slot-ref obj 'value))]
-                   [(is-a? obj <sxmml-mml-repeat-start>) 'start]
-                   [(is-a? obj <sxmml-mml-repeat-break>) 'break]
-                   [(is-a? obj <sxmml-mml-repeat-end>) (list 'end (slot-ref obj 'value))]
-                   [else (class-name (class-of obj))]))
-           (sxmml-ir-flatten ((with-module sxmml.processor sxmml-ir-self-echo!) input "o0c" 2 1)))))
+      (summarize ((with-module sxmml.processor %ir-self-echo) input "o0c" 2 1))))
   (test* "echoは脱出なしの反復後も直前の音高と音量復帰位置を保つ"
          '(start (note 0 6) (volume-change 2) (note 0 6)
                  (volume-change -2) (note 2 6) (volume-change 2) (note 0 6)
@@ -348,6 +364,98 @@
                  (volume-change -2) break (note 2 6) (volume-change 2) (note 0 6)
                  (volume-change -2) (end 2)
                  (note 4 6) (volume-change 2) (note 0 6) (volume-change -2))
-         (echo-repeat #t)))
+         (echo-repeat #t))
+  (let ()
+    (define-class <test-echo-note> (<sxmml-mml-note>)
+      ([tag :init-keyword :tag]
+       [extra :init-keyword :extra]))
+    (define-class <test-echo-rest> (<sxmml-mml-rest>)
+      ([tag :init-keyword :tag]
+       [extra :init-keyword :extra]))
+    (let* ([note (make <test-echo-note> :value 48 :ticks 12 :tag 'n1)]
+           [rest (make <test-echo-rest> :value #f :ticks 12 :tag 'r1)]
+           [out ((with-module sxmml.processor %ir-self-echo) (list note rest) "o4g" 2 1)])
+      (test* "echoは平坦なIRリストを返し入力の音符と休符を破壊しない"
+             '(#t 12 12 #t 6 #t n1 #f #t 6 #t r1 #f)
+             (let ([out-note (car out)]
+                   [out-rest (list-ref out 5)])
+               (list (every (^[x] (not (pair? x))) out)
+                     (slot-ref note 'ticks)
+                     (slot-ref rest 'ticks)
+                     (not (eq? out-note note))
+                     (slot-ref out-note 'ticks)
+                     (eq? (class-of out-note) <test-echo-note>)
+                     (slot-ref out-note 'tag)
+                     (slot-bound? out-note 'extra)
+                     (not (eq? out-rest rest))
+                     (slot-ref out-rest 'ticks)
+                     (eq? (class-of out-rest) <test-echo-rest>)
+                     (slot-ref out-rest 'tag)
+                     (slot-bound? out-rest 'extra)))))
+    (let* ([note (make <sxmml-mml-note> :value 48 :ticks 12)]
+           [rest (make <test-echo-rest> :value #f :ticks 12 :tag 'r2)]
+           [out ((with-module sxmml.processor %ir-self-delay) (list note rest) 6 -2 -1)])
+      (test* "delayは平坦なIRリストを返し入力の休符を破壊せず派生スロットを保つ"
+             '(#t 12 #t 6 #t r2 #f)
+             (let ([out-rest (cadr out)])
+               (list (every (^[x] (not (pair? x))) out)
+                     (slot-ref rest 'ticks)
+                     (not (eq? out-rest rest))
+                     (slot-ref out-rest 'ticks)
+                     (eq? (class-of out-rest) <test-echo-rest>)
+                     (slot-ref out-rest 'tag)
+                     (slot-bound? out-rest 'extra)))))
+    (let* ([input (list (make <sxmml-mml-repeat-start>)
+                        (make <sxmml-mml-note> :value 0 :ticks 12)
+                        (make <sxmml-mml-repeat-break>)
+                        (make <sxmml-mml-repeat-start>)
+                        (make <sxmml-mml-note> :value 2 :ticks 12)
+                        (make <sxmml-mml-repeat-break>)
+                        (make <sxmml-mml-note> :value 4 :ticks 12)
+                        (make <sxmml-mml-repeat-end> :value 2)
+                        (make <sxmml-mml-repeat-end> :value 2)
+                        (make <sxmml-mml-note> :value 5 :ticks 12))]
+           [out ((with-module sxmml.processor %ir-self-echo) input "o0a" 2 1)])
+      (test* "echoは入れ子反復の脱出後に外側の脱出音高0を引き継ぐ"
+             '(start (note 0 6) (volume-change 2) (note 9 6) (volume-change -2)
+                     break start (note 2 6) (volume-change 2) (note 0 6) (volume-change -2)
+                     break (note 4 6) (volume-change 2) (note 2 6) (volume-change -2)
+                     (end 2) (end 2)
+                     (note 5 6) (volume-change 2) (note 0 6) (volume-change -2))
+             (summarize out)))
+    (let* ([input (list (make <sxmml-mml-note> :value 0 :ticks 12)
+                        (make <sxmml-mml-repeat-end> :value 2)
+                        (make <sxmml-mml-note> :value 2 :ticks 12))]
+           [out ((with-module sxmml.processor %ir-self-echo) input "o0g" 2 1)])
+      (test* "echoは開始なしの反復終了断片でも例外を起こさず直前音高を保つ"
+             '((note 0 6) (volume-change 2) (note 7 6) (volume-change -2)
+               (end 2)
+               (note 2 6) (volume-change 2) (note 0 6) (volume-change -2))
+             (summarize out)))
+    (let* ([input (list (make <sxmml-mml-note> :value 0 :ticks 12)
+                        (make <sxmml-mml-repeat-break>)
+                        (make <sxmml-mml-note> :value 2 :ticks 12))]
+           [out ((with-module sxmml.processor %ir-self-echo) input "o0g" 2 1)])
+      (test* "echoは開始なしの反復脱出断片でも例外を起こさず音量を戻して直前音高を保つ"
+             '((note 0 6) (volume-change 2) (note 7 6) (volume-change -2)
+               break
+               (note 2 6) (volume-change 2) (note 0 6) (volume-change -2))
+             (summarize out)))
+    (let* ([input (list (make <sxmml-mml-repeat-start>)
+                        (make <sxmml-mml-note> :value 0 :ticks 12)
+                        (make <sxmml-mml-repeat-break>)
+                        (make <sxmml-mml-note> :value 2 :ticks 12)
+                        (make <sxmml-mml-repeat-break>)
+                        (make <sxmml-mml-note> :value 4 :ticks 12)
+                        (make <sxmml-mml-repeat-end> :value 2)
+                        (make <sxmml-mml-note> :value 5 :ticks 12))]
+           [out ((with-module sxmml.processor %ir-self-echo) input "o0g" 2 1)])
+      (test* "echoは同一反復内に脱出が複数あっても最初の脱出音高を保つ"
+             '(start (note 0 6) (volume-change 2) (note 7 6) (volume-change -2)
+                     break (note 2 6) (volume-change 2) (note 0 6) (volume-change -2)
+                     break (note 4 6) (volume-change 2) (note 2 6) (volume-change -2)
+                     (end 2)
+                     (note 5 6) (volume-change 2) (note 0 6) (volume-change -2))
+             (summarize out)))))
 
 (test-end :exit-on-failure #t)
