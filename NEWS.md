@@ -1,6 +1,8 @@
 # 変更履歴
 
-## 未リリース
+## v0.9.0
+
+Emacs 用 `sxmml-mode` への OPN 音色・LFO カタログ連携機能の追加、`mml-echo`・`sxmml-resolution`・`define-track` の不具合修正、およびテスト・検証範囲・内部実装・文書・開発規約の総合的な整理と安定化を行った版である。v0.8.0 からの互換性のない変更はない（`define-lfo`・`define-envelope` の旧括弧枠書式は引き続き v1.0.0 で廃止予定である）。
 
 ### 追加・変更
 
@@ -9,23 +11,21 @@
 ### 不具合の修正
 
 - `mml-echo` で直前が音符ではない休符（先頭・連続休符の 2 つ目以降・反復記号 `[` / `:` / `]` 直後）を通過した際に音量がドリフトする不具合を修正し、これらの休符は加工せずそのまま残す仕様へ整理した（#284）。
+- `mml-echo` で音符直後に反復開始 `[` が来る場合の音量ドリフト、入れ子反復の脱出音高スタックずれ、および開始なしの反復終了断片での例外を修正した（#70）。
+- `sxmml-resolution-set!`（`sxmml-resolution`）が正の正確な整数のみを受理するよう `exact-integer?` 検査へ統一し、`24.0` などの不正確な整数を `<sxmml-value-error>` で拒否するようにした。あわせて引数なしの `(define-track)` で他の定義マクロと同じくフォーム位置付きの `<sxmml-form-syntax-error>` を送出するようにした（#274）。
 
 ### 内部実装・文書の整理
 
-- `doc/developer-guide.adoc` のコーディングルールへ、可変状態・動的パラメータの許否を判断する 3 層境界（純粋なデータ変換層・DSL 評価／登録の動的文脈層・性能／I/O 外縁層）、非破壊契約の対象としての加工処理、手動状態の棚卸し、変更理由に基づく共通化と過剰抽象化回避の基準、および観点衝突時の優先順位を追記した（#70）。
-- `sxmml.backend.pmd-source` の FM・SSG・PCM 絶対／相対音量出力をパラメータ化した共通手続き（`%pmd-volume-output`・`%pmd-volume-change-output`）へ統合し、リズム 4 手続きの 6 楽器（`bass`～`rimshot`）直書き展開を `%pmd-rhythm-instruments` テーブル駆動へ整理した（#70）。
-- `sxmml.processor` の非公開 IR 加工手続きを非破壊化・整理し、`%ir-self-echo`・`%ir-self-delay` へ改名した。音長変更時の `slot-set!` による入力 IR 破壊を `%ir-copy-with-ticks` による原型クラス・他スロット保持の複製へ置き換えて平坦な IR リストを返す形へ統一し、あわせて `mml-echo` で音符直後に反復開始 `[` が来る場合の音量ドリフト、入れ子反復の脱出音高スタックずれ、および開始なしの反復終了断片での例外を修正した（#70）。
+- `sxmml.processor` の非公開 IR 加工手続きを非破壊化・整理して `%ir-self-echo`・`%ir-self-delay` へ改名し（`%ir-copy-with-ticks` による原型クラス・他スロット保持の複製と平坦な IR リスト返却へ統一）、`sxmml.backend.pmd-source` の FM・SSG・PCM 絶対／相対音量出力をパラメータ化（`%pmd-volume-output`・`%pmd-volume-change-output`）、リズム 4 手続きの 6 楽器（`bass`～`rimshot`）出力を `%pmd-rhythm-instruments` テーブル駆動へ整理した。あわせて `doc/developer-guide.adoc` のコーディングルールへ、可変状態・動的パラメータの許否を判断する 3 層境界、非破壊契約への加工処理の包含、手動状態の棚卸し、変更理由に基づく共通化と過剰抽象化回避の基準、および観点衝突時の優先順位を追記した（#70）。
 - 最適化の意味保持（Q-01）の独立参照解釈器 `test/ir-meaning.scm` を `sxmml/classes.scm` の全 29 具象 IR クラス（音符・休符・ポルタメント・タイ・全トラック設定・音源共有設定・リズム・有限反復・`L`）および `L`（曲末無限ループ）の 2 巡判定（前奏・1 巡目のイベント数境界照合を含む）へ拡張し、`test/test-ir-meaning.scm` の自己検証を拡充した。あわせて `test/test-optimizer.scm` に単一 IR 向け公開最適化手続き全 8 種×代表ケース検査（9 種×8＝72 件）、実運用オプション経路（`:target?`・`:expand-small`・`:max-depth`）およびバッチ版 `sxmml-ir-compress-repeats-batch` の検査、ならびに固定シードのランダム IR 検査（60 本×8 手続き＝480 件）を追加し、`doc/requirements.adoc`・`doc/verification.adoc`・`doc/behavior-spec.adoc` の Q-01 記述を確定した保証範囲へ更新した（#8）。
+- 公開機能の保証範囲と R-03（最適化の要素数削減）の検証を最新実装に合わせて確定・補完した。`doc/requirements.adoc` の未決事項を解消し、公開仕様と既存テストの棚卸しで特定した境界・異常系や NSD.Lib 系テストの `test-module` binding 検査をテストへ追加した。あわせて PMD・FMP7・MUCOM88・NSD.Lib 全バックエンドの R-03 水準別要素数確認をテストと `doc/verification.adoc` に揃え、`doc/` 内のクローズ済み issue 参照を整理した（#9）。
+- 各バックエンド（PMD・FMP7・MUCOM88・NSD.Lib）で重複していた非固有ヘルパー（トラック文脈付加、整数範囲検査、定義表参照、CSV 整形、一時ファイル経由の原子的ファイル書き出し、未対応音源警告、IR 浅コピー、LFO・反復木補助、最適化レベル分岐）を新規内部モジュール `sxmml.backend-util`（`sxmml/backend-util.scm`、`sxmml` 非 `extend`）へ集約し、PMD ソース／バイナリ間の音名変換重複も `sxmml.backend.pmd`（`sxmml-pmd-note-number->octave-name`）へ統合した。あわせて `sxmml.backend.pmd-binary` に残っていた範囲検査を `sxmml-backend-bounded-integer` へ統一して非整数入力も `<sxmml-value-error>` で明示拒否するようにし、未使用の `(use sxmml.output)` を削除、単体テスト `test/test-backend-util.scm` および設計解説 `doc/internal-reference/backend-util.adoc` を追加した（#263）。
 - `README.md` の Emacs メジャーモードに関する詳細説明を独立した利用者向け文書 `doc/emacs-mode.adoc` へ分離し、`README.md` 側には最小限の導入例とリンクのみを残した（#279）。
-- `sxmml-resolution-set!`（`sxmml-resolution`）が正の正確な整数のみを受理するよう `exact-integer?` 検査へ統一し、`24.0` などの不正確な整数を `<sxmml-value-error>` で拒否するようにした。あわせて引数なしの `(define-track)` で他の定義マクロと同じくフォーム位置付きの `<sxmml-form-syntax-error>` を送出するようにした（#274）。
-- 公開機能の保証範囲と R-03（最適化の要素数削減）の検証を最新実装に合わせて確定・補完した。`doc/requirements.adoc` の未決事項を解消し、公開仕様と既存テストの棚卸しで特定した境界・異常系（`mml-delay` 再発音なし条件・端数処理、`mml-echo` の未登録・非文字列・負音量、NSD.Lib の CLI 経由 Q-02・出力先 `#f`・直接 IR 複数 `L`・波形／DPCM／`offsetpcm`／メタデータ／パターン境界、FMP7 直接 IR 複数 `L`、MML ゼロ埋め・0 tick 境界・`@x8`、`make-sxmml-output-environment` の `:jobs` 検査、`sxmml-resolution-get`・範囲外、`define-opm-voice`・`define-pcm-voice`・`define-waveform`・`sxmml-voice-set!`・`sxmml-waveform-set!` の構文・型違反、`sxmml-ir-optimize-full-repeat` 非破壊性、各バックエンドの最適化上限超過、`sxlc` の `-v`/`-h`/`--`/loop 表示/`(exit)`）をテストへ追加した。あわせて PMD・FMP7・MUCOM88・NSD.Lib 全バックエンドの R-03 水準別要素数確認をテストと `doc/verification.adoc` に揃え、`doc/` 内のクローズ済み issue 参照を整理した（#9）。
-- `sxmml.backend.pmd-binary` に残っていた 1/2 バイト命令・ポルタメント・出力切替・リズム・相対音量の範囲検査を `sxmml-backend-bounded-integer` へ統一して非整数入力も `<sxmml-value-error>` で明示拒否するようにし、未使用の `(use sxmml.output)` を削除した。あわせて `sxmml.backend-util` の `-O 9` 大探索警告出力の単体テストを追加した。
-- 各バックエンド（PMD・FMP7・MUCOM88・NSD.Lib）で重複していた非固有ヘルパー（トラック文脈付加、整数範囲検査、定義表参照、CSV 整形、一時ファイル経由の原子的ファイル書き出し、未対応音源警告、IR 浅コピー、LFO・反復木補助、最適化レベル分岐）を新規内部モジュール `sxmml.backend-util`（`sxmml/backend-util.scm`、`sxmml` 非 `extend`）へ集約し、PMD ソース／バイナリ間の音名変換重複も `sxmml.backend.pmd`（`sxmml-pmd-note-number->octave-name`）へ統合した。単体テスト `test/test-backend-util.scm` および設計解説 `doc/internal-reference/backend-util.adoc` を追加した（#263）。
-- `AGENTS.md` を現行の文書構成・各種ガイド参照（`doc/developer-guide.adoc`・`doc/release-guide.adoc` 等）・2 層内部リファレンス運用・変更種別に応じた確認手順に合わせて見直し、タイポの修正と、関連文書に残っていた「製品コード」表記の「本体のソースコード」への書き換えを行った（#262）。
-- 開発者向け内部リファレンス（`doc/internal-reference/`）を、リポジトリ管理の手書き設計解説層とビルド生成の公開 API・索引層の 2 層構造へ再編し、自動生成ツール `tools/gen-internal-ref.scm` および生成ターゲット `make internal-ref`（`build/internal-reference/` へ合成済み `.adoc` 一式と名前順索引 `index.adoc` を出力）を導入した。全 22 モジュール（`nsdlib-source.adoc` を `nsdlib.adoc` / `nsdlib-source.adoc` へ分割して 1 モジュール 1 ファイルに統一）の公開定義 256 件へ直前 `;;` ドキュメントコメントを整備し、`make check` 時は `tools/test-gen-internal-ref.scm` で単体テストと一時ディレクトリへの生成検証を行う（#259）。
-- 本体ソースコードのコメント記述規約（日本語統一、Why 中心・issue 番号非参照、Scheme の `;;;`（3 行枠の大見出し／1 行の小見出し）・`;;`（公開定義直前の必須ドキュメントコメントおよび Why 補足）・`;` の使い分け、Emacs Lisp の日本語 docstring、C の `/* ... */`）を `doc/developer-guide.adoc` に定め、残っていた英語コメント・誤見出し・見出し形式の不統一・issue 番号参照を整理した（#261）。
-- 本体のソースコード（`sxmml.scm`・`sxmml/`・`src/`・`emacs/` の全 31 ファイル）のライセンスヘッダ規約（BSD 3-Clause 全文・`2024-2026` 統一、Scheme / Emacs Lisp は `;;;`、C / ヘッダは `/* ... */`、SPDX 1 行表記なし）を `doc/developer-guide.adoc` に定め、未記載ファイルへの補完および既存ファイル・`LICENSE` の表記統一を行った（#260）。
-- テスト実行ランナー `test/run-tests.scm` を導入し、`Makefile.in` の `check` ターゲットを簡素化した。`test/test-*.scm` を自動検出して実行し（`test-helpers.scm` 先頭・残りは辞書順、`tools/` がある環境では末尾で `tools/test-measure-optimize.scm` を実行）、`make check TESTS="..."` による特定テストの絞り込み（`test-` 省略名またはパス指定）、失敗一覧の要約表示、`--fail-fast` に対応する。また、Emacs ERT テスト（`test/test-sxmml-mode.el`）を実行する `make check-emacs` ターゲットを追加した（#258）。
+- `AGENTS.md` を現行の文書構成・各種ガイド参照（`doc/developer-guide.adoc`・`doc/release-guide.adoc` 等）・2 層内部リファレンス運用・変更種別に応じた確認手順に合わせて見直し、関連文書を含めて表現を統一した（#262）。
+- 開発者向け内部リファレンス（`doc/internal-reference/`）を、リポジトリ管理の手書き設計解説層とビルド生成の公開 API・索引層の 2 層構造へ再編し、自動生成ツール `tools/gen-internal-ref.scm` および生成ターゲット `make internal-ref`（`build/internal-reference/` へ合成済み `.adoc` 一式と名前順索引 `index.adoc` を出力）を導入した。`nsdlib-source.adoc` を `nsdlib.adoc` / `nsdlib-source.adoc` へ分割して 1 モジュール 1 ファイルに統一し、全モジュールの公開定義へ直前 `;;` ドキュメントコメントを整備した。`make check` 時は `tools/test-gen-internal-ref.scm` で単体テストと一時ディレクトリへの生成検証を行う（#259）。
+- 本体ソースコードのコメント記述規約（日本語統一、Why 中心・issue 番号非参照、Scheme の `;;;`・`;;`・`;` の使い分け、Emacs Lisp の日本語 docstring、C の `/* ... */`）およびライセンスヘッダ規約（BSD 3-Clause 全文・`2024-2026` 統一、SPDX 1 行表記なし）を `doc/developer-guide.adoc` に定め、本体のソースコード（`sxmml.scm`・`sxmml/`・`src/`・`emacs/`）と `LICENSE` の表記・コメントを統一した（#260・#261）。
+- テスト実行ランナー `test/run-tests.scm` を導入し、`Makefile.in` の `check` ターゲットを簡素化した。`test/test-*.scm` を自動検出して実行し（`test-helpers.scm` 先頭・残りは辞書順、`tools/` がある環境では末尾で `tools/test-*.scm` を実行）、`make check TESTS="..."` による絞り込み、失敗一覧の要約表示、`--fail-fast` に対応する。また、Emacs ERT テスト（`test/test-sxmml-mode.el`・`test/test-sxmml-voice.el`）を実行する `make check-emacs` ターゲットを追加した（#258）。
+- `doc/release-guide.adoc` に正式配布アーカイブの作成・GitHub Release 添付手順、利用者目線の Release 本文方針、および `NEWS.md` の書き方規約を整備した。
 
 ## v0.8.0
 
