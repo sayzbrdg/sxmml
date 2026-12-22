@@ -175,7 +175,7 @@
   :log-buffer  コンパイルログバッファ"
   :type 'hook)
 (defcustom sxmml-normalize-filename-function #'convert-standard-filename
-  "プレイヤーに渡すファイル名の変換関数。" :type 'function)
+  "プレイヤーやコンパイル後フックに渡すファイル名の変換関数。" :type 'function)
 
 (defvar-local sxmml--last-output nil
   "最後に成功したコンパイルの (モード名 . 出力パス)。")
@@ -602,22 +602,25 @@ Processing Mode: \\(.+\\)$")
       (message "Auto play: %s（this buffer）" (if sxmml-play-after-compile "on" "off")))))
 
 (defun sxmml--target-file (mode output)
-  "MODE の :play-extension と正規化関数を適用した処理済ファイルパスを返す。"
+  "OUTPUT に MODE の :play-extension と正規化関数を適用した処理済ファイルパスを返す。"
   (let* ((settings (sxmml--settings mode))
          (extension (plist-get settings :play-extension))
          (file (if extension (concat (file-name-sans-extension output) extension) output)))
     (funcall sxmml-normalize-filename-function file)))
 
+(defun sxmml--play-file (mode output &optional target-file)
+  "MODE のプレイヤーで OUTPUT（指定があれば変換済みの TARGET-FILE）を再生する。"
+  (let* ((settings (sxmml--settings mode))
+         (player (plist-get settings :player)))
+    (unless player (user-error "%s のプレイヤーが未設定です" mode))
+    (apply #'call-process (car player) nil 0 nil
+           (append (cdr player) (list (or target-file (sxmml--target-file mode output)))))))
+
 (defun sxmml-play-file ()
   "このバッファで最後に成功したコンパイルの結果を再生する。"
   (interactive)
   (unless sxmml--last-output (user-error "再生できるコンパイル結果がありません"))
-  (let* ((mode (car sxmml--last-output))
-         (settings (sxmml--settings mode))
-         (player (plist-get settings :player)))
-    (unless player (user-error "%s のプレイヤーが未設定です" mode))
-    (apply #'call-process (car player) nil 0 nil
-           (append (cdr player) (list (sxmml--target-file mode (cdr sxmml--last-output)))))))
+  (sxmml--play-file (car sxmml--last-output) (cdr sxmml--last-output)))
 
 (defun sxmml-save-and-compile-buffer (&optional once)
   "曲を保存してコンパイルする。前置引数 ONCE で今回だけ設定を変える。"
@@ -658,24 +661,30 @@ Processing Mode: \\(.+\\)$")
                     (apply #'call-process sxmml-compile-program-name nil log nil
                            (append options (list source))))))
       (if (equal status 0)
-          (progn
-            (setq sxmml--last-output (sxmml--read-result log source))
-            (run-hooks 'sxmml-after-compile-hook)
+          (let* ((compiled (sxmml--read-result log source))
+                 (actual-mode (car compiled))
+                 (actual-output (cdr compiled))
+                 (target-file nil))
+            (setq sxmml--last-output compiled)
+            (save-current-buffer
+              (run-hooks 'sxmml-after-compile-hook))
             (when sxmml-after-compile-functions
-              (let* ((actual-mode (car sxmml--last-output))
-                     (actual-output (cdr sxmml--last-output))
-                     (result (list :mode actual-mode
-                                   :type type
-                                   :source source-file
-                                   :output actual-output
-                                   :file (and actual-output
-                                              (sxmml--target-file actual-mode actual-output))
-                                   :log-buffer log)))
-                (run-hook-with-args 'sxmml-after-compile-functions result)))
+              (setq target-file (and actual-output
+                                     (sxmml--target-file actual-mode actual-output)))
+              (let ((result (list :mode actual-mode
+                                  :type type
+                                  :source source-file
+                                  :output actual-output
+                                  :file target-file
+                                  :log-buffer log)))
+                (save-current-buffer
+                  (run-hook-with-args 'sxmml-after-compile-functions result))))
             (when sxmml--last-output
               (let ((settings (sxmml--settings (car sxmml--last-output))))
                 (when (and (plist-get settings :player) (sxmml--autoplay-p settings))
-                  (sxmml-play-file))))
+                  (sxmml--play-file (car sxmml--last-output)
+                                    (cdr sxmml--last-output)
+                                    target-file))))
             t)
         (message "sxlc によるコンパイルに失敗しました (%s)" status)
         nil))))

@@ -134,11 +134,12 @@
 
 [source,elisp]
 ----
-(add-hook 'sxmml-after-compile-functions
-          (lambda (result)
-            (let ((file (plist-get result :file)))
-              (when (and file (file-exists-p file))
-                (copy-file file "/path/to/dest/" t)))))
+(defun my-sxmml-copy-output (result)
+  (let ((file (plist-get result :file)))
+    (when (and file (file-exists-p file))
+      (copy-file file "/path/to/dest/" t))))
+
+(add-hook 'sxmml-after-compile-functions #'my-sxmml-copy-output)
 ----
 
 モードやタイプで条件分岐したい場合は `(plist-get result :mode)` や `(plist-get result :type)` を参照します。外部コンパイラによる大文字・小文字の差など、`:play-extension` 以外のファイル名変形が必要な環境では、`:file` や `:output` を基にフック関数側でファイル名を変換・探索してください。
