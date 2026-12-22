@@ -1,5 +1,11 @@
 # 変更履歴
 
+## 未リリース
+
+### 追加・変更
+
+- Emacs 用 `sxmml-mode` に、コンパイル成功時の結果 plist（`:mode`・`:type`・`:source`・`:output`・`:file`・`:log-buffer`）を引数として受け取る異常フック `sxmml-after-compile-functions` を追加した。`lexical-binding: t` 環境でも、`:play-extension` と `sxmml-normalize-filename-function` を適用した処理済ファイルパスやモード・`-D` タイプ値をフックから参照し、指定フォルダへのコピー等の後処理を行える。
+
 ## v0.9.0
 
 Emacs 用 `sxmml-mode` への OPN 音色・LFO カタログ連携機能の追加、`mml-echo`・`sxmml-resolution`・`define-track` の不具合修正、およびテスト・検証範囲・内部実装・文書・開発規約の総合的な整理と安定化を行った版である。v0.8.0 からの互換性のない変更はない（`define-lfo`・`define-envelope` の旧括弧枠書式は引き続き v1.0.0 で廃止予定である）。

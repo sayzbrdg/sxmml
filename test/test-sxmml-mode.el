@@ -162,6 +162,110 @@
       (should (equal (car (last (cadr sxmml-test-calls))) "/mnt/c/music/曲.sxl"))
       (should (equal (car sxmml-test-calls) '("play-f" "-q" "c:/out/別名.bin"))))))
 
+(ert-deftest sxmml-mode-after-compile-functions ()
+  (let ((sxmml-type-option-name "type")
+        (sxmml-type-settings '(("dev" :mode "fmp7")
+                               ("prod" :mode "pmd-binary"))))
+    (sxmml-test-with-song
+      (let* ((song-buf (current-buffer))
+             (events nil)
+             (captured nil)
+             (sxmml-after-compile-hook
+              (list (lambda ()
+                      (should (eq (current-buffer) song-buf))
+                      (should (equal (caar sxmml-test-calls) "sxlc"))
+                      (push 'hook events))))
+             (sxmml-after-compile-functions
+              (list (lambda (result)
+                      (should (eq (current-buffer) song-buf))
+                      (should (equal (caar sxmml-test-calls) "sxlc"))
+                      (push 'fn1 events)
+                      (setq captured result))
+                    (lambda (result)
+                      (should (eq (current-buffer) song-buf))
+                      (should (equal (plist-get result :file) (plist-get captured :file)))
+                      (push 'fn2 events)))))
+        (setq sxmml-play-after-compile t)
+        (sxmml-select-type "dev")
+        (should (sxmml-save-and-compile-buffer))
+        (should (equal (nreverse events) '(hook fn1 fn2)))
+        (should (equal (caar sxmml-test-calls) "play-f"))
+        (should (equal (plist-get captured :mode) "fmp7"))
+        (should (equal (plist-get captured :type) "dev"))
+        (should (equal (plist-get captured :source) (expand-file-name buffer-file-name)))
+        (should (equal (plist-get captured :output) "/tmp/out/曲 alt.mwi"))
+        (should (equal (plist-get captured :file) "/tmp/out/曲 alt.bin"))
+        (should (eq (plist-get captured :log-buffer) (get-buffer "*sxmml-compilation*")))
+        ;; :play-extension なし＋C-u C-c C-c で type を一時変更
+        (setq sxmml-play-after-compile nil
+              sxmml-test-mode "pmd-binary"
+              sxmml-test-output "/tmp/別名.M"
+              captured nil)
+        (let ((sxmml-test-answers '("type" "prod"))
+              (current-prefix-arg '(4)))
+          (call-interactively #'sxmml-save-and-compile-buffer))
+        (should (equal (plist-get captured :mode) "pmd-binary"))
+        (should (equal (plist-get captured :type) "prod"))
+        (should (equal (plist-get captured :output) "/tmp/別名.M"))
+        (should (equal (plist-get captured :file) "/tmp/別名.M"))
+        ;; C-u C-c C-c で type に none を一時選択すると :type は nil
+        (setq captured nil)
+        (let ((sxmml-test-answers '("type" "none"))
+              (current-prefix-arg '(4)))
+          (call-interactively #'sxmml-save-and-compile-buffer))
+        (should (null (plist-get captured :type)))))))
+
+(ert-deftest sxmml-mode-after-compile-functions-paths-and-skip ()
+  (sxmml-test-with-song
+    (let* ((normalize-count 0)
+           (captured nil)
+           (sxmml-compile-filename-function (lambda (_path) "/mnt/c/music/曲.sxl"))
+           (sxmml-normalize-filename-function
+            (lambda (path)
+              (setq normalize-count (1+ normalize-count))
+              (should (equal path "/mnt/c/out/別名.bin"))
+              "c:/out/別名.bin"))
+           (sxmml-after-compile-functions nil))
+      (setq sxmml-test-output "/mnt/c/out/別名.mwi"
+            sxmml-play-after-compile nil)
+      ;; フック未設定かつ自動再生オフなら normalize 関数を呼ばない
+      (should (sxmml-save-and-compile-buffer))
+      (should (= normalize-count 0))
+      ;; フック設定時は 1 回だけ呼び、Emacs 側・コンパイラ側・正規化後パスをそれぞれ渡す
+      (setq sxmml-after-compile-functions (list (lambda (res) (setq captured res))))
+      (should (sxmml-save-and-compile-buffer))
+      (should (= normalize-count 1))
+      (should (equal (plist-get captured :source) (expand-file-name buffer-file-name)))
+      (should (equal (plist-get captured :output) "/mnt/c/out/別名.mwi"))
+      (should (equal (plist-get captured :file) "c:/out/別名.bin")))))
+
+(ert-deftest sxmml-mode-after-compile-functions-failure-and-no-output ()
+  (sxmml-test-with-song
+    (let* ((called nil)
+           (sxmml-after-compile-hook (list (lambda () (push 'hook called))))
+           (sxmml-after-compile-functions (list (lambda (res) (push res called)))))
+      ;; 失敗時はどちらも呼ばれない
+      (setq sxmml-test-status 3)
+      (should-not (sxmml-save-and-compile-buffer))
+      (should-not called)
+      ;; Translate 行がない成功時は :mode/:output/:file が nil の plist を渡す
+      (cl-letf (((symbol-function 'call-process)
+                 (lambda (_prog _in dest _disp &rest _args)
+                   (when (bufferp dest)
+                     (with-current-buffer dest
+                       (insert "Processing Mode: dry-run\n")))
+                   0)))
+        (should (sxmml-save-and-compile-buffer))
+        (should (= (length called) 2))
+        (let ((result (car called)))
+          (should (eq (cadr called) 'hook))
+          (should (null (plist-get result :mode)))
+          (should (null (plist-get result :type)))
+          (should (equal (plist-get result :source) (expand-file-name buffer-file-name)))
+          (should (null (plist-get result :output)))
+          (should (null (plist-get result :file)))
+          (should (eq (plist-get result :log-buffer) (get-buffer "*sxmml-compilation*"))))))))
+
 (ert-deftest sxmml-mode-type-selection ()
   (let ((sxmml-type-option-name "type")
         (sxmml-type-settings '(("dev" :mode "pmd-binary"))))

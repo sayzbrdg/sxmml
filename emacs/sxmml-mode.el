@@ -163,6 +163,17 @@
   "sxmml-mode の開始時に実行するフック。" :type 'hook)
 (defcustom sxmml-after-compile-hook nil
   "コンパイル成功時に曲のバッファで実行するフック。" :type 'hook)
+(defcustom sxmml-after-compile-functions nil
+  "コンパイル成功時に結果 plist を引数として曲のバッファで実行する異常フック。
+引数 plist のキーは次のとおり:
+  :mode        sxlc が出力したモード名（取得できない場合は nil）
+  :type        コンパイル時の -D 値（未指定時は nil）
+  :source      曲ファイルの絶対パス（Emacs 側パス）
+  :output      sxlc が出力したパス（コンパイラ側パス、なければ nil）
+  :file        :play-extension と `sxmml-normalize-filename-function' を
+               適用した処理済ファイルパス（:output がなければ nil）
+  :log-buffer  コンパイルログバッファ"
+  :type 'hook)
 (defcustom sxmml-normalize-filename-function #'convert-standard-filename
   "プレイヤーに渡すファイル名の変換関数。" :type 'function)
 
@@ -590,18 +601,23 @@ Processing Mode: \\(.+\\)$")
       (setq-local sxmml-play-after-compile (not (sxmml--autoplay-p settings)))
       (message "Auto play: %s（this buffer）" (if sxmml-play-after-compile "on" "off")))))
 
+(defun sxmml--target-file (mode output)
+  "MODE の :play-extension と正規化関数を適用した処理済ファイルパスを返す。"
+  (let* ((settings (sxmml--settings mode))
+         (extension (plist-get settings :play-extension))
+         (file (if extension (concat (file-name-sans-extension output) extension) output)))
+    (funcall sxmml-normalize-filename-function file)))
+
 (defun sxmml-play-file ()
   "このバッファで最後に成功したコンパイルの結果を再生する。"
   (interactive)
   (unless sxmml--last-output (user-error "再生できるコンパイル結果がありません"))
-  (let* ((settings (sxmml--settings (car sxmml--last-output)))
-         (player (plist-get settings :player))
-         (output (cdr sxmml--last-output))
-         (extension (plist-get settings :play-extension))
-         (file (if extension (concat (file-name-sans-extension output) extension) output)))
-    (unless player (user-error "%s のプレイヤーが未設定です" (car sxmml--last-output)))
+  (let* ((mode (car sxmml--last-output))
+         (settings (sxmml--settings mode))
+         (player (plist-get settings :player)))
+    (unless player (user-error "%s のプレイヤーが未設定です" mode))
     (apply #'call-process (car player) nil 0 nil
-           (append (cdr player) (list (funcall sxmml-normalize-filename-function file))))))
+           (append (cdr player) (list (sxmml--target-file mode (cdr sxmml--last-output)))))))
 
 (defun sxmml-save-and-compile-buffer (&optional once)
   "曲を保存してコンパイルする。前置引数 ONCE で今回だけ設定を変える。"
@@ -617,7 +633,8 @@ Processing Mode: \\(.+\\)$")
          (level (if (member what '("optimization-level" "both"))
                     (sxmml--read-optimization)
                   (or (plist-get type-settings :optimization) sxmml-default-optimization)))
-         (source (funcall sxmml-compile-filename-function (expand-file-name buffer-file-name)))
+         (source-file (expand-file-name buffer-file-name))
+         (source (funcall sxmml-compile-filename-function source-file))
          (output-fn (plist-get type-settings :output-filename-function))
          (output (when output-fn
                    (unless (functionp output-fn)
@@ -644,6 +661,17 @@ Processing Mode: \\(.+\\)$")
           (progn
             (setq sxmml--last-output (sxmml--read-result log source))
             (run-hooks 'sxmml-after-compile-hook)
+            (when sxmml-after-compile-functions
+              (let* ((actual-mode (car sxmml--last-output))
+                     (actual-output (cdr sxmml--last-output))
+                     (result (list :mode actual-mode
+                                   :type type
+                                   :source source-file
+                                   :output actual-output
+                                   :file (and actual-output
+                                              (sxmml--target-file actual-mode actual-output))
+                                   :log-buffer log)))
+                (run-hook-with-args 'sxmml-after-compile-functions result)))
             (when sxmml--last-output
               (let ((settings (sxmml--settings (car sxmml--last-output))))
                 (when (and (plist-get settings :player) (sxmml--autoplay-p settings))

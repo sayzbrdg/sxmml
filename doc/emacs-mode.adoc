@@ -97,6 +97,52 @@
 
 再生先は変換結果の出力パスに基づくため、`-D` に応じてソース側で出力名を変えた場合も反映されます。コンパイルが失敗した場合、手動再生の対象は前回の成功結果です。
 
+[[コンパイル後のフック]]
+== コンパイル後のフック
+
+コンパイルが成功したとき、自動再生の前に曲のバッファで次のフックが順に実行されます。
+
+* `sxmml-after-compile-hook`: 引数なしの通常フック。
+* `sxmml-after-compile-functions`: コンパイル結果を表す plist を 1 引数で受け取る異常フック。`lexical-binding: t` の環境でも、処理済ファイルパスやモード・タイプ値をそのまま参照できます。
+
+`sxmml-after-compile-functions` に渡される plist のキーは次のとおりです。
+
+[cols="1,3",options="header"]
+|===
+|キー |内容
+
+|`:mode`
+|`sxlc` が出力した実際のモード名（取得できない場合は `nil`）。
+
+|`:type`
+|そのコンパイルで使用した `-D` の値（未指定時は `nil`）。
+
+|`:source`
+|曲ファイルの絶対パス（Emacs 側パス）。
+
+|`:output`
+|`sxlc` が出力したファイルのパス（コンパイラ側パス。出力がない場合は `nil`）。
+
+|`:file`
+|`:output` にモード設定の `:play-extension` と `sxmml-normalize-filename-function` を適用した処理済ファイルパス（`sxmml-play-file` の再生対象と同一。`:output` が `nil` なら `nil`）。
+
+|`:log-buffer`
+|コンパイルログバッファ（`++*sxmml-compilation*++`）。
+|===
+
+次は、コンパイル成功時に処理済ファイルを指定フォルダへコピーする設定例です。
+
+[source,elisp]
+----
+(add-hook 'sxmml-after-compile-functions
+          (lambda (result)
+            (let ((file (plist-get result :file)))
+              (when (and file (file-exists-p file))
+                (copy-file file "/path/to/dest/" t)))))
+----
+
+モードやタイプで条件分岐したい場合は `(plist-get result :mode)` や `(plist-get result :type)` を参照します。外部コンパイラによる大文字・小文字の差など、`:play-extension` 以外のファイル名変形が必要な環境では、`:file` や `:output` を基にフック関数側でファイル名を変換・探索してください。
+
 [[wsl-との連携]]
 == Windows の Emacs から WSL の `sxlc` を使う
 
