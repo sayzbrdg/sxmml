@@ -604,6 +604,128 @@
                    (list (car r) (boolean (member "テスト" (cadr r))))))
           (test* "undecodable output of the post process does not fail with -w" 0
                  (car (sxlc-run fake-path "-w" "-m" "pmd" "-c" broken source))))
+        ;; -c のプレースホルダ置換（{output} / {stem} と {{ / }} エスケープ）
+        (let* ([source (source-output "placeholder" "(mml G \"c8\")")]
+               [muc (work-file "placeholder.muc")]
+               [stem (work-file "placeholder")]
+               [captured (^[lines]
+                           (filter-map (^[l] (and-let1 m (#/^<(.*)>$/ l) (m 1))) lines))])
+          (let1 r (sxlc-report "-m" "mucom88"
+                               "-c" "printf '<%s>\\n' -o {stem}.mub -c {output}" source)
+            (test* "-c の {stem} と {output} を展開し、末尾へ自動追加しない"
+                   (list 0 (list "-o" #"~|stem|.mub" "-c" muc)
+                         (format #f "Post process: printf '<%s>\\n' -o ~a -c ~a"
+                                 (shell-escape-string #"~|stem|.mub")
+                                 (shell-escape-string muc))
+                         '())
+                   (list (car r) (captured (cadr r))
+                         (find #/^Post process:/ (cadr r)) (caddr r))))
+          ;; 空白・セミコロンおよび親ディレクトリのドットを含むパスを 1 引数のまま展開する
+          (let* ([dir (work-file "dir.v1")]
+                 [out (build-path dir "semi; name.muc")]
+                 [out-stem (build-path dir "semi; name")])
+            (make-directory* dir)
+            (let1 r (sxlc-report "-m" "mucom88" "-o" out
+                                 "-c" "printf '<%s>\\n' -o {stem}.mub -c {output}" source)
+              (test* "空白・;・親ディレクトリのドットを含む出力パスでも {stem}/{output} を 1 引数で渡す"
+                     (list 0 (list "-o" #"~|out-stem|.mub" "-c" out)
+                           (format #f "Post process: printf '<%s>\\n' -o ~a -c ~a"
+                                   (shell-escape-string #"~|out-stem|.mub")
+                                   (shell-escape-string out))
+                           '())
+                     (list (car r) (captured (cadr r))
+                           (find #/^Post process:/ (cadr r)) (caddr r)))))
+          ;; {stem} の拡張子除去の境界ケース
+          (let1 stem-dir (work-file "stem.dir")
+            (make-directory* stem-dir)
+            (dolist [case '(("noext" "noext")
+                            ("song.v2.muc" "song.v2")
+                            (".hidden" ".hidden")
+                            (".hidden.muc" ".hidden")
+                            ("trailing." "trailing"))]
+              (let* ([out (build-path stem-dir (car case))]
+                     [expected-stem (build-path stem-dir (cadr case))]
+                     [r (sxlc-report "-m" "mucom88" "-o" out
+                                     "-c" "printf '<%s>\\n' {stem}" source)])
+                (test* #"{stem} の拡張子除去: ~(car case)"
+                       (list 0 (list expected-stem) '())
+                       (list (car r) (captured (cadr r)) (caddr r))))))
+          ;; ソースの sxmml-default-output-path-set! で決めた出力先にも追従する
+          (let* ([custom (work-file "from-source.muc")]
+                 [custom-stem (work-file "from-source")]
+                 [src (source-output "placeholder-default"
+                                     (format #f "(sxmml-default-output-path-set! ~s)\n(mml G \"c8\")\n" custom))]
+                 [r (sxlc-report "-m" "mucom88"
+                                 "-c" "printf '<%s>\\n' {stem}.mub {output}" src)])
+            (test* "sxmml-default-output-path-set! の出力先が {stem}/{output} に反映される"
+                   (list 0 (list #"~|custom-stem|.mub" custom) '())
+                   (list (car r) (captured (cadr r)) (caddr r))))
+          ;; 単一参照・同一トークン内複数参照・{{ / }} エスケープ
+          (let1 r (sxlc-report "-m" "mucom88" "-c" "printf '<%s>\\n' {stem}:{output}" source)
+            (test* "同一トークン内の複数プレースホルダを 1 引数へ展開する"
+                   (list 0 (list #"~|stem|:~muc") '())
+                   (list (car r) (captured (cadr r)) (caddr r))))
+          (let1 r (sxlc-report "-m" "mucom88"
+                               "-c" "printf '<%s>\\n' '{{literal}}' {{{stem}}}" source)
+            (test* "{{ と }} をリテラル展開し、プレースホルダ併用時は末尾追加しない"
+                   (list 0 (list "{literal}" #"{~|stem|}") '())
+                   (list (car r) (captured (cadr r)) (caddr r))))
+          (let1 r (sxlc-report "-m" "mucom88" "-c" "printf '<%s>\\n' '' {output}" source)
+            (test* "空トークン引数を保持したままプレースホルダを展開する"
+                   (list 0 (list "" muc) '())
+                   (list (car r) (captured (cadr r)) (caddr r))))
+          (let1 r (sxlc-report "-m" "mucom88" "-c" "printf '<%s>\\n' '{{literal}}'" source)
+            (test* "{{ と }} のみでプレースホルダがない場合は従来どおり末尾へ出力名を追加する"
+                   (list 0 (list "{literal}" muc)
+                         (format #f "Post process: printf '<%s>\\n' '{literal}' ~a"
+                                 (shell-escape-string muc))
+                         '())
+                   (list (car r) (captured (cadr r))
+                         (find #/^Post process:/ (cadr r)) (caddr r))))
+          ;; -w 時の Windows パスに対する {output} / {stem} 展開
+          (let* ([win-dir (work-file "fake-win-bin")]
+                 [win-env (begin
+                            (make-directory* win-dir)
+                            (with-output-to-file (build-path win-dir "wslpath")
+                              (^[]
+                                (display "#!/bin/sh\n")
+                                (display "printf '%s\\n' \"$FAKE_WIN_PATH\"\n")))
+                            (sys-chmod (build-path win-dir "wslpath") #o755)
+                            (^[win-path]
+                              (list "env"
+                                    #"PATH=~|win-dir|:~(sys-getenv \"PATH\")"
+                                    #"FAKE_WIN_PATH=~win-path")))])
+            (dolist [case '(("C:\\dir.v1\\my song.muc" "C:\\dir.v1\\my song")
+                            ("C:\\dir.v1\\noext" "C:\\dir.v1\\noext")
+                            ("C:\\dir.v1\\.hidden" "C:\\dir.v1\\.hidden")
+                            ("C:\\dir.v1\\.hidden.muc" "C:\\dir.v1\\.hidden")
+                            ("C:\\.a" "C:\\.a")
+                            ("\\\\wsl.localhost\\Ubuntu\\dir.v1\\noext" "\\\\wsl.localhost\\Ubuntu\\dir.v1\\noext")
+                            ("\\\\wsl.localhost\\Ubuntu\\.hidden" "\\\\wsl.localhost\\Ubuntu\\.hidden"))]
+              (let* ([win-out (car case)]
+                     [win-stem (cadr case)]
+                     [r (sxlc-run (win-env win-out) "-w" "-m" "mucom88"
+                                  "-c" "printf '<%s>\\n' -o {stem}.mub -c {output}" source)])
+                (test* #"-w の Windows パスで {stem}/{output} を展開する: ~win-out"
+                       (list 0 (list "-o" #"~|win-stem|.mub" "-c" win-out))
+                       (list (car r) (captured (cadr r)))))))
+          ;; 不正なプレースホルダ・未対応の波括弧・空コマンドは変換前に終了値 2 で拒否し生成物を作らない
+          (dolist [case `(("unknown" "echo {foo}" ,#/^unknown placeholder in -c: \{foo\}$/)
+                          ("empty" "echo {}" ,#/^unknown placeholder in -c: \{\}$/)
+                          ("unclosed" "echo {stem" ,#/^unclosed '\{' in -c command$/)
+                          ("nested" "echo {a{b}" ,#/^unclosed '\{' in -c command$/)
+                          ("unmatched" "echo stem}" ,#/^unmatched '\}' in -c command$/)
+                          ("blank" "" ,#/^empty -c command$/)
+                          ("spaces" "   " ,#/^empty -c command$/))]
+            (let* ([src (source-output #"bad-ph-~(car case)" "(mml G \"c8\")")]
+                   [out (work-file #"bad-ph-~(car case).muc")]
+                   [r (sxlc-report "-m" "mucom88" "-c" (cadr case) src)])
+              (test* #"-c の不正なプレースホルダは変換前に使用法エラーとなる: ~(car case)"
+                     '(2 #t #t #f)
+                     (list (car r)
+                           (boolean (any #/^Usage:/ (cadr r)))
+                           (boolean (any (caddr case) (caddr r)))
+                           (file-exists? out))))))
       )
     (remove-directory* workdir)))
 

@@ -66,10 +66,8 @@
       ;; -o の指定先が入力ファイルと同じ場合は、ソースを読み込む前に使用法の誤りとする
       (when output
         (%output-file-check output (car args)))
-      ;; -c の字句の誤りは、変換の前に使用法の誤りとして検出する
-      (let1 cmd-args (and cmd
-                          (guard (e [else (%usage-error (%error-message e))])
-                            (shell-tokenize-string cmd)))
+      ;; -c の字句やプレースホルダの誤りは、変換の前に使用法の誤りとして検出する
+      (let1 parsed-cmd (and cmd (%parse-post-command cmd))
         (parameterize ([sxmml-source-file (sys-normalize-pathname (car args) :absolute #t)]
                        [sxmml-mode-fixed (boolean mode)])
           (for-each (^[entry] (sxmml-option-set! (car entry) (cdr entry)))
@@ -92,8 +90,8 @@
             (format #t "Processing Mode: ~a\n" (slot-ref (sxmml-mode-get) 'name))
             (format #t "Optimize level: ~d\n\n" optimize)
             (%ticks-information-output prepared (slot-ref result 'track-names))
-            (if (and cmd-args actual-output)
-              (%post-process cmd cmd-args wsl actual-output)
+            (if (and parsed-cmd actual-output)
+              (%post-process parsed-cmd wsl actual-output)
               0)))))))
 
 ;; 既知の入力エラーは簡潔に、未知の例外はGaucheの標準報告で知らせる。
@@ -132,8 +130,85 @@
     (%usage-error (format #f "undefined mode: ~a" mode)))
   (%convert (^[] (sxmml-mode-select! mode))))
 
+;; -c の単一トークンをリテラル文字列とプレースホルダ記号（output / stem）の列へ解析する。
+;; 未知のプレースホルダや未対応の波括弧は使用法の誤りとする
+(define (%parse-post-token token)
+  (let ([len (string-length token)])
+    (let loop ([i 0] [lit-start 0] [parts '()] [used? #f])
+      (define (flush-literal end acc)
+        (if (< lit-start end)
+          (cons (substring token lit-start end) acc)
+          acc))
+      (if (= i len)
+        (values (reverse! (flush-literal i parts)) used?)
+        (let1 c (string-ref token i)
+          (cond
+           [(char=? c #\{)
+            (let1 acc (flush-literal i parts)
+              (if (and (< (+ i 1) len) (char=? (string-ref token (+ i 1)) #\{))
+                (loop (+ i 2) (+ i 2) (cons "{" acc) used?)
+                (let find-close ([j (+ i 1)])
+                  (cond
+                   [(or (= j len) (char=? (string-ref token j) #\{))
+                    (%usage-error "unclosed '{' in -c command")]
+                   [(char=? (string-ref token j) #\})
+                    (let* ([name (substring token (+ i 1) j)]
+                           [sym (cond [(string=? name "output") 'output]
+                                      [(string=? name "stem") 'stem]
+                                      [else (%usage-error #"unknown placeholder in -c: {~|name|}")])])
+                      (loop (+ j 1) (+ j 1) (cons sym acc) #t))]
+                   [else (find-close (+ j 1))]))))]
+           [(char=? c #\})
+            (let1 acc (flush-literal i parts)
+              (if (and (< (+ i 1) len) (char=? (string-ref token (+ i 1)) #\}))
+                (loop (+ i 2) (+ i 2) (cons "}" acc) used?)
+                (%usage-error "unmatched '}' in -c command")))]
+           [else (loop (+ i 1) lit-start parts used?)]))))))
+
+;; -c のコマンド文字列を分割・解析し、(解析済みトークン列 . プレースホルダ使用有無) を返す
+(define (%parse-post-command cmd)
+  (let1 tokens (guard (e [else (%usage-error (%error-message e))])
+                 (shell-tokenize-string cmd))
+    (when (null? tokens)
+      (%usage-error "empty -c command"))
+    (let loop ([rest tokens] [parsed '()] [used? #f])
+      (if (null? rest)
+        (cons (reverse! parsed) used?)
+        (receive (parts token-used?) (%parse-post-token (car rest))
+          (loop (cdr rest) (cons parts parsed) (or used? token-used?)))))))
+
+;; POSIX・Windows 両方の区切り文字（/ と \）を認識し、ファイル名部分の拡張子のみを除く
+(define (%path-stem path)
+  (let* ([len (string-length path)]
+         [sep (let loop ([i (- len 1)])
+                (cond [(< i 0) -1]
+                      [(let1 c (string-ref path i) (or (char=? c #\/) (char=? c #\\))) i]
+                      [else (loop (- i 1))]))]
+         [base-start (+ sep 1)]
+         [dot (let loop ([i (- len 1)])
+                (cond [(<= i base-start) #f]
+                      [(char=? (string-ref path i) #\.) i]
+                      [else (loop (- i 1))]))])
+    (if dot (substring path 0 dot) path)))
+
+;; 解析済みコマンドへ生成パスを展開する。プレースホルダ未使用時は末尾へ生成パスを 1 引数追加する
+(define (%expand-post-command parsed-cmd output)
+  (let* ([stem (%path-stem output)]
+         [expanded (map (^[parts]
+                          (apply string-append
+                                 (map (^[part]
+                                        (case part
+                                          [(output) output]
+                                          [(stem) stem]
+                                          [else part]))
+                                      parts)))
+                        (car parsed-cmd))])
+    (if (cdr parsed-cmd)
+      expanded
+      (append expanded (list output)))))
+
 ;; 後処理を実行し、終了値を返す。後処理が失敗した場合は標準エラー出力に通知して 3 を返す
-(define (%post-process cmd cmd-args wsl output-file)
+(define (%post-process parsed-cmd wsl output-file)
   ;; 後処理の段階の予期しないエラーも後処理の失敗とする
   (guard (e [else (%post-failure #"failed: ~(%error-message e)")])
     (let ([output (if wsl
@@ -142,16 +217,18 @@
                      output-file)])
       (cond
        [output
-        ;; 生成名はシェルの字句解析を通さず、末尾の一引数として渡す
-        (format #t "Post process: ~a ~a\n\n" cmd (shell-escape-string output))
-        (flush)
-        (let1 status ((if wsl %post-run-windows %post-run) (append cmd-args (list output)))
-          (newline)
-          (cond [(sys-wait-signaled? status)
-                 (%post-failure (format #f "killed by signal ~d" (sys-wait-termsig status)))]
-                [(zero? status) 0]
-                [else
-                 (%post-failure (format #f "failed: exit status ~d" (sys-wait-exit-status status)))]))]
+        ;; 生成名はシェルの字句解析を通さず、分割済みトークン内への置換または末尾追加で渡す
+        (let1 exec-args (%expand-post-command parsed-cmd output)
+          (format #t "Post process: ~a\n\n"
+                  (string-join (map shell-escape-string exec-args) " "))
+          (flush)
+          (let1 status ((if wsl %post-run-windows %post-run) exec-args)
+            (newline)
+            (cond [(sys-wait-signaled? status)
+                   (%post-failure (format #f "killed by signal ~d" (sys-wait-termsig status)))]
+                  [(zero? status) 0]
+                  [else
+                   (%post-failure (format #f "failed: exit status ~d" (sys-wait-exit-status status)))])))]
        [else 3]))))
 
 ;; 後処理を起動し、出力は sxlc の標準出力・標準エラー出力へそのまま引き継ぐ。
