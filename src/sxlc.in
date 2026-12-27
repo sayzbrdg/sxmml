@@ -169,6 +169,8 @@
 (define (%parse-post-command cmd)
   (let1 tokens (guard (e [else (%usage-error (%error-message e))])
                  (shell-tokenize-string cmd))
+    (when (null? tokens)
+      (%usage-error "empty -c command"))
     (let loop ([rest tokens] [parsed '()] [used? #f])
       (if (null? rest)
         (cons (reverse! parsed) used?)
