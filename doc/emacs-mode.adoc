@@ -25,10 +25,12 @@
                 :player ("fmp7-play") :play-extension ".bin" :play-after-compile nil)
         ("pmd-source" :compile-options ("-c" "pmd-compile")
                       :player ("pmd-play") :play-extension ".M" :play-after-compile t)
-        ("pmd-binary" :player ("pmd-play") :play-after-compile t)))
+        ("pmd-binary" :player ("pmd-play") :play-after-compile t)
+        ("mucom88" :compile-options ("-c" "mucom88 -g -o {stem}.mub -c {output}")
+                   :player ("mucom88-play") :play-extension ".mub" :play-after-compile t)))
 ----
 
-`fmp7-compile` 等は例示用の名前です。`-c` で起動するコマンドには、変換したファイルのパスを `sxlc` が渡します。`:player` はプログラム名と引数のリストで、再生ファイルはその末尾に渡します。
+`fmp7-compile` 等は例示用の名前です。`-c` で起動するコマンドには、プレースホルダを書かなければ変換したファイルのパスを `sxlc` が末尾へ渡します。MUCOM88 のように出力先を `-o` 等で明示する必要があるコンパイラには、`++{output}++`（変換後ファイルのパス）と `++{stem}++`（拡張子を除いたパス）を使えます。`:player` はプログラム名と引数のリストで、再生ファイルはその末尾に渡します。
 
 `:play-extension` は外部コンパイラが生成する拡張子（先頭の点を含む）に合わせます。省略すると `sxlc` の出力を直接再生します。設定表のキーには `sxlc -l` に表示されるモードの正式名を使います。
 
